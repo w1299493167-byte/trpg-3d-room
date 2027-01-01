@@ -1,5 +1,6 @@
 const http = require('node:http');
 const { Readable } = require('node:stream');
+const vm = require('node:vm');
 
 const ALLOWED_ORIGINS = [
   'https://w1299493167-byte.github.io',
@@ -44,6 +45,58 @@ const server = http.createServer(async (req, res) => {
 
   if (reqUrl.pathname === '/' || reqUrl.pathname === '/healthz') {
     writeJson(res, 200, { ok: true, service: 'trpg-3d-ncm-proxy' }, cors);
+    return;
+  }
+
+  // Kuwo free search (unlocks VIP songs)
+  if (reqUrl.pathname === '/kuwo/search') {
+    const q = (reqUrl.searchParams.get('q') || '').trim();
+    const limit = Math.min(30, Math.max(1, Number(reqUrl.searchParams.get('limit') || 18)));
+    if (!q) {
+      writeJson(res, 200, { songs: [] }, cors);
+      return;
+    }
+    try {
+      const kwUrl = `https://search.kuwo.cn/r.s?all=${encodeURIComponent(q)}&ft=music&client=kt&cluster=0&pn=0&rn=${limit}&rformat=json&encoding=utf8`;
+      const r = await fetch(kwUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.kuwo.cn/' } });
+      const rawText = await r.text();
+      const parsed = vm.runInNewContext(`(${rawText})`, {}, { timeout: 250 });
+      const cleanStr = (s) => String(s || '').replace(/\\u0026/g, '&').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
+      const songs = (parsed?.abslist || []).map((item) => {
+        const rid = String(item.MUSICRID || '').replace(/^MUSIC_/, '');
+        return {
+          id: rid,
+          name: cleanStr(item.SONGNAME || item.NAME),
+          artist: cleanStr(item.ARTIST),
+          album: cleanStr(item.ALBUM)
+        };
+      }).filter((s) => s.id && s.name);
+      writeJson(res, 200, { songs }, cors);
+    } catch (err) {
+      writeJson(res, 502, { code: 502, message: String(err) }, cors);
+    }
+    return;
+  }
+
+  // Kuwo free direct MP3 URL resolver
+  if (reqUrl.pathname === '/kuwo/url') {
+    const rid = String(reqUrl.searchParams.get('rid') || '').replace(/^MUSIC_/, '').trim();
+    if (!rid) {
+      writeJson(res, 400, { error: 'Missing rid' }, cors);
+      return;
+    }
+    try {
+      const u = `http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=${encodeURIComponent(rid)}&format=mp3&response=url`;
+      const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const playUrl = (await r.text()).trim();
+      if (!/^https?:\/\//i.test(playUrl)) {
+        writeJson(res, 404, { error: 'No playable URL' }, cors);
+        return;
+      }
+      writeJson(res, 200, { url: playUrl.replace(/^http:\/\//i, 'https://') }, cors);
+    } catch (err) {
+      writeJson(res, 502, { code: 502, message: String(err) }, cors);
+    }
     return;
   }
 

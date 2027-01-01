@@ -2029,13 +2029,14 @@
         for (let i = 0; i < posAttr.count; i++) {
           const vx = posAttr.getX(i);
           const vz = posAttr.getZ(i);
-          const wave = Math.sin(vx * 0.16 + sec * 1.4) * 0.14 + Math.cos(vz * 0.22 + sec * 1.1) * 0.12;
+          const beatAmp = 1 + audioBeat * 1.4;
+          const wave = (Math.sin(vx * 0.16 + sec * 1.4) * 0.14 + Math.cos(vz * 0.22 + sec * 1.1) * 0.12) * beatAmp;
           posAttr.setY(i, oceanBaseY[i] + wave);
         }
         posAttr.needsUpdate = true;
         oceanGeo.computeVertexNormals();
-        foamStrip.position.z = -24.7 + Math.sin(sec * 1.2) * 0.45;
-        foamMat.opacity = 0.48 + Math.sin(sec * 1.2) * 0.22;
+        foamStrip.position.z = -24.7 + Math.sin(sec * 1.2) * (0.45 + audioBeat * 0.38);
+        foamMat.opacity = Math.min(0.92, 0.48 + Math.sin(sec * 1.2) * 0.22 + audioBeat * 0.18);
 
         // Swaying Palms & Sailboats
         palms.forEach((p) => { p.crown.rotation.z = Math.sin(sec * 1.3 + p.phase) * 0.045; });
@@ -2047,12 +2048,25 @@
         });
       }
       if (state.currentMap !== 'mono') {
-        sunHalo.scale.setScalar(1 + Math.sin(sec * 1.4) * 0.04);
-        sunOuterHalo.scale.setScalar(1 + Math.cos(sec * 1.1) * 0.05);
+        sunHalo.scale.setScalar(1 + Math.sin(sec * 1.4) * 0.04 + audioBeat * 0.18);
+        sunHalo.material.opacity = Math.min(0.75, 0.40 + audioBeat * 0.24);
+        sunOuterHalo.scale.setScalar(1 + Math.cos(sec * 1.1) * 0.05 + audioBeat * 0.26 + audioMid * 0.08);
+        sunOuterHalo.material.opacity = Math.min(0.45, 0.16 + audioBeat * 0.18);
         clouds.forEach((c) => {
           c.position.x += dt * 0.35;
           if (c.position.x > 65) c.position.x = -65;
         });
+      }
+      if (groundLyricHolder.visible) {
+        const fwdX = -Math.sin(state.yaw);
+        const fwdZ = -Math.cos(state.yaw);
+        groundLyricHolder.position.set(
+          state.pos.x + fwdX * 2.35,
+          Math.max(0.06, state.pos.y + 0.05),
+          state.pos.z + fwdZ * 2.35
+        );
+        groundLyricHolder.rotation.y = state.yaw;
+        drawGroundLyricFrame(sec);
       }
 
       // Horizontal Movement
@@ -2269,7 +2283,14 @@
     }
     requestAnimationFrame(tick);
 
-    // --- 3D Coastal Floating Lyrics (Holographic Horizon Display) ---
+    let audioBeat = 0;
+    let audioMid = 0;
+    function setAudioBeat(bass, mid) {
+      audioBeat = bass;
+      audioMid = mid;
+    }
+
+    // --- 3D Coastal Floating Lyrics + Ground-Scrolling FOV Lyrics ---
     const lyricCanvas = document.createElement('canvas');
     lyricCanvas.width = 1024;
     lyricCanvas.height = 256;
@@ -2281,9 +2302,102 @@
     lyricMesh.visible = false;
     scene.add(lyricMesh);
 
+    const gLyricCanvas = document.createElement('canvas');
+    gLyricCanvas.width = 1024;
+    gLyricCanvas.height = 256;
+    const gctx = gLyricCanvas.getContext('2d');
+    const gLyricTex = new THREE.CanvasTexture(gLyricCanvas);
+    const gLyricMat = new THREE.MeshBasicMaterial({ map: gLyricTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const gLyricMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.35), gLyricMat);
+    gLyricMesh.rotation.x = -Math.PI / 2;
+    gLyricMesh.renderOrder = 4;
+    const groundLyricHolder = new THREE.Group();
+    groundLyricHolder.add(gLyricMesh);
+    groundLyricHolder.visible = false;
+    scene.add(groundLyricHolder);
+
+    let gCurLine = '';
+    let gNextLine = '';
+    let gLineStartTime = 0;
+    let lastGroundDrawMs = 0;
+
+    function drawGroundLyricFrame(sec) {
+      if (!groundLyricHolder.visible) return;
+      const nowMs = performance.now();
+      if (nowMs - lastGroundDrawMs < 33) return;
+      lastGroundDrawMs = nowMs;
+
+      gctx.clearRect(0, 0, 1024, 256);
+      const isMono = state.currentMap === 'mono';
+      const isForest = state.currentMap === 'forest';
+      const glow = 0.25 + audioBeat * 0.45;
+
+      gctx.fillStyle = isMono
+        ? `rgba(17,17,17,${0.55 + audioBeat * 0.2})`
+        : (isForest ? `rgba(28,20,10,${0.48 + audioBeat * 0.18})` : `rgba(8,30,48,${0.42 + audioBeat * 0.2})`);
+      gctx.beginPath();
+      gctx.roundRect(24, 28, 976, 200, 28);
+      gctx.fill();
+
+      gctx.strokeStyle = isMono
+        ? `rgba(255,255,255,${0.32 + glow * 0.5})`
+        : (isForest ? `rgba(255,215,130,${0.35 + glow * 0.45})` : `rgba(155,235,255,${0.35 + glow * 0.5})`);
+      gctx.lineWidth = 3 + audioBeat * 3;
+      gctx.stroke();
+
+      // Clip inside card for smooth horizontal scrolling
+      gctx.save();
+      gctx.beginPath();
+      gctx.roundRect(44, 34, 936, 188, 22);
+      gctx.clip();
+
+      const text = gCurLine || '';
+      gctx.font = '800 46px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      gctx.textBaseline = 'middle';
+      gctx.shadowColor = isMono ? 'rgba(255,255,255,0.45)' : 'rgba(56,189,248,0.65)';
+      gctx.shadowBlur = 10 + audioBeat * 14;
+      gctx.fillStyle = isForest ? '#fff4d1' : '#ffffff';
+
+      const tw = gctx.measureText(text).width;
+      const elapsed = Math.max(0, sec - gLineStartTime);
+      if (tw > 880) {
+        const span = tw + 220;
+        const offset = (elapsed * 115) % span;
+        gctx.textAlign = 'left';
+        gctx.fillText(text, 64 - offset, gNextLine ? 98 : 128);
+        gctx.fillText(text, 64 - offset + span, gNextLine ? 98 : 128);
+      } else {
+        // Gentle continuous drift across the ground strip
+        const drift = Math.sin(sec * 0.85) * Math.min(70, Math.max(18, (880 - tw) * 0.14));
+        gctx.textAlign = 'center';
+        gctx.fillText(text, 512 + drift, gNextLine ? 98 : 128);
+      }
+
+      if (gNextLine) {
+        gctx.shadowBlur = 4;
+        gctx.textAlign = 'center';
+        gctx.fillStyle = isForest ? 'rgba(255,232,175,0.72)' : 'rgba(215,244,255,0.78)';
+        gctx.font = '600 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        gctx.fillText(gNextLine.slice(0, 44), 512, 170);
+      }
+      gctx.restore();
+      gLyricTex.needsUpdate = true;
+    }
+
     function update3DLyrics(currentLine, nextLine, visible = true) {
-      lyricMesh.visible = Boolean(visible && state.lyrics3dEnabled && (currentLine || nextLine));
-      if (!lyricMesh.visible) return;
+      const show = Boolean(visible && state.lyrics3dEnabled && (currentLine || nextLine));
+      lyricMesh.visible = show;
+      groundLyricHolder.visible = show;
+      if (!show) return;
+
+      if (currentLine !== gCurLine) {
+        gCurLine = currentLine || '';
+        gLineStartTime = performance.now() * 0.001;
+        lastGroundDrawMs = 0;
+      }
+      gNextLine = nextLine || '';
+      drawGroundLyricFrame(performance.now() * 0.001);
+
       lctx.clearRect(0, 0, 1024, 256);
 
       const isMono = state.currentMap === 'mono';
@@ -2555,7 +2669,7 @@
     return {
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
       scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
-      update3DLyrics, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen
+      update3DLyrics, setAudioBeat, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen
     };
   })();
 
@@ -3376,6 +3490,69 @@
   musicAudio.crossOrigin = 'anonymous';
   musicAudio.preload = 'auto';
 
+  let musicAudioCtx = null;
+  let musicAnalyser = null;
+  let musicSourceNode = null;
+  let musicFreqBuf = null;
+  let smoothBass = 0;
+  let smoothMid = 0;
+  let proxyRetryUrl = '';
+
+  function ensureMusicAnalyser() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!musicAudioCtx) {
+      musicAudioCtx = new AudioCtx();
+    }
+    if (musicAudioCtx.state === 'suspended') {
+      musicAudioCtx.resume().catch(() => {});
+    }
+    if (!musicSourceNode) {
+      try {
+        musicSourceNode = musicAudioCtx.createMediaElementSource(musicAudio);
+        musicAnalyser = musicAudioCtx.createAnalyser();
+        musicAnalyser.fftSize = 128;
+        musicAnalyser.smoothingTimeConstant = 0.78;
+        musicSourceNode.connect(musicAnalyser);
+        musicAnalyser.connect(musicAudioCtx.destination);
+        musicFreqBuf = new Uint8Array(musicAnalyser.frequencyBinCount);
+      } catch (_) {}
+    }
+  }
+
+  musicAudio.addEventListener('play', ensureMusicAnalyser);
+  musicAudio.addEventListener('error', () => {
+    const curSrc = musicAudio.src || '';
+    const base = getProxyBase();
+    if (curSrc && !curSrc.includes('/proxy?url=') && curSrc !== proxyRetryUrl && base) {
+      proxyRetryUrl = curSrc;
+      const proxied = `${base}/proxy?url=${encodeURIComponent(curSrc)}`;
+      state.music.url = proxied;
+      musicAudio.src = proxied;
+      if (state.music.playing) musicAudio.play().catch(() => {});
+    }
+  });
+
+  function updateAudioBeatLoop() {
+    if (musicAnalyser && musicFreqBuf && !musicAudio.paused && !musicAudio.ended) {
+      musicAnalyser.getByteFrequencyData(musicFreqBuf);
+      let bassSum = 0;
+      for (let i = 0; i < 6; i++) bassSum += musicFreqBuf[i] || 0;
+      let midSum = 0;
+      for (let i = 6; i < 20; i++) midSum += musicFreqBuf[i] || 0;
+      const rawBass = Math.min(1, (bassSum / (6 * 255)) * 1.35);
+      const rawMid = Math.min(1, (midSum / (14 * 255)) * 1.35);
+      smoothBass = smoothBass * 0.72 + rawBass * 0.28;
+      smoothMid = smoothMid * 0.76 + rawMid * 0.24;
+    } else {
+      smoothBass *= 0.88;
+      smoothMid *= 0.88;
+    }
+    World3D.setAudioBeat(smoothBass, smoothMid);
+    requestAnimationFrame(updateAudioBeatLoop);
+  }
+  requestAnimationFrame(updateAudioBeatLoop);
+
   const screenVideoEl = document.createElement('video');
   screenVideoEl.crossOrigin = 'anonymous';
   screenVideoEl.playsInline = true;
@@ -3671,6 +3848,44 @@
     await selectNcmPlaylist(FREE_NCM_CHARTS[0].id, `免费${FREE_NCM_CHARTS[0].name}`, autoCast);
   }
 
+  function getProxyBase() {
+    return (state.ncmWorkerUrl || 'https://trpg-3d-ncm-proxy-1054353031014.asia-east1.run.app').trim().replace(/\/$/, '');
+  }
+
+  async function loadKuwoTracks(query = '周杰伦') {
+    el.ncmPlaylistBar.classList.add('hidden');
+    el.ncmTrackList.innerHTML = '<span class="ban-empty">正在搜索酷我 VIP 免费曲库...</span>';
+    const q = query || '周杰伦';
+    const res = await fetchJsonWithTimeout(`${getProxyBase()}/kuwo/search?q=${encodeURIComponent(q)}&limit=18`, {}, 9000);
+    const items = (res?.songs || []).map((s) => ({
+      id: `kw_${s.id}`,
+      name: s.name || '未知歌曲',
+      artist: s.artist || '未知歌手'
+    }));
+    renderNcmTracks(items, `酷我免费：${q}`);
+  }
+
+  async function resolveKuwoByTitle(title, artist) {
+    const q = `${title} ${artist || ''}`.trim();
+    const sRes = await fetchJsonWithTimeout(`${getProxyBase()}/kuwo/search?q=${encodeURIComponent(q)}&limit=5`, {}, 8000);
+    const first = sRes?.songs?.[0];
+    if (!first) return null;
+    const uRes = await fetchJsonWithTimeout(`${getProxyBase()}/kuwo/url?rid=${encodeURIComponent(first.id)}`, {}, 8000);
+    return uRes?.url || null;
+  }
+
+  async function fetchNcmLyricByQuery(title, artist) {
+    try {
+      const sData = await ncmFetch(`/cloudsearch?keywords=${encodeURIComponent(`${title} ${artist}`)}&limit=1&timestamp=${Date.now()}`);
+      const sid = sData?.result?.songs?.[0]?.id;
+      if (!sid) return '';
+      const lRes = await ncmFetch(`/lyric?id=${sid}`);
+      return lRes?.lrc?.lyric || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   async function loadAudiusTracks(query = '') {
     el.ncmPlaylistBar.classList.add('hidden');
     el.ncmTrackList.innerHTML = '<span class="ban-empty">正在加载 Audius 免费曲库...</span>';
@@ -3730,6 +3945,7 @@
     el.musicSourceBar.querySelectorAll('[data-source]').forEach((b) => b.classList.toggle('active', b === btn));
     try {
       if (src === 'ncm') await loadFreeNcmCharts(false);
+      else if (src === 'kuwo') await loadKuwoTracks(el.ncmSearchInput.value.trim() || '周杰伦');
       else if (src === 'audius') await loadAudiusTracks(el.ncmSearchInput.value.trim());
       else if (src === 'itunes') await loadItunesTracks(el.ncmSearchInput.value.trim());
     } catch (err) {
@@ -3816,12 +4032,18 @@
     }
   });
 
+  el.ncmSearchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); el.btnNcmSearch.click(); }
+  });
+
   el.btnNcmSearch.addEventListener('click', async () => {
     if (!state.isHost) { showToast('仅房主可搜歌'); return; }
     const q = el.ncmSearchInput.value.trim();
     if (!q) return;
     try {
-      if (state.musicSource === 'audius') {
+      if (state.musicSource === 'kuwo') {
+        await loadKuwoTracks(q);
+      } else if (state.musicSource === 'audius') {
         await loadAudiusTracks(q);
       } else if (state.musicSource === 'itunes') {
         await loadItunesTracks(q);
@@ -3837,7 +4059,9 @@
   el.btnNcmPlaylists.addEventListener('click', async () => {
     if (!state.isHost) { showToast('仅房主可查看歌单'); return; }
     try {
-      if (state.musicSource === 'audius') {
+      if (state.musicSource === 'kuwo') {
+        await loadKuwoTracks(el.ncmSearchInput.value.trim() || '周杰伦');
+      } else if (state.musicSource === 'audius') {
         await loadAudiusTracks('');
       } else if (state.musicSource === 'itunes') {
         await loadItunesTracks('ambient chill');
@@ -3868,23 +4092,66 @@
       return;
     }
 
+    if (String(id).startsWith('kw_')) {
+      try {
+        const rid = String(id).slice(3);
+        const [uRes, lrc] = await Promise.all([
+          fetchJsonWithTimeout(`${getProxyBase()}/kuwo/url?rid=${encodeURIComponent(rid)}`, {}, 9000),
+          fetchNcmLyricByQuery(title, artist)
+        ]);
+        if (!uRes?.url) { showToast('该歌曲暂未解析到可用直链'); return; }
+        const base = getProxyBase();
+        const playUrl = base ? `${base}/proxy?url=${encodeURIComponent(uRes.url)}` : uRes.url;
+        startMusicLocally({ title, artist, url: playUrl, lrc, playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
+        broadcastMusicSync();
+        if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
+          applyScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, title, true);
+        }
+        showToast(`全房播放（VIP免费源）：${title}`);
+      } catch (err) {
+        showToast(`解析失败：${err.message}`);
+      }
+      return;
+    }
+
     try {
       const [uRes, lRes] = await Promise.all([
         ncmFetch(`/song/url/v1?id=${id}&level=standard`),
         ncmFetch(`/lyric?id=${id}`)
       ]);
-      const rawUrl = uRes?.data?.[0]?.url;
-      if (!rawUrl) { showToast('该歌曲暂无可用直链（可能是 VIP 歌曲，可切换 Audius/iTunes 免费源）'); return; }
-      const httpsUrl = rawUrl.replace(/^http:\/\//i, 'https://');
-      const base = state.ncmWorkerUrl.trim().replace(/\/$/, '');
-      const playUrl = httpsUrl.includes('music.126.net') ? httpsUrl : (base ? `${base}/proxy?url=${encodeURIComponent(rawUrl)}` : httpsUrl);
+      const songInfo = uRes?.data?.[0];
+      const rawUrl = songInfo?.url;
+      const isVipTrial = !rawUrl || Boolean(songInfo?.freeTrialInfo);
       const lrc = lRes?.lrc?.lyric || '';
+      let playUrl = '';
+      let usedKuwoFallback = false;
+
+      const base = getProxyBase();
+      if (!isVipTrial && rawUrl) {
+        const httpsUrl = rawUrl.replace(/^http:\/\//i, 'https://');
+        playUrl = base ? `${base}/proxy?url=${encodeURIComponent(httpsUrl)}` : httpsUrl;
+      } else {
+        // Automatic VIP unlock fallback via Kuwo free source
+        const kwUrl = await resolveKuwoByTitle(title, artist).catch(() => '');
+        usedKuwoFallback = Boolean(kwUrl);
+        if (kwUrl) {
+          playUrl = base ? `${base}/proxy?url=${encodeURIComponent(kwUrl)}` : kwUrl;
+        } else if (rawUrl) {
+          const httpsUrl = rawUrl.replace(/^http:\/\//i, 'https://');
+          playUrl = base ? `${base}/proxy?url=${encodeURIComponent(httpsUrl)}` : httpsUrl;
+        }
+      }
+
+      if (!playUrl) {
+        showToast('该歌曲暂无可用直链，可尝试切换「酷我VIP免费」或「Audius免费」');
+        return;
+      }
       startMusicLocally({ title, artist, url: playUrl, lrc, playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
       broadcastMusicSync();
       if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
         applyScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, title, true);
       }
-      showToast(`全房播放：${title}`);
+      showToast(usedKuwoFallback ? `已自动解锁 VIP 完整版：${title}` : `全房播放：${title}`);
     } catch (err) {
       showToast(`解析歌曲失败：${err.message}`);
     }
