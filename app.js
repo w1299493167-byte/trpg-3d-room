@@ -59,9 +59,10 @@
     ncmCurrentTracks: [],
     roomPlaylist: [],
     favSongs: (() => { try { return JSON.parse(localStorage.getItem('trpg3d_fav_songs') || '[]'); } catch (_) { return []; } })(),
-    musicSource: 'ncm',
+    musicSource: 'bili',
     lyrics3dEnabled: true,
-    music: { playing: false, title: '', artist: '', url: '', lrc: '', lines: [], offsetSec: 0, playAtMs: 0 },
+    currentTrackIdx: -1,
+    music: { playing: false, title: '', artist: '', url: '', lrc: '', tlrc: '', lines: [], tlines: [], offsetSec: 0, playAtMs: 0 },
     allowGuestScreen: false,
     screen: { mode: 'empty', text: '', imageData: '', videoUrl: '', playing: false, offsetSec: 0, playAtMs: 0 },
     qty: 1,
@@ -118,14 +119,23 @@
     topArrow: document.getElementById('top-arrow'),
     topDrawer: document.getElementById('top-drawer'),
     mediaDrawer: document.getElementById('media-drawer'),
+    btnCloseMedia: document.getElementById('btn-close-media'),
     tabBtnMusic: document.getElementById('tab-btn-music'),
     tabBtnScreen: document.getElementById('tab-btn-screen'),
     paneMusic: document.getElementById('pane-music'),
     paneScreen: document.getElementById('pane-screen'),
     localVolumeSlider: document.getElementById('local-volume-slider'),
     localVolumeLabel: document.getElementById('local-volume-label'),
+    npCover: document.getElementById('np-cover'),
     musicTitle: document.getElementById('music-title'),
     musicArtist: document.getElementById('music-artist'),
+    mediaLyricCur: document.getElementById('media-lyric-cur'),
+    mediaLyricSub: document.getElementById('media-lyric-sub'),
+    musicTimeCur: document.getElementById('music-time-cur'),
+    musicTimeDur: document.getElementById('music-time-dur'),
+    musicSeekSlider: document.getElementById('music-seek-slider'),
+    btnMusicPrev: document.getElementById('btn-music-prev'),
+    btnMusicNext: document.getElementById('btn-music-next'),
     btnMusicUnlock: document.getElementById('btn-music-unlock'),
     btnMusicPlayPause: document.getElementById('btn-music-playpause'),
     btnToggle3dLyrics: document.getElementById('btn-toggle-3d-lyrics'),
@@ -3602,6 +3612,13 @@
   el.localVolumeSlider.addEventListener('input', (e) => applyLocalVolume(e.target.value));
   applyLocalVolume(state.localVolume);
 
+  function formatTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
   function parseLrc(lrcStr) {
     if (!lrcStr) return [];
     const lines = [];
@@ -3619,14 +3636,76 @@
     return lines;
   }
 
+  let isSeeking = false;
+  function updateProgressUI() {
+    const cur = musicAudio.currentTime || 0;
+    const dur = musicAudio.duration || 0;
+    if (el.musicTimeCur) el.musicTimeCur.textContent = formatTime(cur);
+    if (el.musicTimeDur) el.musicTimeDur.textContent = formatTime(dur);
+    if (el.musicSeekSlider && !isSeeking) {
+      el.musicSeekSlider.value = dur > 0 ? String(Math.round((cur / dur) * 1000)) : '0';
+    }
+  }
+
+  if (el.musicSeekSlider) {
+    el.musicSeekSlider.addEventListener('input', () => {
+      isSeeking = true;
+      const dur = musicAudio.duration || 0;
+      if (dur > 0 && el.musicTimeCur) {
+        el.musicTimeCur.textContent = formatTime((Number(el.musicSeekSlider.value) / 1000) * dur);
+      }
+    });
+    const commitSeek = () => {
+      if (!isSeeking) return;
+      isSeeking = false;
+      const dur = musicAudio.duration || 0;
+      if (!state.isHost) {
+        showToast('仅房主可拖动全房进度');
+        updateProgressUI();
+        return;
+      }
+      if (dur > 0) {
+        const target = (Number(el.musicSeekSlider.value) / 1000) * dur;
+        try { musicAudio.currentTime = target; } catch (_) {}
+        state.music.offsetSec = target;
+        state.music.playAtMs = Date.now();
+        broadcastMusicSync();
+        updateLyricsTicker();
+      }
+    };
+    el.musicSeekSlider.addEventListener('change', commitSeek);
+    el.musicSeekSlider.addEventListener('pointerup', commitSeek);
+  }
+
+  function findZhTranslation(tlines, curTime, curText) {
+    if (!tlines || tlines.length === 0) return '';
+    let best = null;
+    for (let i = 0; i < tlines.length; i++) {
+      if (Math.abs(tlines[i].time - curTime) <= 0.85) {
+        best = tlines[i].text;
+        break;
+      }
+      if (tlines[i].time <= curTime + 0.15) best = tlines[i].text;
+    }
+    return best && best !== curText ? best : '';
+  }
+
   function updateLyricsTicker() {
-    if (!state.music.url || !state.lyrics3dEnabled) {
+    updateProgressUI();
+    if (!state.music.url) {
+      if (el.mediaLyricCur) el.mediaLyricCur.textContent = '歌词将在这里与大屏幕同步滚动';
+      if (el.mediaLyricSub) el.mediaLyricSub.textContent = '外语歌曲自动附带中文翻译（若曲库提供）';
       World3D.update3DLyrics('', '', false);
       return;
     }
     const lines = state.music.lines;
+    const tlines = state.music.tlines;
     if (!lines || lines.length === 0) {
-      World3D.update3DLyrics(state.music.title || '正在播放', state.music.artist || '', state.music.playing);
+      const main = state.music.title || '正在播放';
+      const sub = state.music.artist || '暂无同步歌词（纯音乐/Live）';
+      if (el.mediaLyricCur) el.mediaLyricCur.textContent = main;
+      if (el.mediaLyricSub) el.mediaLyricSub.textContent = sub;
+      World3D.update3DLyrics(main, sub, state.lyrics3dEnabled && state.music.playing);
       return;
     }
     const t = musicAudio.currentTime || 0;
@@ -3636,8 +3715,18 @@
       else break;
     }
     const cur = idx >= 0 ? lines[idx].text : (state.music.title || '');
+    const zh = idx >= 0 ? findZhTranslation(tlines, lines[idx].time, cur) : '';
     const nxt = idx + 1 < lines.length ? lines[idx + 1].text : '';
-    World3D.update3DLyrics(cur, nxt, state.music.playing || t > 0);
+    const subLine = zh || nxt;
+
+    if (el.mediaLyricCur) el.mediaLyricCur.textContent = cur;
+    if (el.mediaLyricSub) el.mediaLyricSub.textContent = subLine || '♪';
+
+    if (state.lyrics3dEnabled) {
+      World3D.update3DLyrics(cur, subLine, state.music.playing || t > 0);
+    } else {
+      World3D.update3DLyrics('', '', false);
+    }
   }
   setInterval(updateLyricsTicker, 220);
 
@@ -3650,6 +3739,7 @@
       artist: state.music.artist,
       url: state.music.url,
       lrc: state.music.lrc,
+      tlrc: state.music.tlrc || '',
       playing: state.music.playing,
       offsetSec: Number((musicAudio.currentTime || state.music.offsetSec || 0).toFixed(2)),
       playAtMs: Date.now(),
@@ -3663,18 +3753,22 @@
     state.music.artist = track.artist || '';
     state.music.url = track.url || '';
     state.music.lrc = track.lrc || '';
+    state.music.tlrc = track.tlrc || '';
     state.music.lines = parseLrc(state.music.lrc);
+    state.music.tlines = parseLrc(state.music.tlrc);
     state.music.playing = Boolean(track.playing);
     state.music.offsetSec = Number(track.offsetSec) || 0;
     state.music.playAtMs = Number(track.playAtMs) || Date.now();
 
     el.musicTitle.textContent = state.music.title || '未播放音乐';
     el.musicArtist.textContent = state.music.artist || '房间同步音乐';
-    el.btnMusicPlayPause.textContent = state.music.playing ? '暂停' : '播放';
+    el.btnMusicPlayPause.textContent = state.music.playing ? '⏸ 暂停' : '▶ 播放';
+    if (el.npCover) el.npCover.classList.toggle('playing', state.music.playing && Boolean(state.music.url));
 
     if (!state.music.url) {
       musicAudio.pause();
       World3D.update3DLyrics('', '', false);
+      updateProgressUI();
       return;
     }
     if (urlChanged) {
@@ -3691,7 +3785,7 @@
         el.btnMusicUnlock.classList.add('hidden');
       }).catch(() => {
         el.btnMusicUnlock.classList.remove('hidden');
-        if (isRemote) showToast('点「点击同步收听」解锁房间音乐');
+        if (isRemote) showToast('点「同步收听」解锁房间音乐');
       });
     } else {
       musicAudio.pause();
@@ -3702,6 +3796,12 @@
 
   function applyIncomingMusic(msg) {
     startMusicLocally(msg, true);
+  }
+
+  if (el.btnCloseMedia) {
+    el.btnCloseMedia.addEventListener('click', () => {
+      el.mediaDrawer.classList.add('hidden');
+    });
   }
 
   el.btnMusicUnlock.addEventListener('click', () => {
@@ -3723,6 +3823,23 @@
     state.music.playAtMs = Date.now();
     startMusicLocally(state.music, false);
     broadcastMusicSync();
+  });
+
+  function stepTrack(delta) {
+    if (!state.isHost) { showToast('仅房主可切歌'); return; }
+    const rows = Array.from(el.ncmTrackList.querySelectorAll('[data-song-id]'));
+    if (rows.length === 0) { showToast('当前列表没有可切换的歌曲'); return; }
+    const nextIdx = (state.currentTrackIdx + delta + rows.length) % rows.length;
+    state.currentTrackIdx = nextIdx;
+    const playBtn = rows[nextIdx].querySelector('[data-play-song]');
+    if (playBtn) playBtn.click();
+  }
+  if (el.btnMusicPrev) el.btnMusicPrev.addEventListener('click', () => stepTrack(-1));
+  if (el.btnMusicNext) el.btnMusicNext.addEventListener('click', () => stepTrack(1));
+  musicAudio.addEventListener('ended', () => {
+    if (state.isHost && el.ncmTrackList.querySelectorAll('[data-song-id]').length > 0) {
+      stepTrack(1);
+    }
   });
 
   el.btnToggle3dLyrics.addEventListener('click', () => {
@@ -3974,15 +4091,51 @@
     return uRes?.url || null;
   }
 
+  function extractSearchableSongQuery(rawTitle) {
+    // Match 《歌名》- 歌手 pattern commonly used on Bilibili
+    const fullMatch = String(rawTitle || '').match(/《([^》]+)》\s*[-–—]\s*([^\s'‘“\-–—|｜]+)/);
+    if (fullMatch) return `${fullMatch[1].trim()} ${fullMatch[2].trim()}`;
+    const bookMatch = String(rawTitle || '').match(/《([^》]+)》/);
+    if (bookMatch) return bookMatch[1].trim();
+    return String(rawTitle || '')
+      .replace(/【[^】]*】|\[[^\]]*\]|\([^)]*\)|（[^）]*）/g, ' ')
+      .replace(/[｜|·\-–—'"‘’“”]/g, ' ')
+      .replace(/无损|音质|修复|4K|Hi-?Res|MV|完整版|歌词|纯享|现场|Live|版/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 28);
+  }
+
+  async function loadBiliTracks(query = '周杰伦 晴天 完整版') {
+    el.ncmPlaylistBar.classList.add('hidden');
+    el.ncmTrackList.innerHTML = '<span class="ban-empty">正在搜索 B站音频...</span>';
+    const q = query || '热门歌曲 无损音质 完整版';
+    const res = await fetchJsonWithTimeout(`${getProxyBase()}/bili/search?q=${encodeURIComponent(q)}&limit=18`, {}, 10000);
+    const items = (res?.songs || []).map((s) => ({
+      id: `bili_${s.id}`,
+      name: s.name || '未知视频',
+      artist: s.artist || 'B站UP主'
+    }));
+    renderNcmTracks(items, `B站音频：${q}`);
+  }
+
   async function fetchNcmLyricByQuery(title, artist) {
     try {
-      const sData = await ncmFetch(`/cloudsearch?keywords=${encodeURIComponent(`${title} ${artist}`)}&limit=1&timestamp=${Date.now()}`);
+      const cleanedTitle = extractSearchableSongQuery(title);
+      const isBiliUploader = /\d+:\d{2}/.test(String(artist || '')) || /UP主|B站/i.test(String(artist || ''));
+      const cleanArtist = isBiliUploader ? '' : String(artist || '').split(/[·\/&]/)[0].trim();
+      const kw = `${cleanedTitle} ${cleanArtist}`.trim();
+      if (!kw) return { lrc: '', tlrc: '' };
+      const sData = await ncmFetch(`/cloudsearch?keywords=${encodeURIComponent(kw)}&limit=1&timestamp=${Date.now()}`);
       const sid = sData?.result?.songs?.[0]?.id;
-      if (!sid) return '';
+      if (!sid) return { lrc: '', tlrc: '' };
       const lRes = await ncmFetch(`/lyric?id=${sid}`);
-      return lRes?.lrc?.lyric || '';
+      return {
+        lrc: lRes?.lrc?.lyric || '',
+        tlrc: lRes?.tlyric?.lyric || ''
+      };
     } catch (_) {
-      return '';
+      return { lrc: '', tlrc: '' };
     }
   }
 
@@ -4029,7 +4182,8 @@
     state.musicSource = src;
     el.musicSourceBar.querySelectorAll('[data-source]').forEach((b) => b.classList.toggle('active', b === btn));
     try {
-      if (src === 'ncm') await loadFreeNcmCharts(false);
+      if (src === 'bili') await loadBiliTracks(el.ncmSearchInput.value.trim() || '周杰伦 晴天 完整版');
+      else if (src === 'ncm') await loadFreeNcmCharts(false);
       else if (src === 'kuwo') await loadKuwoTracks(el.ncmSearchInput.value.trim() || '周杰伦');
       else if (src === 'audius') await loadAudiusTracks(el.ncmSearchInput.value.trim());
       else if (src === 'roomlist') {
@@ -4132,7 +4286,9 @@
     const q = el.ncmSearchInput.value.trim();
     if (!q) return;
     try {
-      if (state.musicSource === 'kuwo') {
+      if (state.musicSource === 'bili') {
+        await loadBiliTracks(q);
+      } else if (state.musicSource === 'kuwo') {
         await loadKuwoTracks(q);
       } else if (state.musicSource === 'audius') {
         await loadAudiusTracks(q);
@@ -4154,7 +4310,9 @@
   el.btnNcmPlaylists.addEventListener('click', async () => {
     if (!state.isHost) { showToast('仅房主可查看歌单'); return; }
     try {
-      if (state.musicSource === 'kuwo') {
+      if (state.musicSource === 'bili') {
+        await loadBiliTracks(el.ncmSearchInput.value.trim() || '热门歌曲 完整版 无损');
+      } else if (state.musicSource === 'kuwo') {
         await loadKuwoTracks(el.ncmSearchInput.value.trim() || '周杰伦');
       } else if (state.musicSource === 'audius') {
         await loadAudiusTracks('');
@@ -4193,9 +4351,11 @@
     }
 
     if (!state.isHost) { showToast('仅房主可切歌播放'); return; }
+    const allRows = Array.from(el.ncmTrackList.querySelectorAll('[data-song-id]'));
+    state.currentTrackIdx = allRows.indexOf(row);
 
     if (directStream) {
-      startMusicLocally({ title, artist, url: directStream, lrc: '', playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
+      startMusicLocally({ title, artist, url: directStream, lrc: '', tlrc: '', playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
       broadcastMusicSync();
       if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
         applyScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, title, true);
@@ -4204,17 +4364,40 @@
       return;
     }
 
+    if (String(id).startsWith('bili_')) {
+      try {
+        showToast(`正在解析 B站音频：${title.slice(0, 18)}...`);
+        const bvid = String(id).slice(5);
+        const [uRes, lyrObj] = await Promise.all([
+          fetchJsonWithTimeout(`${getProxyBase()}/bili/url?bvid=${encodeURIComponent(bvid)}`, {}, 10000),
+          fetchNcmLyricByQuery(title, artist)
+        ]);
+        if (!uRes?.url) { showToast('该 B站视频暂无可用音频流'); return; }
+        const base = getProxyBase();
+        const playUrl = base ? `${base}/proxy?url=${encodeURIComponent(uRes.url)}` : uRes.url;
+        startMusicLocally({ title, artist, url: playUrl, lrc: lyrObj.lrc || '', tlrc: lyrObj.tlrc || '', playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
+        broadcastMusicSync();
+        if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
+          applyScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, title, true);
+        }
+        showToast(`全房播放（B站音源）：${title.slice(0, 20)}`);
+      } catch (err) {
+        showToast(`解析 B站音频失败：${err.message}`);
+      }
+      return;
+    }
+
     if (String(id).startsWith('kw_')) {
       try {
         const rid = String(id).slice(3);
-        const [uRes, lrc] = await Promise.all([
+        const [uRes, lyrObj] = await Promise.all([
           fetchJsonWithTimeout(`${getProxyBase()}/kuwo/url?rid=${encodeURIComponent(rid)}`, {}, 9000),
           fetchNcmLyricByQuery(title, artist)
         ]);
         if (!uRes?.url) { showToast('该歌曲暂未解析到可用直链'); return; }
         const base = getProxyBase();
         const playUrl = base ? `${base}/proxy?url=${encodeURIComponent(uRes.url)}` : uRes.url;
-        startMusicLocally({ title, artist, url: playUrl, lrc, playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
+        startMusicLocally({ title, artist, url: playUrl, lrc: lyrObj.lrc || '', tlrc: lyrObj.tlrc || '', playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
         broadcastMusicSync();
         if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
           applyScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, title, true);
@@ -4235,6 +4418,7 @@
       const rawUrl = songInfo?.url;
       const isVipTrial = !rawUrl || Boolean(songInfo?.freeTrialInfo);
       const lrc = lRes?.lrc?.lyric || '';
+      const tlrc = lRes?.tlyric?.lyric || '';
       let playUrl = '';
       let usedKuwoFallback = false;
 
@@ -4255,10 +4439,10 @@
       }
 
       if (!playUrl) {
-        showToast('该歌曲暂无可用直链，可尝试切换「酷我VIP免费」或「Audius免费」');
+        showToast('该歌曲暂无可用直链，可尝试切换「B站音源」或「酷我VIP」');
         return;
       }
-      startMusicLocally({ title, artist, url: playUrl, lrc, playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
+      startMusicLocally({ title, artist, url: playUrl, lrc, tlrc, playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
       broadcastMusicSync();
       if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
         applyScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, title, true);
@@ -4269,10 +4453,10 @@
     }
   });
 
-  // Auto-load free NetEase hot charts once when media drawer opens with empty list
+  // Auto-load default Bilibili audio source once when media drawer opens with empty list
   el.btnToggleMedia.addEventListener('click', () => {
     if (!el.mediaDrawer.classList.contains('hidden') && state.isHost && !state.ncmCurrentTracks.length) {
-      loadFreeNcmCharts(false).catch(() => {});
+      loadBiliTracks('周杰伦 晴天 完整版').catch(() => loadFreeNcmCharts(false).catch(() => {}));
     }
   });
 

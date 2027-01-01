@@ -48,6 +48,33 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  let cachedBuvid = '';
+  let cachedBuvidAt = 0;
+  async function getBiliBuvid() {
+    if (cachedBuvid && Date.now() - cachedBuvidAt < 30 * 60 * 1000) return cachedBuvid;
+    const r = await fetch('https://api.bilibili.com/x/frontend/finger/spi', {
+      headers: { 'User-Agent': 'Mozilla/5.0' }
+    });
+    const d = await r.json();
+    cachedBuvid = d?.data?.b_3 || '';
+    cachedBuvidAt = Date.now();
+    return cachedBuvid;
+  }
+
+  function cleanHtmlText(s) {
+    return String(s || '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\\u0026/g, '&')
+      .replace(/\\&/g, '&')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .trim();
+  }
+
   // Kuwo free search (unlocks VIP songs)
   if (reqUrl.pathname === '/kuwo/search') {
     const q = (reqUrl.searchParams.get('q') || '').trim();
@@ -61,14 +88,13 @@ const server = http.createServer(async (req, res) => {
       const r = await fetch(kwUrl, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.kuwo.cn/' } });
       const rawText = await r.text();
       const parsed = vm.runInNewContext(`(${rawText})`, {}, { timeout: 250 });
-      const cleanStr = (s) => String(s || '').replace(/\\u0026/g, '&').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
       const songs = (parsed?.abslist || []).map((item) => {
         const rid = String(item.MUSICRID || '').replace(/^MUSIC_/, '');
         return {
           id: rid,
-          name: cleanStr(item.SONGNAME || item.NAME),
-          artist: cleanStr(item.ARTIST),
-          album: cleanStr(item.ALBUM)
+          name: cleanHtmlText(item.SONGNAME || item.NAME),
+          artist: cleanHtmlText(item.ARTIST),
+          album: cleanHtmlText(item.ALBUM)
         };
       }).filter((s) => s.id && s.name);
       writeJson(res, 200, { songs }, cors);
@@ -100,6 +126,76 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Bilibili audio search (free full-length songs, covers, live, BGM)
+  if (reqUrl.pathname === '/bili/search') {
+    const q = (reqUrl.searchParams.get('q') || '热门歌曲 完整版').trim();
+    const limit = Math.min(20, Math.max(1, Number(reqUrl.searchParams.get('limit') || 18)));
+    try {
+      const buvid = await getBiliBuvid();
+      const sUrl = `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodeURIComponent(q)}&page=1`;
+      const r = await fetch(sUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          Referer: 'https://www.bilibili.com/',
+          Cookie: buvid ? `buvid3=${buvid};` : ''
+        }
+      });
+      const d = await r.json();
+      const list = Array.isArray(d?.data?.result) ? d.data.result : [];
+      const songs = list.slice(0, limit).map((item) => ({
+        id: item.bvid || '',
+        name: cleanHtmlText(item.title),
+        artist: `${cleanHtmlText(item.author || 'B站UP主')}${item.duration ? ` · ${item.duration}` : ''}`,
+        duration: item.duration || ''
+      })).filter((s) => s.id && s.name);
+      writeJson(res, 200, { songs }, cors);
+    } catch (err) {
+      writeJson(res, 502, { code: 502, message: String(err) }, cors);
+    }
+    return;
+  }
+
+  // Bilibili audio stream URL resolver (returns best audio-only DASH stream)
+  if (reqUrl.pathname === '/bili/url') {
+    const bvid = String(reqUrl.searchParams.get('bvid') || '').trim();
+    if (!bvid) {
+      writeJson(res, 400, { error: 'Missing bvid' }, cors);
+      return;
+    }
+    try {
+      const pageRes = await fetch(`https://api.bilibili.com/x/player/pagelist?bvid=${encodeURIComponent(bvid)}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/' }
+      });
+      const pageData = await pageRes.json();
+      const cid = pageData?.data?.[0]?.cid;
+      if (!cid) {
+        writeJson(res, 404, { error: 'No cid found' }, cors);
+        return;
+      }
+      const playRes = await fetch(`https://api.bilibili.com/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&fnval=16&fourk=0`, {
+        headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.bilibili.com/' }
+      });
+      const playData = await playRes.json();
+      const audios = playData?.data?.dash?.audio || [];
+      let audioUrl = '';
+      if (audios.length > 0) {
+        const sorted = [...audios].sort((a, b) => (b.bandwidth || 0) - (a.bandwidth || 0));
+        audioUrl = sorted[0]?.baseUrl || sorted[0]?.base_url || '';
+      }
+      if (!audioUrl) {
+        audioUrl = playData?.data?.durl?.[0]?.url || '';
+      }
+      if (!audioUrl) {
+        writeJson(res, 404, { error: 'No audio stream found' }, cors);
+        return;
+      }
+      writeJson(res, 200, { url: audioUrl }, cors);
+    } catch (err) {
+      writeJson(res, 502, { code: 502, message: String(err) }, cors);
+    }
+    return;
+  }
+
   const upstreamBase = (
     req.headers['x-ncm-upstream'] ||
     process.env.NCM_UPSTREAM ||
@@ -114,10 +210,13 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     try {
+      const isBili = /bilivideo\.com|bilibili\.com|akamaized\.net/i.test(target);
+      const isKuwo = /kuwo\.cn/i.test(target);
       const fetchHeaders = {
-        Referer: 'https://music.163.com/',
-        'User-Agent': 'Mozilla/5.0'
+        Referer: isBili ? 'https://www.bilibili.com/' : (isKuwo ? 'https://www.kuwo.cn/' : 'https://music.163.com/'),
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
       };
+      if (isBili) fetchHeaders.Origin = 'https://www.bilibili.com';
       if (req.headers.range) {
         fetchHeaders.Range = req.headers.range;
       }
@@ -127,6 +226,10 @@ const server = http.createServer(async (req, res) => {
         const val = upstreamRes.headers.get(h);
         if (val) outHeaders[h] = val;
       }
+      if (isBili && (!outHeaders['content-type'] || /octet-stream/i.test(outHeaders['content-type']))) {
+        outHeaders['content-type'] = 'audio/mp4';
+      }
+      if (!outHeaders['accept-ranges']) outHeaders['accept-ranges'] = 'bytes';
       res.writeHead(upstreamRes.status, outHeaders);
       if (upstreamRes.body) {
         Readable.fromWeb(upstreamRes.body).pipe(res);

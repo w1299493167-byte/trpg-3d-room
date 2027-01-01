@@ -176,56 +176,71 @@
       </ul>
     </aside>
 
-    <!-- Collapsible Media Drawer (Music Player + NetEase Worker + 3D Big Screen) -->
+    <!-- Collapsible Media Drawer (Redesigned Spacious Player + Bilibili + NetEase + 3D Big Screen) -->
     <aside class="media-drawer hidden" id="media-drawer" aria-label="房间音乐与大屏幕">
       <div class="media-head">
-        <div class="pill-group" role="tablist">
-          <button type="button" class="mini-pill active" id="tab-btn-music">🎵 音乐</button>
-          <button type="button" class="mini-pill" id="tab-btn-screen">📺 大屏幕</button>
+        <div class="media-tabs" role="tablist">
+          <button type="button" class="media-tab active" id="tab-btn-music">🎵 音乐</button>
+          <button type="button" class="media-tab" id="tab-btn-screen">📺 大屏幕</button>
         </div>
-        <div class="volume-inline" title="仅调整你自己听到的音量">
-          <span>音量</span>
-          <input type="range" id="local-volume-slider" min="0" max="100" value="70" />
-          <strong id="local-volume-label">70%</strong>
+        <div class="media-head-right">
+          <div class="volume-inline" title="仅调整你自己听到的音量">
+            <span>🔊</span>
+            <input type="range" id="local-volume-slider" min="0" max="100" value="70" />
+            <strong id="local-volume-label">70%</strong>
+          </div>
+          <button type="button" class="media-close-btn" id="btn-close-media" aria-label="关闭影音面板">✕</button>
         </div>
       </div>
 
-      <!-- Tab 1: Music Player + NetEase Cloud Music + 3D Coastal Lyrics -->
+      <!-- Tab 1: Music Player -->
       <div class="media-pane" id="pane-music">
-        <div class="now-playing-box">
-          <div class="np-meta">
-            <strong id="music-title">未播放音乐</strong>
-            <span id="music-artist">等待房主点播或填入直链</span>
+        <!-- Modern Dark Hero Player Card -->
+        <div class="now-playing-card">
+          <div class="np-top">
+            <div class="np-cover" id="np-cover" aria-hidden="true">♪</div>
+            <div class="np-meta">
+              <strong id="music-title">未播放音乐</strong>
+              <span id="music-artist">选一首歌曲开始全房同步听歌</span>
+            </div>
+            <button type="button" class="np-chip hidden" id="btn-music-unlock">同步收听</button>
           </div>
-          <div class="np-actions">
-            <button type="button" class="mini-pill hidden" id="btn-music-unlock">点击同步收听</button>
-            <button type="button" class="mini-pill" id="btn-music-playpause">播放</button>
-            <button type="button" class="mini-pill active" id="btn-toggle-3d-lyrics">3D歌词</button>
+
+          <!-- Bilingual / Chinese Lyrics Box inside drawer -->
+          <div class="np-lyrics-box" id="np-lyrics-box">
+            <div class="np-lyric-main" id="media-lyric-cur">歌词将在这里与大屏幕同步滚动</div>
+            <div class="np-lyric-sub" id="media-lyric-sub">外语歌曲自动附带中文翻译（若曲库提供）</div>
+          </div>
+
+          <!-- Interactive Seek Progress Bar -->
+          <div class="np-progress-wrap">
+            <span class="np-time" id="music-time-cur">00:00</span>
+            <input type="range" class="np-seek" id="music-seek-slider" min="0" max="1000" value="0" aria-label="播放进度" />
+            <span class="np-time" id="music-time-dur">00:00</span>
+          </div>
+
+          <!-- Large Easy-to-Tap Transport Controls -->
+          <div class="np-controls">
+            <button type="button" class="np-ctrl-btn" id="btn-music-prev" title="上一首">⏮</button>
+            <button type="button" class="np-play-btn" id="btn-music-playpause">▶ 播放</button>
+            <button type="button" class="np-ctrl-btn" id="btn-music-next" title="下一首">⏭</button>
+            <button type="button" class="np-chip active" id="btn-toggle-3d-lyrics">3D歌词</button>
           </div>
         </div>
 
         <div class="host-only-media" id="music-host-controls">
-          <div class="ncm-config-row">
-            <input type="text" id="ncm-worker-url" placeholder="Cloudflare Worker 地址 (如 https://xxx.workers.dev)" autocomplete="off" spellcheck="false" />
-            <button type="button" class="hud-btn" id="btn-ncm-qr">扫码授权</button>
-          </div>
-
-          <div class="ncm-qr-box hidden" id="ncm-qr-box">
-            <img id="ncm-qr-img" alt="网易云扫码登录" />
-            <span id="ncm-qr-status">请用网易云 App 扫码授权</span>
-          </div>
-
           <div class="music-source-bar" id="music-source-bar">
-            <button type="button" class="mini-pill active" id="btn-src-ncm-hot" data-source="ncm">网易/热歌</button>
-            <button type="button" class="mini-pill" id="btn-src-kuwo" data-source="kuwo">酷我VIP免费</button>
-            <button type="button" class="mini-pill" id="btn-src-audius" data-source="audius">Audius免费</button>
+            <button type="button" class="mini-pill active" id="btn-src-bili" data-source="bili">B站音源</button>
+            <button type="button" class="mini-pill" id="btn-src-kuwo" data-source="kuwo">酷我VIP</button>
+            <button type="button" class="mini-pill" id="btn-src-ncm-hot" data-source="ncm">网易热歌</button>
+            <button type="button" class="mini-pill" id="btn-src-audius" data-source="audius">Audius</button>
             <button type="button" class="mini-pill" id="btn-src-roomlist" data-source="roomlist">同步歌单</button>
             <button type="button" class="mini-pill" id="btn-src-fav" data-source="fav">⭐ 收藏</button>
           </div>
 
           <div class="ncm-search-row">
-            <input type="text" id="ncm-search-input" placeholder="搜歌名 / 歌手" autocomplete="off" />
-            <button type="button" class="hud-btn" id="btn-ncm-search">搜歌</button>
+            <input type="text" id="ncm-search-input" placeholder="搜歌名 / 歌手（B站支持Live、翻唱、纯音乐BGM）" autocomplete="off" />
+            <button type="button" class="hud-btn hud-btn-primary" id="btn-ncm-search">搜歌</button>
             <button type="button" class="hud-btn" id="btn-ncm-playlists">歌单</button>
             <button type="button" class="hud-btn hidden" id="btn-screen-playlist" title="把当前歌单显示在房间大屏幕上">投屏</button>
           </div>
@@ -233,15 +248,31 @@
           <div class="ncm-playlist-bar hidden" id="ncm-playlist-bar"></div>
           <div class="ncm-track-list" id="ncm-track-list"></div>
 
-          <details class="direct-audio-details">
-            <summary>直链播歌 / 粘贴 LRC 歌词（免接口）</summary>
-            <div class="direct-audio-form">
-              <input type="text" id="direct-audio-title" placeholder="歌名（可选）" />
-              <input type="text" id="direct-audio-url" placeholder="音频直链 .mp3 / .ogg" />
-              <textarea id="direct-audio-lrc" rows="2" placeholder="可选：粘贴 [00:12.30]歌词..."></textarea>
-              <button type="button" class="hud-btn hud-btn-primary" id="btn-play-direct-audio">全房播放</button>
-            </div>
-          </details>
+          <div class="media-accordions">
+            <details class="direct-audio-details">
+              <summary>网易云扫码登录 / 代理设置</summary>
+              <div class="direct-audio-form">
+                <div class="ncm-config-row">
+                  <input type="text" id="ncm-worker-url" placeholder="代理地址 (已预填 Cloud Run)" autocomplete="off" spellcheck="false" />
+                  <button type="button" class="hud-btn" id="btn-ncm-qr">扫码授权</button>
+                </div>
+                <div class="ncm-qr-box hidden" id="ncm-qr-box">
+                  <img id="ncm-qr-img" alt="网易云扫码登录" />
+                  <span id="ncm-qr-status">请用网易云 App 扫码授权</span>
+                </div>
+              </div>
+            </details>
+
+            <details class="direct-audio-details">
+              <summary>直链播歌 / 粘贴 LRC 歌词（免接口）</summary>
+              <div class="direct-audio-form">
+                <input type="text" id="direct-audio-title" placeholder="歌名（可选）" />
+                <input type="text" id="direct-audio-url" placeholder="音频直链 .mp3 / .ogg / .m4a" />
+                <textarea id="direct-audio-lrc" rows="2" placeholder="可选：粘贴 [00:12.30]歌词..."></textarea>
+                <button type="button" class="hud-btn hud-btn-primary" id="btn-play-direct-audio">全房播放</button>
+              </div>
+            </details>
+          </div>
         </div>
       </div>
 
@@ -270,7 +301,7 @@
             </label>
             <span class="board-hint">支持 Ctrl+V 直接粘贴截图或文字</span>
           </div>
-          <textarea id="screen-text-input" rows="3" placeholder="输入或粘贴要投到大屏幕的文字/线索/网址..."></textarea>
+          <textarea id="screen-text-input" rows="4" placeholder="输入或粘贴要投到大屏幕的文字/线索/网址..."></textarea>
           <div class="screen-post-row">
             <button type="button" class="hud-btn hud-btn-primary" id="btn-screen-post-text">投文字到大屏</button>
           </div>
@@ -374,6 +405,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
