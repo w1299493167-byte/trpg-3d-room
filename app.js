@@ -52,6 +52,8 @@
     viewMode: 'third',
     soundEnabled: localStorage.getItem('trpg3d_sound') !== 'false',
     qty: 1,
+    handDieSides: 20,
+    holdingDie: false,
     mode: null,
     secret: false,
     // Avatar physics
@@ -133,6 +135,7 @@
     joystickBase: document.getElementById('joystick-base'),
     joystickKnob: document.getElementById('joystick-knob'),
     btnSit: document.getElementById('btn-sit'),
+    btnGrabDie: document.getElementById('btn-grab-die'),
     btnJump: document.getElementById('btn-jump'),
     btnCrouch: document.getElementById('btn-crouch'),
     dicePopup: document.getElementById('dice-popup'),
@@ -1248,18 +1251,57 @@
     }
 
     let tableDice = [];
-    let diceAnimState = null;
+    const diceAnims = new Map();
+    let heldDie = null;
 
-    function clearTableDice() {
-      tableDice.forEach((d) => scene.remove(d.mesh));
-      tableDice = [];
-      diceAnimState = null;
+    function clearTableDice(ownerId = clientId) {
+      for (let i = tableDice.length - 1; i >= 0; i--) {
+        if (ownerId === 'ALL' || tableDice[i].ownerId === ownerId) {
+          scene.remove(tableDice[i].mesh);
+          tableDice.splice(i, 1);
+        }
+      }
+      if (ownerId === 'ALL') diceAnims.clear();
+      else diceAnims.delete(ownerId);
     }
 
-    function launchDiceOnTable(diceList, originX, originZ, originYaw, onDone, diceStyle = state.diceStyle) {
-      clearTableDice();
+    function createDieMesh(sides, labelsOverride, styleId, darkDie = false, scale = 1) {
+      const sid = DICE_STYLE_SPECS[styleId] ? styleId : 'ivory';
+      const spec = DICE_STYLE_SPECS[sid];
+      const tmpl = getDieTemplate(sides);
+      const mats = tmpl.labels.map((lbl, fIdx) => {
+        const text = labelsOverride && labelsOverride[fIdx] !== undefined ? labelsOverride[fIdx] : lbl;
+        return createFaceMaterial(text, darkDie, sid);
+      });
+      const mesh = new THREE.Mesh(tmpl.geo, mats);
+      mesh.castShadow = true;
+      mesh.add(new THREE.LineSegments(
+        new THREE.EdgesGeometry(tmpl.geo, 12),
+        new THREE.LineBasicMaterial({ color: darkDie ? 0x666666 : spec.edge, transparent: true, opacity: 0.78 })
+      ));
+      if (scale !== 1) mesh.scale.setScalar(scale);
+      return { mesh, tmpl, radius: tmpl.radius * scale };
+    }
+
+    function readTopFaceLabel(dieObj) {
+      const upVec = new THREE.Vector3(0, 1, 0);
+      const nVec = new THREE.Vector3();
+      let bestIdx = 0;
+      let bestDot = -Infinity;
+      for (let i = 0; i < dieObj.faceFrames.length; i++) {
+        nVec.copy(dieObj.faceFrames[i].normal).applyQuaternion(dieObj.mesh.quaternion);
+        const dot = nVec.dot(upVec);
+        if (dot > bestDot) {
+          bestDot = dot;
+          bestIdx = i;
+        }
+      }
+      return { idx: bestIdx, label: dieObj.labels[bestIdx] };
+    }
+
+    function launchDiceOnTable(diceList, originX, originZ, originYaw, onDone, diceStyle = state.diceStyle, ownerId = clientId) {
+      clearTableDice(ownerId);
       const styleId = DICE_STYLE_SPECS[diceStyle] ? diceStyle : 'ivory';
-      const styleSpec = DICE_STYLE_SPECS[styleId];
       const visualDice = [];
       diceList.forEach((d) => {
         if (d.sides === 100) {
@@ -1277,21 +1319,21 @@
       const rows = Math.ceil(count / cols);
       const fwdX = -Math.sin(originYaw); const fwdZ = -Math.cos(originYaw);
       const rightX = Math.cos(originYaw); const rightZ = -Math.sin(originYaw);
+      const spawned = [];
 
       visualDice.forEach((vd, idx) => {
         const tmpl = getDieTemplate(vd.sides);
-        const mats = tmpl.labels.map((lbl, fIdx) => {
+        const faceLabels = tmpl.labels.map((lbl, fIdx) => {
           let text = lbl;
           if (vd.isTens) text = fIdx === 0 ? vd.label : String((fIdx * 10) % 100).padStart(2, '0');
           else if (vd.sides === 10) text = fIdx === 0 ? vd.label : String((fIdx + 1) % 10);
           else if (fIdx === 0) text = vd.label;
           else if (String(lbl) === vd.label) text = String(tmpl.labels[0]);
-          return createFaceMaterial(text, vd.dark, styleId);
+          return text;
         });
 
-        const mesh = new THREE.Mesh(tmpl.geo, mats);
-        mesh.castShadow = true;
-        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(tmpl.geo, 12), new THREE.LineBasicMaterial({ color: vd.dark ? 0x666666 : styleSpec.edge, transparent: true, opacity: 0.78 })));
+        const scale = vd.dropped ? 0.82 : 1;
+        const { mesh, radius } = createDieMesh(vd.sides, faceLabels, styleId, vd.dark, scale);
 
         const col = idx % cols; const row = Math.floor(idx / cols);
         const targetX = rightX * ((col - (cols - 1) / 2) * 0.65) - fwdX * ((row - (rows - 1) / 2) * 0.65) + (Math.random() - 0.5) * 0.1;
@@ -1304,20 +1346,383 @@
 
         mesh.position.set(startX, TABLE_TOP_Y + 0.85, startZ);
         mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-        if (vd.dropped) mesh.scale.setScalar(0.82);
         scene.add(mesh);
 
-        tableDice.push({
-          mesh, startX, startZ, targetX, targetZ,
-          baseY: TABLE_TOP_Y + tmpl.radius * 1.02,
+        const dieObj = {
+          ownerId,
+          mesh,
+          sides: vd.sides,
+          labels: faceLabels,
+          faceFrames: tmpl.faceFrames,
+          radius,
+          mode: 'table_roll',
+          startX, startZ, targetX, targetZ,
+          baseY: TABLE_TOP_Y + radius * 1.02,
           targetQuat: computeUpwardQuaternion(tmpl.faceFrames[0], originYaw),
           spinAxis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
           spinSpeed: 14 + Math.random() * 4,
-          bouncePhase: Math.random() * 0.22
-        });
+          bouncePhase: Math.random() * 0.22,
+          vel: new THREE.Vector3(),
+          angVel: new THREE.Vector3(),
+          settled: false,
+          settleTimer: 0,
+          onSettle: null
+        };
+        tableDice.push(dieObj);
+        spawned.push(dieObj);
       });
 
-      diceAnimState = { startTime: performance.now(), duration: 1050, count, clack1: false, clack2: false, clack3: false, onDone };
+      diceAnims.set(ownerId, {
+        startTime: performance.now(),
+        duration: 1050,
+        count,
+        dice: spawned,
+        clack1: false, clack2: false, clack3: false,
+        onDone
+      });
+    }
+
+    function clearHeldDie() {
+      if (heldDie) {
+        scene.remove(heldDie.mesh);
+        heldDie = null;
+      }
+      state.holdingDie = false;
+      el.btnGrabDie.textContent = '拿骰';
+      el.btnGrabDie.classList.remove('active');
+    }
+
+    function grabDieForHand() {
+      if (isLocalDiceBanned()) {
+        showToast(state.banAllDice ? '房主已开启全体禁骰' : '房主已禁止你投骰子');
+        return;
+      }
+      // Check if standing near a physics die on table/floor to pick it up
+      let pickedIdx = -1;
+      let bestDist = 2.2;
+      for (let i = 0; i < tableDice.length; i++) {
+        const d = tableDice[i];
+        if (d.mode === 'table_roll') continue;
+        const dist = Math.hypot(d.mesh.position.x - state.pos.x, d.mesh.position.z - state.pos.z);
+        if (dist < bestDist) {
+          if (d.ownerId === clientId || pickedIdx === -1) {
+            bestDist = dist;
+            pickedIdx = i;
+          }
+        }
+      }
+      let sides = state.handDieSides || 20;
+      if (pickedIdx >= 0 && tableDice[pickedIdx].ownerId === clientId) {
+        sides = tableDice[pickedIdx].sides;
+        scene.remove(tableDice[pickedIdx].mesh);
+        tableDice.splice(pickedIdx, 1);
+      } else if (pickedIdx >= 0) {
+        sides = tableDice[pickedIdx].sides;
+      }
+      if (sides === 100) sides = 20;
+
+      clearHeldDie();
+      const tmpl = getDieTemplate(sides);
+      const { mesh, radius } = createDieMesh(sides, tmpl.labels, state.diceStyle, false, 1);
+      scene.add(mesh);
+      heldDie = { mesh, sides, labels: tmpl.labels, faceFrames: tmpl.faceFrames, radius };
+      state.holdingDie = true;
+      el.btnGrabDie.textContent = '扔出';
+      el.btnGrabDie.classList.add('active');
+      showToast(`已拿起 D${sides}，对准方向点击「扔出」或按 F`);
+    }
+
+    function spawnPhysicsDie(params) {
+      const {
+        ownerId, sides, styleId, ox, oy, oz, vx, vy, vz, ax, ay, az, onSettle
+      } = params;
+      clearTableDice(ownerId);
+      const tmpl = getDieTemplate(sides);
+      const { mesh, radius } = createDieMesh(sides, tmpl.labels, styleId, false, 1);
+      mesh.position.set(ox, oy, oz);
+      mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      scene.add(mesh);
+
+      const dieObj = {
+        ownerId,
+        mesh,
+        sides,
+        labels: tmpl.labels,
+        faceFrames: tmpl.faceFrames,
+        radius,
+        mode: 'physics',
+        vel: new THREE.Vector3(vx, vy, vz),
+        angVel: new THREE.Vector3(ax, ay, az),
+        settled: false,
+        settleTimer: 0,
+        lastClackTime: 0,
+        onSettle: onSettle || null
+      };
+      tableDice.push(dieObj);
+      return dieObj;
+    }
+
+    function throwHeldDie() {
+      if (!heldDie) return;
+      if (isLocalDiceBanned()) {
+        clearHeldDie();
+        showToast(state.banAllDice ? '房主已开启全体禁骰' : '房主已禁止你投骰子');
+        return;
+      }
+      const sides = heldDie.sides;
+      const startPos = heldDie.mesh.position.clone();
+      clearHeldDie();
+
+      const cosP = Math.cos(Math.max(-0.4, Math.min(0.65, state.pitch + 0.12)));
+      const sinP = Math.sin(Math.max(-0.4, Math.min(0.65, state.pitch + 0.12)));
+      const fwdX = -Math.sin(state.yaw) * cosP;
+      const fwdY = sinP;
+      const fwdZ = -Math.cos(state.yaw) * cosP;
+
+      const speed = 7.6;
+      const vx = fwdX * speed;
+      const vy = fwdY * speed + 2.8;
+      const vz = fwdZ * speed;
+      const ax = (Math.random() - 0.5) * 20;
+      const ay = (Math.random() - 0.5) * 20;
+      const az = (Math.random() - 0.5) * 20;
+
+      SFX.play('roll', 1);
+      spawnPhysicsDie({
+        ownerId: clientId,
+        sides,
+        styleId: state.diceStyle,
+        ox: startPos.x, oy: startPos.y, oz: startPos.z,
+        vx, vy, vz, ax, ay, az,
+        onSettle: (val) => {
+          const numVal = Number(val);
+          let crit = null;
+          if (sides === 20) { if (numVal === 20) crit = 'success'; else if (numVal === 1) crit = 'fail'; }
+          const payload = {
+            type: 'hand_result',
+            senderId: clientId,
+            playerName: state.playerName.trim() || '旅人',
+            playerColor: state.playerColor,
+            formula: `手抛1d${sides}`,
+            dice: [{ sides, value: numVal, sign: 1, dropped: false }],
+            modifier: 0,
+            total: numVal,
+            crit,
+            secret: false,
+            diceStyle: state.diceStyle,
+            ts: Date.now()
+          };
+          showHandThrowResult(payload, false);
+          appendLog(payload, false);
+          broadcastMessage(payload);
+        }
+      });
+
+      broadcastMessage({
+        type: 'hand_throw',
+        senderId: clientId,
+        sides,
+        diceStyle: state.diceStyle,
+        ox: Number(startPos.x.toFixed(2)),
+        oy: Number(startPos.y.toFixed(2)),
+        oz: Number(startPos.z.toFixed(2)),
+        vx: Number(vx.toFixed(2)),
+        vy: Number(vy.toFixed(2)),
+        vz: Number(vz.toFixed(2)),
+        ax: Number(ax.toFixed(2)),
+        ay: Number(ay.toFixed(2)),
+        az: Number(az.toFixed(2))
+      });
+    }
+
+    function stepDicePhysics(dt, nowMs) {
+      const substeps = 2;
+      const sdt = dt / substeps;
+      const tmpQ = new THREE.Quaternion();
+      const tmpAxis = new THREE.Vector3();
+
+      // Build player colliders (local + remote)
+      const playerColliders = [
+        { x: state.pos.x, y: state.pos.y, z: state.pos.z, vx: state.isMoving ? -Math.sin(state.yaw) * 4.2 : 0, vz: state.isMoving ? -Math.cos(state.yaw) * 4.2 : 0, moving: state.isMoving }
+      ];
+      for (const peer of state.peers.values()) {
+        playerColliders.push({ x: peer.x, y: peer.y, z: peer.z, vx: 0, vz: 0, moving: Boolean(peer.moving) });
+      }
+
+      for (let step = 0; step < substeps; step++) {
+        for (let i = 0; i < tableDice.length; i++) {
+          const d = tableDice[i];
+          if (d.mode === 'table_roll') continue;
+          const p = d.mesh.position;
+
+          if (!d.settled) {
+            const inSea = state.currentMap === 'seaside' && p.z < -23.6 && p.y < -0.22;
+            d.vel.y += (inSea ? -4.5 : -19.5) * sdt;
+            if (inSea) {
+              d.vel.multiplyScalar(Math.pow(0.28, sdt));
+              d.angVel.multiplyScalar(Math.pow(0.28, sdt));
+            }
+            p.addScaledVector(d.vel, sdt);
+
+            const angSpeed = d.angVel.length();
+            if (angSpeed > 0.001) {
+              tmpAxis.copy(d.angVel).divideScalar(angSpeed);
+              tmpQ.setFromAxisAngle(tmpAxis, angSpeed * sdt);
+              d.mesh.quaternion.premultiply(tmpQ).normalize();
+            }
+
+            // Table top & rim collision
+            const rTable = Math.hypot(p.x, p.z);
+            if (rTable <= TABLE_RADIUS && p.y - d.radius <= TABLE_TOP_Y && p.y >= TABLE_TOP_Y - 0.35 && d.vel.y <= 0.15) {
+              p.y = TABLE_TOP_Y + d.radius;
+              if (Math.abs(d.vel.y) > 0.65 && nowMs - (d.lastClackTime || 0) > 90) {
+                d.lastClackTime = nowMs;
+                SFX.play('bounce', 1);
+              }
+              d.vel.y = Math.abs(d.vel.y) > 0.4 ? -d.vel.y * 0.42 : 0;
+              d.vel.x *= 0.86;
+              d.vel.z *= 0.86;
+              d.angVel.x = (d.vel.z / d.radius) * 0.45 + d.angVel.x * 0.6;
+              d.angVel.z = (-d.vel.x / d.radius) * 0.45 + d.angVel.z * 0.6;
+              d.angVel.y *= 0.82;
+            } else if (p.y - d.radius < TABLE_TOP_Y - 0.06 && rTable < TABLE_RADIUS + d.radius && rTable > 0.001) {
+              const nx = p.x / rTable;
+              const nz = p.z / rTable;
+              p.x = nx * (TABLE_RADIUS + d.radius);
+              p.z = nz * (TABLE_RADIUS + d.radius);
+              const vn = d.vel.x * nx + d.vel.z * nz;
+              if (vn < 0) {
+                d.vel.x -= 1.45 * vn * nx;
+                d.vel.z -= 1.45 * vn * nz;
+              }
+            }
+
+            // Ground / Sand / Floor collision
+            const gY = getGroundHeight(p.x, p.z, p.y - d.radius);
+            if (p.y - d.radius <= gY) {
+              p.y = gY + d.radius;
+              if (Math.abs(d.vel.y) > 0.65 && nowMs - (d.lastClackTime || 0) > 90) {
+                d.lastClackTime = nowMs;
+                SFX.play('bounce', 1);
+              }
+              d.vel.y = Math.abs(d.vel.y) > 0.45 ? -d.vel.y * 0.4 : 0;
+              d.vel.x *= 0.85;
+              d.vel.z *= 0.85;
+              d.angVel.x = (d.vel.z / d.radius) * 0.45 + d.angVel.x * 0.6;
+              d.angVel.z = (-d.vel.x / d.radius) * 0.45 + d.angVel.z * 0.6;
+              d.angVel.y *= 0.82;
+            }
+
+            // House walls & doorway collision
+            const wallLimit = HOUSE_HALF - d.radius;
+            const insideZ = Math.abs(p.z) < HOUSE_HALF;
+            const insideX = Math.abs(p.x) < HOUSE_HALF;
+            if (insideX && insideZ) {
+              if (p.x > wallLimit) { p.x = wallLimit; d.vel.x = -Math.abs(d.vel.x) * 0.5; }
+              if (p.x < -wallLimit) { p.x = -wallLimit; d.vel.x = Math.abs(d.vel.x) * 0.5; }
+              if (p.z > wallLimit) { p.z = wallLimit; d.vel.z = -Math.abs(d.vel.z) * 0.5; }
+              if (p.z < -wallLimit && Math.abs(p.x) > DOOR_HALF_W - d.radius) {
+                p.z = -wallLimit;
+                d.vel.z = Math.abs(d.vel.z) * 0.5;
+              }
+            }
+            p.x = Math.max(-42, Math.min(42, p.x));
+            p.z = Math.max(state.currentMap === 'seaside' ? -76 : -40, Math.min(38, p.z));
+          }
+
+          // Player-to-Die Collision (walking into dice or throwing dice at players!)
+          for (let k = 0; k < playerColliders.length; k++) {
+            const pl = playerColliders[k];
+            if (p.y + d.radius < pl.y || p.y - d.radius > pl.y + 1.75) continue;
+            const dx = p.x - pl.x;
+            const dz = p.z - pl.z;
+            const dist = Math.hypot(dx, dz);
+            const minD = 0.44 + d.radius;
+            if (dist < minD && dist > 0.0001) {
+              const nx = dx / dist;
+              const nz = dz / dist;
+              p.x = pl.x + nx * minD;
+              p.z = pl.z + nz * minD;
+              const kick = pl.moving ? 4.4 : 1.8;
+              d.vel.x = nx * kick + pl.vx * 0.35;
+              d.vel.z = nz * kick + pl.vz * 0.35;
+              d.vel.y = Math.max(d.vel.y, pl.moving ? 1.8 : 0.7);
+              d.angVel.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+              d.settled = false;
+              d.settleTimer = 0;
+            }
+          }
+        }
+
+        // Dice-to-Dice Elastic Collisions
+        for (let i = 0; i < tableDice.length; i++) {
+          const a = tableDice[i];
+          if (a.mode === 'table_roll') continue;
+          for (let j = i + 1; j < tableDice.length; j++) {
+            const b = tableDice[j];
+            if (b.mode === 'table_roll') continue;
+            const dx = b.mesh.position.x - a.mesh.position.x;
+            const dy = b.mesh.position.y - a.mesh.position.y;
+            const dz = b.mesh.position.z - a.mesh.position.z;
+            const distSq = dx * dx + dy * dy + dz * dz;
+            const minD = a.radius + b.radius;
+            if (distSq < minD * minD && distSq > 1e-6) {
+              const dist = Math.sqrt(distSq);
+              const nx = dx / dist; const ny = dy / dist; const nz = dz / dist;
+              const overlap = (minD - dist) * 0.5;
+              a.mesh.position.x -= nx * overlap; a.mesh.position.y -= ny * overlap; a.mesh.position.z -= nz * overlap;
+              b.mesh.position.x += nx * overlap; b.mesh.position.y += ny * overlap; b.mesh.position.z += nz * overlap;
+
+              const rvx = b.vel.x - a.vel.x;
+              const rvy = b.vel.y - a.vel.y;
+              const rvz = b.vel.z - a.vel.z;
+              const velAlongN = rvx * nx + rvy * ny + rvz * nz;
+              if (velAlongN < 0) {
+                const imp = -(1 + 0.55) * velAlongN * 0.5;
+                a.vel.x -= imp * nx; a.vel.y -= imp * ny; a.vel.z -= imp * nz;
+                b.vel.x += imp * nx; b.vel.y += imp * ny; b.vel.z += imp * nz;
+                a.angVel.add(new THREE.Vector3((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4));
+                b.angVel.add(new THREE.Vector3((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4));
+                a.settled = false; a.settleTimer = 0;
+                b.settled = false; b.settleTimer = 0;
+                if (Math.abs(velAlongN) > 0.8 && nowMs - (a.lastClackTime || 0) > 100) {
+                  a.lastClackTime = nowMs;
+                  SFX.play('bounce', 1);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Check Settle & Auto-Read Top Face
+      for (let i = 0; i < tableDice.length; i++) {
+        const d = tableDice[i];
+        if (d.mode === 'table_roll' || d.settled) continue;
+        const speedSq = d.vel.lengthSq();
+        const angSq = d.angVel.lengthSq();
+        if (speedSq < 0.045 && angSq < 0.35) {
+          d.vel.multiplyScalar(0.75);
+          d.angVel.multiplyScalar(0.72);
+          d.settleTimer += dt;
+          if (d.settleTimer > 0.24) {
+            d.vel.set(0, 0, 0);
+            d.angVel.set(0, 0, 0);
+            d.settled = true;
+            const top = readTopFaceLabel(d);
+            const targetQ = computeUpwardQuaternion(d.faceFrames[top.idx], state.yaw);
+            d.mesh.quaternion.slerp(targetQ, 0.85);
+            if (d.onSettle) {
+              const cb = d.onSettle;
+              d.onSettle = null;
+              SFX.play('settle', 1);
+              cb(top.label);
+            }
+          }
+        } else {
+          d.settleTimer = 0;
+        }
+      }
     }
 
     function resize() {
@@ -1475,6 +1880,7 @@
       keys.add(k);
       if (k === 'v') toggleViewMode();
       if (k === 'e') sitAtNearest();
+      if (k === 'f') { if (heldDie) throwHeldDie(); else grabDieForHand(); }
       if (k === 'h') toggleUiHidden();
       if (k === ' ') { e.preventDefault(); triggerJump(); }
       if (k === 'c') setCrouch(!state.crouching);
@@ -1490,6 +1896,12 @@
     el.btnCrouch.addEventListener('click', () => setCrouch(!state.crouching));
     el.btnSit.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.btnSit.addEventListener('click', (e) => { e.stopPropagation(); sitAtNearest(); });
+    el.btnGrabDie.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.btnGrabDie.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (heldDie) throwHeldDie();
+      else grabDieForHand();
+    });
 
     let draggingCam = false;
     let lastCamPtr = { x: 0, y: 0 };
@@ -1725,14 +2137,37 @@
       const camUnderwater = state.currentMap === 'seaside' && (underwater || camera.position.y < -0.35);
       el.underwaterTint.classList.toggle('hidden', !camUnderwater);
 
-      if (diceAnimState) {
-        const t = Math.min((now - diceAnimState.startTime) / diceAnimState.duration, 1);
-        const easeOut = 1 - Math.pow(1 - t, 3);
-        if (t > 0.25 && !diceAnimState.clack1) { diceAnimState.clack1 = true; SFX.play('bounce', diceAnimState.count); }
-        if (t > 0.56 && !diceAnimState.clack2) { diceAnimState.clack2 = true; SFX.play('bounce', diceAnimState.count); }
-        if (t > 0.82 && !diceAnimState.clack3) { diceAnimState.clack3 = true; SFX.play('settle', diceAnimState.count); }
+      if (heldDie) {
+        const fwdX = -sinY;
+        const fwdZ = -cosY;
+        const rightX = cosY;
+        const rightZ = -sinY;
+        if (state.viewMode === 'first') {
+          const ey = state.pos.y + eyeOffset;
+          heldDie.mesh.position.set(
+            state.pos.x + fwdX * 0.72 + rightX * 0.34,
+            ey - 0.16 + Math.sin(sec * 3.2) * 0.025,
+            state.pos.z + fwdZ * 0.72 + rightZ * 0.34
+          );
+        } else {
+          heldDie.mesh.position.set(
+            state.pos.x + fwdX * 0.38 + rightX * 0.42,
+            state.pos.y + (state.crouching ? 0.78 : 1.02) + Math.sin(sec * 3.2) * 0.025,
+            state.pos.z + fwdZ * 0.38 + rightZ * 0.42
+          );
+        }
+        heldDie.mesh.rotation.y += dt * 1.4;
+        heldDie.mesh.rotation.x += dt * 0.9;
+      }
 
-        tableDice.forEach((d) => {
+      for (const [ownerId, anim] of diceAnims.entries()) {
+        const t = Math.min((now - anim.startTime) / anim.duration, 1);
+        const easeOut = 1 - Math.pow(1 - t, 3);
+        if (t > 0.25 && !anim.clack1) { anim.clack1 = true; SFX.play('bounce', anim.count); }
+        if (t > 0.56 && !anim.clack2) { anim.clack2 = true; SFX.play('bounce', anim.count); }
+        if (t > 0.82 && !anim.clack3) { anim.clack3 = true; SFX.play('settle', anim.count); }
+
+        anim.dice.forEach((d) => {
           const x = d.startX + (d.targetX - d.startX) * easeOut;
           const z = d.startZ + (d.targetZ - d.startZ) * easeOut;
           const arc = Math.abs(Math.sin((t + d.bouncePhase * (1 - t)) * Math.PI * 2.5));
@@ -1744,12 +2179,22 @@
             d.mesh.rotateOnAxis(d.spinAxis, d.spinSpeed * 0.016 * (1 - alpha));
             d.mesh.quaternion.slerp(d.targetQuat, 0.14 + alpha * 0.22);
           }
-          if (t >= 1) { d.mesh.position.set(d.targetX, d.baseY, d.targetZ); d.mesh.quaternion.copy(d.targetQuat); }
+          if (t >= 1) {
+            d.mesh.position.set(d.targetX, d.baseY, d.targetZ);
+            d.mesh.quaternion.copy(d.targetQuat);
+            d.mode = 'physics';
+            d.settled = true;
+            d.vel.set(0, 0, 0);
+            d.angVel.set(0, 0, 0);
+          }
         });
         if (t >= 1) {
-          const cb = diceAnimState.onDone; diceAnimState = null; if (cb) cb();
+          diceAnims.delete(ownerId);
+          if (anim.onDone) anim.onDone();
         }
       }
+
+      stepDicePhysics(dt, now);
 
       renderer.render(scene, camera);
       requestAnimationFrame(tick);
@@ -1803,7 +2248,10 @@
       requestAnimationFrame(() => refreshGraphics());
     });
 
-    return { applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar, scene, launchDiceOnTable, clearTableDice };
+    return {
+      applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
+      scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie
+    };
   })();
 
   // --- Dice Engine ---
@@ -1871,7 +2319,23 @@
     return { formula: rawFormula, dice: diceResults, modifier: modSum, total, crit };
   }
 
+  function showHandThrowResult(payload, isRemote = false) {
+    el.resultBanner.classList.remove('hidden');
+    el.critBadge.classList.add('hidden');
+    el.critBadge.classList.remove('success', 'fail');
+    el.resultWho.textContent = payload.playerName;
+    el.resultFormula.textContent = payload.formula;
+    el.resultDetail.textContent = `[ ${payload.total} ]`;
+    el.resultTotal.textContent = payload.total;
+    if (payload.crit === 'success') {
+      el.critBadge.textContent = '大成功'; el.critBadge.className = 'crit-tag success'; SFX.play('crit-success');
+    } else if (payload.crit === 'fail') {
+      el.critBadge.textContent = '大失败'; el.critBadge.className = 'crit-tag fail'; SFX.play('crit-fail');
+    }
+  }
+
   function displayRoll(payload, isRemote = false) {
+    const ownerId = payload.senderId || clientId;
     el.resultBanner.classList.remove('hidden');
     el.critBadge.classList.add('hidden');
     el.critBadge.classList.remove('success', 'fail');
@@ -1879,7 +2343,7 @@
     el.resultFormula.textContent = payload.secret && isRemote ? '暗骰' : payload.formula;
 
     if (payload.secret && isRemote) {
-      World3D.clearTableDice();
+      World3D.clearTableDice(ownerId);
       el.resultDetail.textContent = '仅投掷者本人可见';
       el.resultTotal.textContent = '??';
       SFX.play('roll', 1);
@@ -1907,7 +2371,8 @@
           el.critBadge.textContent = '大失败'; el.critBadge.className = 'crit-tag fail'; SFX.play('crit-fail');
         }
       },
-      payload.diceStyle || state.diceStyle
+      payload.diceStyle || state.diceStyle,
+      ownerId
     );
   }
 
@@ -1973,6 +2438,7 @@
       showToast(state.banAllDice ? '房主已开启全体禁骰' : '房主已禁止你投骰子');
       return;
     }
+    if (state.holdingDie) World3D.clearHeldDie();
     const res = executeFormula(formulaStr, state.mode);
     if (!res) { showToast('公式格式有误，如 1d20+5'); return; }
     const payload = {
@@ -1986,6 +2452,7 @@
       total: res.total,
       crit: res.crit,
       secret: state.secret,
+      diceStyle: state.diceStyle,
       ox: Number(state.pos.x.toFixed(2)),
       oz: Number(state.pos.z.toFixed(2)),
       oyaw: Number(state.yaw.toFixed(2)),
@@ -2109,6 +2576,28 @@
       } else if (wasBanned && !nowBanned) {
         showToast('房主已解除你的投骰限制');
       }
+    } else if (msg.type === 'hand_throw') {
+      if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
+      SFX.play('roll', 1);
+      World3D.spawnPhysicsDie({
+        ownerId: msg.senderId,
+        sides: Number(msg.sides) || 20,
+        styleId: msg.diceStyle || 'ivory',
+        ox: Number(msg.ox) || 0,
+        oy: Number(msg.oy) || 1.2,
+        oz: Number(msg.oz) || 4,
+        vx: Number(msg.vx) || 0,
+        vy: Number(msg.vy) || 2,
+        vz: Number(msg.vz) || -5,
+        ax: Number(msg.ax) || 8,
+        ay: Number(msg.ay) || 8,
+        az: Number(msg.az) || 8,
+        onSettle: null
+      });
+    } else if (msg.type === 'hand_result') {
+      if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
+      showHandThrowResult(msg, true);
+      appendLog(msg, true);
     } else if (msg.type === 'roll') {
       if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
       displayRoll(msg, true);
@@ -2433,7 +2922,9 @@
 
   el.diceGrid.querySelectorAll('.die-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const f = `${state.qty}d${btn.getAttribute('data-sides')}`;
+      const sides = Number(btn.getAttribute('data-sides')) || 20;
+      state.handDieSides = sides === 100 ? 20 : sides;
+      const f = `${state.qty}d${sides}`;
       el.formulaInput.value = f;
       triggerRoll(f);
     });

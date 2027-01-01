@@ -775,6 +775,19 @@ body.hand-left .action-dock { left: 158px; right: auto; }
   opacity: 0.92;
 }
 
+.grab-btn {
+  width: 60px;
+  height: 36px;
+  border-radius: 11px;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.grab-btn.active {
+  background: rgba(17, 17, 17, 0.82);
+  color: #ffffff;
+}
+
 /* Very-Bottom Edge Compact Dice Console (Draggable + NEVER covers middle 3D view!) */
 .dice-dock-wrap {
   position: fixed;
@@ -1053,6 +1066,11 @@ body.hand-left .action-dock { left: 158px; right: auto; }
     height: 28px;
     padding: 0 10px;
     font-size: 0.74rem;
+  }
+  .grab-btn {
+    width: 56px;
+    height: 34px;
+    font-size: 0.84rem;
   }
   .dice-dock-wrap {
     bottom: 8px;
