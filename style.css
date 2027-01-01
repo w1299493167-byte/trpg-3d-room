@@ -758,6 +758,13 @@ body.dice-banned .formula-inline {
   flex-shrink: 0;
 }
 
+.music-source-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
 .ncm-config-row,
 .ncm-search-row {
   display: flex;
