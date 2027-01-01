@@ -12,18 +12,25 @@
   ];
 
   const SFX_BASE = 'https://cdn.jsdelivr.net/npm/jinglescript@1.9.0/samples/sfx/';
+  const HOST_SECRET = 'KP888';
 
   const clientId = 'u_' + Math.random().toString(36).slice(2, 10);
-  // Spawn facing the ocean doorway & table
   const spawnAngle = 0.65 + (Math.random() - 0.5) * 1.4;
   const spawnRadius = 5.1;
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialHostUnlocked = urlParams.get('host') === HOST_SECRET || localStorage.getItem('trpg3d_host') === HOST_SECRET;
+  if (urlParams.get('host') === HOST_SECRET) {
+    localStorage.setItem('trpg3d_host', HOST_SECRET);
+  }
 
   const state = {
     roomId: '',
     playerName: localStorage.getItem('trpg3d_name') || `旅人${Math.floor(10 + Math.random() * 89)}`,
     playerColor: localStorage.getItem('trpg3d_color') || AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
-    theme: localStorage.getItem('trpg3d_theme') || 'timber',
-    handMode: localStorage.getItem('trpg3d_hand') || 'split', // 'split' | 'right' | 'left'
+    currentMap: 'seaside', // 'seaside' | 'forest' | 'mono'
+    isHost: initialHostUnlocked,
+    handMode: localStorage.getItem('trpg3d_hand') || 'split',
     viewMode: 'third',
     soundEnabled: localStorage.getItem('trpg3d_sound') !== 'false',
     qty: 1,
@@ -34,7 +41,9 @@
     vy: 0,
     onGround: true,
     crouching: false,
-    yaw: spawnAngle, // look toward -Z (table + ocean)
+    sitting: false,
+    seatBeforePos: null,
+    yaw: spawnAngle,
     pitch: -0.22,
     camDist: 5.5,
     walkPhase: 0,
@@ -60,13 +69,16 @@
     topDrawer: document.getElementById('top-drawer'),
     playerNameInput: document.getElementById('player-name-input'),
     btnCycleColor: document.getElementById('btn-cycle-color'),
-    btnToggleTheme: document.getElementById('btn-toggle-theme'),
-    themeLabel: document.getElementById('theme-label'),
     roomDisplay: document.getElementById('room-code-display'),
     btnSwitchRoom: document.getElementById('btn-switch-room'),
     btnCopyInvite: document.getElementById('btn-copy-invite'),
     btnSoundToggle: document.getElementById('btn-sound-toggle'),
     soundLabel: document.getElementById('sound-label'),
+    hostAuthRow: document.getElementById('host-auth-row'),
+    hostSecretInput: document.getElementById('host-secret-input'),
+    btnVerifyHost: document.getElementById('btn-verify-host'),
+    hostMapsBox: document.getElementById('host-maps-box'),
+    btnLockHost: document.getElementById('btn-lock-host'),
     resultBanner: document.getElementById('result-banner'),
     resultWho: document.getElementById('result-who'),
     resultFormula: document.getElementById('result-formula'),
@@ -79,6 +91,7 @@
     btnClearLog: document.getElementById('btn-clear-log'),
     joystickBase: document.getElementById('joystick-base'),
     joystickKnob: document.getElementById('joystick-knob'),
+    btnSit: document.getElementById('btn-sit'),
     btnJump: document.getElementById('btn-jump'),
     btnCrouch: document.getElementById('btn-crouch'),
     dicePopup: document.getElementById('dice-popup'),
@@ -324,63 +337,58 @@
       clouds.push(cg);
     }
 
-    // --- Animated Ocean, Foam Shoreline, Golden Beach & Distant Islands ---
+    // --- Map Groups: 1) Seaside Scenery  2) Forest Meadow Scenery ---
+    const seasideGroup = new THREE.Group();
+    const forestGroup = new THREE.Group();
+    scene.add(seasideGroup, forestGroup);
+
+    // --- 1. SEASIDE SCENERY (Ocean, Beach, Palms, Sailboats, Loungers) ---
     const sandMat = new THREE.MeshStandardMaterial({ color: 0xe6cfa2, roughness: 0.96 });
     const sandBeach = new THREE.Mesh(new THREE.PlaneGeometry(180, 90), sandMat);
     sandBeach.rotation.x = -Math.PI / 2;
     sandBeach.position.set(0, -0.04, 14);
     sandBeach.receiveShadow = true;
-    scene.add(sandBeach);
+    seasideGroup.add(sandBeach);
 
-    // Gently Sloping Beach Shore toward the water (z = -18 to -32)
     const shoreSlope = new THREE.Mesh(new THREE.PlaneGeometry(180, 18), sandMat);
     shoreSlope.rotation.x = -Math.PI / 2 + 0.055;
     shoreSlope.position.set(0, -0.45, -26.5);
     shoreSlope.receiveShadow = true;
-    scene.add(shoreSlope);
+    seasideGroup.add(shoreSlope);
 
-    // Animated Turquoise Ocean Mesh
     const oceanGeo = new THREE.PlaneGeometry(240, 130, 56, 30);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanBaseY = new Float32Array(oceanGeo.attributes.position.count);
     for (let i = 0; i < oceanBaseY.length; i++) oceanBaseY[i] = oceanGeo.attributes.position.getY(i);
     const oceanMat = new THREE.MeshStandardMaterial({
-      color: 0x1e8eb0,
-      roughness: 0.16,
-      metalness: 0.25,
-      transparent: true,
-      opacity: 0.92
+      color: 0x1e8eb0, roughness: 0.16, metalness: 0.25, transparent: true, opacity: 0.92
     });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
     oceanMesh.position.set(0, -0.34, -89);
     oceanMesh.receiveShadow = true;
-    scene.add(oceanMesh);
+    seasideGroup.add(oceanMesh);
 
-    // Foamy Shoreline Strip
     const foamMat = new THREE.MeshBasicMaterial({ color: 0xf4fcff, transparent: true, opacity: 0.65 });
     const foamStrip = new THREE.Mesh(new THREE.PlaneGeometry(180, 1.3), foamMat);
     foamStrip.rotation.x = -Math.PI / 2;
     foamStrip.position.set(0, -0.26, -24.8);
-    scene.add(foamStrip);
+    seasideGroup.add(foamStrip);
 
-    // Distant Coastal Islands / Sea Stacks
     const islandMat = new THREE.MeshStandardMaterial({ color: 0x5c7c66, roughness: 0.95 });
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x867e75, roughness: 0.92 });
     [[-46, -85, 16, 11], [38, -94, 22, 14], [72, -72, 14, 9]].forEach(([ix, iz, ir, ih]) => {
       const isl = new THREE.Mesh(new THREE.ConeGeometry(ir, ih, 10), islandMat);
       isl.position.set(ix, ih * 0.35 - 0.5, iz);
-      scene.add(isl);
+      seasideGroup.add(isl);
     });
-    // Coastal Boulders along beach sides
     [[-16, -21, 1.8], [-19, -23, 2.5], [16, -20, 2.1], [21, -24, 2.7]].forEach(([rx, rz, rs]) => {
       const b = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), rockMat);
       b.position.set(rx, rs * 0.35 - 0.2, rz);
       b.scale.set(1.3, 0.75, 1.1);
       b.castShadow = true; b.receiveShadow = true;
-      scene.add(b);
+      seasideGroup.add(b);
     });
 
-    // Two Gliding Sailboats on the Sea
     const sailboats = [];
     function addSailboat(bx, bz, speed) {
       const sb = new THREE.Group();
@@ -394,13 +402,12 @@
       sb.add(hull, mast, sail);
       sb.position.set(bx, -0.22, bz);
       sb.rotation.y = Math.PI / 2;
-      scene.add(sb);
+      seasideGroup.add(sb);
       sailboats.push({ mesh: sb, speed, baseZ: bz });
     }
     addSailboat(-28, -56, 1.1);
     addSailboat(22, -72, -0.8);
 
-    // Coastal Palm Trees swaying in the breeze!
     const palms = [];
     const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6443, roughness: 0.9 });
     const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x4b9345, roughness: 0.78 });
@@ -426,7 +433,7 @@
         crown.add(frond);
       }
       pg.add(trunkGroup, crown);
-      scene.add(pg);
+      seasideGroup.add(pg);
       palms.push({ crown, phase: Math.random() * 6 });
     }
     [
@@ -434,20 +441,66 @@
       [17, -7, 1.15, -0.15], [-16, 10, 1.05, 0.1], [16, 12, 1.15, -0.12]
     ].forEach(([x, z, s, l]) => addPalmTree(x, z, s, l));
 
-    // --- Seaside Wooden Infinity Terrace & Beach Loungers ---
+    // --- 2. FOREST MEADOW SCENERY (Lawn, Hills, Pond, Pine Trees, Stone Path) ---
+    const forestLawn = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), new THREE.MeshStandardMaterial({ color: 0x6ca354, roughness: 0.95 }));
+    forestLawn.rotation.x = -Math.PI / 2;
+    forestLawn.position.y = -0.04;
+    forestLawn.receiveShadow = true;
+    forestGroup.add(forestLawn);
+
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x568d4a, roughness: 0.95 });
+    [[-34, -46, 18, 9], [20, -52, 22, 11], [46, -24, 16, 7], [-46, 14, 19, 8], [34, 42, 20, 9]].forEach(([hx, hz, hr, hh]) => {
+      const hill = new THREE.Mesh(new THREE.ConeGeometry(hr, hh, 12), hillMat);
+      hill.position.set(hx, hh * 0.42, hz);
+      forestGroup.add(hill);
+    });
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb6aa, roughness: 0.9 });
+    for (let i = 0; i < 6; i++) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.7, 0.05, 7), stoneMat);
+      st.position.set((i % 2 === 0 ? -0.35 : 0.35), 0.0, -19.8 - i * 1.5);
+      st.receiveShadow = true;
+      forestGroup.add(st);
+    }
+    const pondWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.8, 3.8, 0.04, 22),
+      new THREE.MeshStandardMaterial({ color: 0x5ab2cf, roughness: 0.15, metalness: 0.2 })
+    );
+    pondWater.position.set(11.5, -0.01, -22);
+    forestGroup.add(pondWater);
+
+    const fLeaf1 = new THREE.MeshStandardMaterial({ color: 0x4e8c42, roughness: 0.85 });
+    const fLeaf2 = new THREE.MeshStandardMaterial({ color: 0x67a84f, roughness: 0.85 });
+    function addPineTree(tx, tz, s = 1) {
+      const tg = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * s, 0.34 * s, 2.2 * s, 7), palmTrunkMat);
+      trunk.position.y = 1.1 * s; trunk.castShadow = true;
+      const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.7 * s, 2.6 * s, 7), fLeaf1);
+      c1.position.y = 2.9 * s; c1.castShadow = true;
+      const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.25 * s, 2.1 * s, 7), fLeaf2);
+      c2.position.y = 4.2 * s; c2.castShadow = true;
+      tg.add(trunk, c1, c2);
+      tg.position.set(tx, -0.04, tz);
+      forestGroup.add(tg);
+    }
+    [
+      [-15, -14, 1.1], [15, -15, 1.2], [-18, -3, 1.3], [17, 2, 1.15],
+      [-16, 12, 1.0], [16, 14, 1.25], [-8, 18, 1.1], [9, 17, 1.3],
+      [-13, -25, 1.4], [5, -28, 1.2], [20, -24, 1.1], [-23, -19, 1.3]
+    ].forEach(([x, z, s]) => addPineTree(x, z, s));
+
+    // --- Shared Wooden Terrace & Balustrade (Used in Seaside & Forest, hidden or monochrome in Mono) ---
     const deckMat = new THREE.MeshStandardMaterial({ color: 0xb98d61, roughness: 0.78 });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.2, 7.2), deckMat);
     deck.position.set(0, 0.04, -14.8);
     deck.receiveShadow = true; deck.castShadow = true;
     scene.add(deck);
 
-    // Wide wooden steps down onto the golden sand
     const step1 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.1, 0.9), deckMat);
     step1.position.set(0, -0.01, -18.7);
     step1.receiveShadow = true;
     scene.add(step1);
 
-    // Sleek Glass Balustrade overlooking the sea (leaves center 5.6m stair exit open!)
     const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x2b2520, roughness: 0.45, metalness: 0.45 });
     const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff5ff, transparent: true, opacity: 0.2, roughness: 0.06, metalness: 0.1 });
     [[-5.6, -18.3, 5.8], [5.6, -18.3, 5.8]].forEach(([rx, rz, rw]) => {
@@ -465,7 +518,7 @@
       scene.add(glassRail, topRail);
     });
 
-    // Two Outdoor Beach Loungers + Coastal Parasol Umbrella on the deck
+    // Two Outdoor Beach Loungers + Parasol Umbrella (Seaside Deck)
     const whiteCushionMat = new THREE.MeshStandardMaterial({ color: 0xf9f6f0, roughness: 0.85 });
     const tealAccentMat = new THREE.MeshStandardMaterial({ color: 0x2f8f9d, roughness: 0.75 });
     function addLounger(lx, lz) {
@@ -480,17 +533,24 @@
       pillow.position.set(0, 0.66, 0.76); pillow.rotation.x = -0.55;
       lg.add(frame, pad, back, pillow);
       lg.position.set(lx, 0.14, lz);
-      scene.add(lg);
+      seasideGroup.add(lg);
     }
     addLounger(-5.6, -15.2);
     addLounger(-4.1, -15.2);
 
-    // Coastal Parasol Umbrella
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.6, 8), bronzeMat);
     pole.position.set(-4.85, 1.44, -14.5); pole.castShadow = true;
     const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.55, 8), whiteCushionMat);
     canopy.position.set(-4.85, 2.68, -14.5); canopy.castShadow = true;
-    scene.add(pole, canopy);
+    seasideGroup.add(pole, canopy);
+
+    // Monochrome Map Floor (used when currentMap === 'mono')
+    const monoPlane = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), new THREE.MeshStandardMaterial({ color: 0xe6e6e6, roughness: 0.95 }));
+    monoPlane.rotation.x = -Math.PI / 2;
+    monoPlane.position.y = -0.04;
+    monoPlane.receiveShadow = true;
+    monoPlane.visible = false;
+    scene.add(monoPlane);
 
     // --- Architectural Glass Pavilion / Villa ---
     const indoorFloorMat = new THREE.MeshStandardMaterial({ color: 0xc2986b, roughness: 0.7 });
@@ -609,15 +669,16 @@
     pedestalRing.position.y = 0.03;
     scene.add(tableBase, brassTrim, tableTop, pedestal, pedestalRing);
 
-    // 2. Six Sculpted Designer Dining Chairs (Curved wrap backrest + padded cushions + tapered legs)
+    // --- Sittable Spots (6 Chairs + Sofa) ---
+    const sittableSpots = [];
+
+    // 2. Six Sculpted Designer Dining Chairs (Sittable!)
     function addDesignerChair(angle) {
       const ch = new THREE.Group();
-      // Cushion seat
       const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 14), whiteCushionMat);
       seat.position.y = 0.48; seat.castShadow = true;
       const seatRim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 14), walnutMat);
       seatRim.position.y = 0.43;
-      // Curved wrap-around backrest (3-segment arc)
       [-0.45, 0, 0.45].forEach((rot, idx) => {
         const seg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.06), walnutMat);
         seg.position.set(Math.sin(rot) * 0.28, 0.72, Math.cos(rot) * 0.26);
@@ -630,7 +691,6 @@
           ch.add(backPad);
         }
       });
-      // Tapered walnut legs
       [[-0.2, -0.18], [0.2, -0.18], [-0.22, 0.2], [0.22, 0.2]].forEach(([lx, lz]) => {
         const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.44, 6), walnutMat);
         leg.position.set(lx, 0.22, lz); leg.castShadow = true;
@@ -638,10 +698,13 @@
       });
       ch.add(seat, seatRim);
       const r = 3.75;
-      ch.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
+      const cx = Math.cos(angle) * r;
+      const cz = Math.sin(angle) * r;
+      ch.position.set(cx, 0, cz);
       ch.lookAt(0, 0, 0);
       ch.rotateY(Math.PI);
       scene.add(ch);
+      sittableSpots.push({ x: cx, y: 0.22, z: cz, faceYaw: Math.atan2(cx, cz), label: '椅子' });
     }
     for (let i = 0; i < 6; i++) addDesignerChair((i * Math.PI * 2) / 6 + 0.35);
 
@@ -655,7 +718,6 @@
     sBack1.position.set(0, 0.65, 0.37); sBack1.castShadow = true;
     const sArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.54, 0.95), whiteCushionMat);
     sArm.position.set(-1.5, 0.5, 0); sArm.castShadow = true;
-    // Throw Pillows
     [[-1.0, 0.58, 0.16, 0x2f8f9d], [-0.45, 0.58, 0.16, 0xe0b86b], [1.1, 0.58, 0.16, 0x2f8f9d]].forEach(([px, py, pz, col]) => {
       const pil = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.14), new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 }));
       pil.position.set(px, py, pz); pil.rotation.x = -0.25; pil.castShadow = true;
@@ -665,6 +727,8 @@
     sofaGroup.position.set(-7.6, 0, 1.8);
     sofaGroup.rotation.y = Math.PI / 2;
     scene.add(sofaGroup);
+    sittableSpots.push({ x: -7.5, y: 0.18, z: 1.3, faceYaw: -Math.PI / 2, label: '沙发' });
+    sittableSpots.push({ x: -7.5, y: 0.18, z: 2.4, faceYaw: -Math.PI / 2, label: '沙发' });
 
     // Sculpted Coffee Table + Ceramic Teapot
     const coffeeTable = new THREE.Group();
@@ -680,7 +744,7 @@
     coffeeTable.position.set(-5.8, 0, 1.4);
     scene.add(coffeeTable);
 
-    // 4. Designer Walnut Credenza + Framed Coastal Art + Warm Dome Lamp + Bookshelves
+    // 4. Designer Walnut Credenza + Warm Dome Lamp + Bookshelves
     function addDesignerCredenza(cx, cz) {
       const cg = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.72, 0.65), walnutMat);
@@ -690,12 +754,10 @@
         leg.position.set(lx, 0.11, lz);
         cg.add(leg);
       });
-      // Brass Dome Table Lamp
       const lStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.4, 8), brassMat);
       lStem.position.set(-1.1, 1.12, 0);
       const lShade = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), brassMat);
       lShade.position.set(-1.1, 1.32, 0);
-      // Decorative Books & Vase
       const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.34, 10), tealAccentMat);
       vase.position.set(1.05, 1.09, 0);
       for (let b = 0; b < 4; b++) {
@@ -731,7 +793,6 @@
     addBookshelf(-7.8, 9.7);
     addBookshelf(7.8, 9.7);
 
-    // Fluted Ceramic Planters with Lush Monstera-style Leaves
     function addPlant(px, pz) {
       const pg = new THREE.Group();
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.26, 0.58, 12), new THREE.MeshStandardMaterial({ color: 0xeee8dc, roughness: 0.75 }));
@@ -752,17 +813,22 @@
     addPlant(9.8, -9.8);
     addPlant(9.6, 4.2);
 
-    // Theme Switch (Seaside Sunlight vs Minimalist Monochrome Coastal Pavilion)
-    function applyTheme(theme) {
-      if (theme === 'mono') {
+    // --- 3-Map Switcher (Seaside Villa / Forest Meadow / Monochrome Pavilion) ---
+    function applyMap(mapId) {
+      seasideGroup.visible = mapId === 'seaside';
+      forestGroup.visible = mapId === 'forest';
+      monoPlane.visible = mapId === 'mono';
+
+      if (mapId === 'mono') {
         skyDome.visible = false;
-        scene.background.setHex(0xeef1f3);
-        scene.fog.color.setHex(0xeef1f3);
-        sandMat.color.setHex(0xdcdcdc);
-        oceanMat.color.setHex(0x2d2d2d);
-        deckMat.color.setHex(0xe4e4e4);
+        sunDisc.visible = false;
+        sunHalo.visible = false;
+        clouds.forEach((c) => { c.visible = false; });
+        scene.background.setHex(0xededed);
+        scene.fog.color.setHex(0xededed);
+        deckMat.color.setHex(0xe2e2e2);
         indoorFloorMat.color.setHex(0xf5f5f5);
-        rugOuterMat.color.setHex(0xdedede);
+        rugOuterMat.color.setHex(0xdcdcdc);
         rugInnerMat.color.setHex(0x222222);
         wallMat.color.setHex(0xffffff);
         bronzeMat.color.setHex(0x141414);
@@ -770,12 +836,30 @@
         cedarMat.color.setHex(0x222222);
         walnutMat.color.setHex(0x1d1d1d);
         tableSurfaceMat.color.setHex(0x111111);
+      } else if (mapId === 'forest') {
+        skyDome.visible = true;
+        sunDisc.visible = true;
+        sunHalo.visible = true;
+        clouds.forEach((c) => { c.visible = true; });
+        scene.background.setHex(0x9fd0ee);
+        scene.fog.color.setHex(0xb9dcf2);
+        deckMat.color.setHex(0x9c6e44);
+        indoorFloorMat.color.setHex(0x8f6642);
+        rugOuterMat.color.setHex(0xdccbb4);
+        rugInnerMat.color.setHex(0x7d362d);
+        wallMat.color.setHex(0xe8dcc9);
+        bronzeMat.color.setHex(0x4b3321);
+        roofMat.color.setHex(0xe8dcc9);
+        cedarMat.color.setHex(0x5c3c22);
+        walnutMat.color.setHex(0x4f311c);
+        tableSurfaceMat.color.setHex(0x1e382b);
       } else {
         skyDome.visible = true;
+        sunDisc.visible = true;
+        sunHalo.visible = true;
+        clouds.forEach((c) => { c.visible = true; });
         scene.background.setHex(0x88c8ea);
         scene.fog.color.setHex(0xb5dff4);
-        sandMat.color.setHex(0xe6cfa2);
-        oceanMat.color.setHex(0x1e8eb0);
         deckMat.color.setHex(0xb98d61);
         indoorFloorMat.color.setHex(0xc2986b);
         rugOuterMat.color.setHex(0xdccbb4);
@@ -789,7 +873,7 @@
       }
     }
 
-    // --- Stylized Voxel/Geometric Character Model (Previous Version's Clean Model + Jump & MC Crouch) ---
+    // --- Stylized Voxel/Geometric Character Model (With Jump, MC Crouch & Chair Sitting) ---
     function createNameTagSprite(name, color, dimmed = false) {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 64;
@@ -863,7 +947,25 @@
             root.add(this.nameSprite);
           }
         },
-        updatePose(walkPhase, moving, crouching, inAir) {
+        updatePose(walkPhase, moving, crouching, inAir, sitting = false) {
+          if (sitting) {
+            bodyGroup.position.y += (-0.12 - bodyGroup.position.y) * 0.25;
+            bodyGroup.rotation.x += (0 - bodyGroup.rotation.x) * 0.25;
+            bodyGroup.scale.y += (1.0 - bodyGroup.scale.y) * 0.25;
+            ring.visible = false;
+            if (this.nameSprite) this.nameSprite.position.y = 2.05;
+            legL.rotation.x = -Math.PI / 2.2;
+            legR.rotation.x = -Math.PI / 2.2;
+            legL.position.set(-0.12, 0.48, -0.18);
+            legR.position.set(0.12, 0.48, -0.18);
+            armL.rotation.x = -0.35;
+            armR.rotation.x = -0.35;
+            return;
+          }
+          ring.visible = true;
+          legL.position.set(-0.12, 0.275, 0);
+          legR.position.set(0.12, 0.275, 0);
+
           const targetY = crouching ? -0.32 : 0;
           const targetLean = crouching ? -0.26 : 0;
           bodyGroup.position.y += (targetY - bodyGroup.position.y) * 0.25;
@@ -1104,23 +1206,28 @@
     window.addEventListener('resize', resize);
     resize();
 
-    // --- Collision & Ground Height (Includes Beach Shoreline!) ---
+    // --- Collision & Ground Height ---
     function getGroundHeight(x, z, currentY) {
       if (Math.hypot(x, z) <= TABLE_RADIUS && currentY >= TABLE_TOP_Y - 0.22) {
         return TABLE_TOP_Y;
       }
-      if (Math.abs(x) <= 8.55 && z <= -HOUSE_HALF && z >= -18.3) {
-        return 0.14;
-      }
-      if (z < -18.3) {
-        return Math.max(-0.32, -0.04 - Math.max(0, -18.3 - z) * 0.048);
+      if (state.currentMap === 'seaside') {
+        if (Math.abs(x) <= 8.55 && z <= -HOUSE_HALF && z >= -18.3) {
+          return 0.14;
+        }
+        if (z < -18.3) {
+          return Math.max(-0.32, -0.04 - Math.max(0, -18.3 - z) * 0.048);
+        }
+      } else if (Math.abs(x) <= 8.55 && z <= -HOUSE_HALF && z >= -18.3) {
+        return 0.08;
       }
       return 0;
     }
 
     function resolveHorizontalCollisions(nx, nz, prevX, prevZ, y) {
       nx = Math.max(-44, Math.min(44, nx));
-      nz = Math.max(-25.2, Math.min(40, nz)); // Walk right up to the ocean water's edge!
+      const minZ = state.currentMap === 'seaside' ? -25.2 : -42;
+      nz = Math.max(minZ, Math.min(40, nz));
 
       if (y < TABLE_TOP_Y - 0.22) {
         const r = Math.hypot(nx, nz);
@@ -1153,11 +1260,75 @@
       return { x: nx, z: nz };
     }
 
-    // --- Input Handling ---
+    // --- Chair Sitting & Input Handling ---
     const keys = new Set();
     const joyVec = { x: 0, y: 0 };
 
+    function findNearestSeat() {
+      let best = null;
+      let bestDist = 2.65;
+      for (const s of sittableSpots) {
+        const d = Math.hypot(state.pos.x - s.x, state.pos.z - s.z);
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+        }
+      }
+      return best;
+    }
+
+    function standUp() {
+      if (!state.sitting) return;
+      state.sitting = false;
+      if (state.seatBeforePos) {
+        state.pos.x = state.seatBeforePos.x;
+        state.pos.y = state.seatBeforePos.y;
+        state.pos.z = state.seatBeforePos.z;
+      } else {
+        const r = Math.hypot(state.pos.x, state.pos.z);
+        if (r < 3.85 && r > 0.01) {
+          state.pos.x = (state.pos.x / r) * 3.95;
+          state.pos.z = (state.pos.z / r) * 3.95;
+        }
+        state.pos.y = 0;
+      }
+      state.seatBeforePos = null;
+      state.vy = 0;
+      state.onGround = true;
+      el.btnSit.textContent = '坐下';
+      el.btnSit.classList.remove('active');
+      broadcastState('move');
+    }
+
+    function sitAtNearest() {
+      if (state.sitting) {
+        standUp();
+        return;
+      }
+      const seat = findNearestSeat();
+      if (!seat) {
+        showToast('走近餐椅或沙发后即可坐下');
+        return;
+      }
+      state.seatBeforePos = { x: state.pos.x, y: state.pos.y, z: state.pos.z };
+      state.sitting = true;
+      state.crouching = false;
+      el.btnCrouch.classList.remove('active');
+      state.vy = 0;
+      state.onGround = true;
+      state.pos.x = seat.x;
+      state.pos.y = seat.y;
+      state.pos.z = seat.z;
+      state.yaw = seat.faceYaw;
+      el.btnSit.textContent = '起身';
+      el.btnSit.classList.add('active');
+      el.btnSit.classList.remove('hidden');
+      showToast(`已坐在${seat.label || '椅子'}上`);
+      broadcastState('move');
+    }
+
     function triggerJump() {
+      if (state.sitting) standUp();
       if (state.onGround) {
         state.vy = 7.4;
         state.onGround = false;
@@ -1165,6 +1336,7 @@
       }
     }
     function setCrouch(next) {
+      if (state.sitting && next) return;
       state.crouching = Boolean(next);
       el.btnCrouch.classList.toggle('active', state.crouching);
     }
@@ -1174,6 +1346,7 @@
       const k = e.key.toLowerCase();
       keys.add(k);
       if (k === 'v') toggleViewMode();
+      if (k === 'e') sitAtNearest();
       if (k === ' ') { e.preventDefault(); triggerJump(); }
       if (k === 'c') setCrouch(!state.crouching);
       if (e.key === 'Shift') setCrouch(true);
@@ -1184,7 +1357,10 @@
     });
 
     el.btnJump.addEventListener('pointerdown', (e) => { e.stopPropagation(); triggerJump(); });
+    el.btnCrouch.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.btnCrouch.addEventListener('click', () => setCrouch(!state.crouching));
+    el.btnSit.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.btnSit.addEventListener('click', (e) => { e.stopPropagation(); sitAtNearest(); });
 
     let draggingCam = false;
     let lastCamPtr = { x: 0, y: 0 };
@@ -1238,31 +1414,35 @@
       lastTime = now;
       const sec = now * 0.001;
 
-      // Animate Ocean Waves & Foam
-      const posAttr = oceanGeo.attributes.position;
-      for (let i = 0; i < posAttr.count; i++) {
-        const vx = posAttr.getX(i);
-        const vz = posAttr.getZ(i);
-        const wave = Math.sin(vx * 0.16 + sec * 1.4) * 0.14 + Math.cos(vz * 0.22 + sec * 1.1) * 0.12;
-        posAttr.setY(i, oceanBaseY[i] + wave);
-      }
-      posAttr.needsUpdate = true;
-      oceanGeo.computeVertexNormals();
-      foamStrip.position.z = -24.7 + Math.sin(sec * 1.2) * 0.45;
-      foamMat.opacity = 0.48 + Math.sin(sec * 1.2) * 0.22;
+      if (state.currentMap === 'seaside') {
+        // Animate Ocean Waves & Foam
+        const posAttr = oceanGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const vx = posAttr.getX(i);
+          const vz = posAttr.getZ(i);
+          const wave = Math.sin(vx * 0.16 + sec * 1.4) * 0.14 + Math.cos(vz * 0.22 + sec * 1.1) * 0.12;
+          posAttr.setY(i, oceanBaseY[i] + wave);
+        }
+        posAttr.needsUpdate = true;
+        oceanGeo.computeVertexNormals();
+        foamStrip.position.z = -24.7 + Math.sin(sec * 1.2) * 0.45;
+        foamMat.opacity = 0.48 + Math.sin(sec * 1.2) * 0.22;
 
-      // Swaying Palms, Sailboats & Drifting Clouds
-      palms.forEach((p) => { p.crown.rotation.z = Math.sin(sec * 1.3 + p.phase) * 0.045; });
-      sailboats.forEach((sb) => {
-        sb.mesh.position.x += sb.speed * dt;
-        sb.mesh.position.y = -0.22 + Math.sin(sec * 1.5 + sb.baseZ) * 0.06;
-        if (sb.mesh.position.x > 65) sb.mesh.position.x = -65;
-        if (sb.mesh.position.x < -65) sb.mesh.position.x = 65;
-      });
-      clouds.forEach((c) => {
-        c.position.x += dt * 0.35;
-        if (c.position.x > 65) c.position.x = -65;
-      });
+        // Swaying Palms & Sailboats
+        palms.forEach((p) => { p.crown.rotation.z = Math.sin(sec * 1.3 + p.phase) * 0.045; });
+        sailboats.forEach((sb) => {
+          sb.mesh.position.x += sb.speed * dt;
+          sb.mesh.position.y = -0.22 + Math.sin(sec * 1.5 + sb.baseZ) * 0.06;
+          if (sb.mesh.position.x > 65) sb.mesh.position.x = -65;
+          if (sb.mesh.position.x < -65) sb.mesh.position.x = 65;
+        });
+      }
+      if (state.currentMap !== 'mono') {
+        clouds.forEach((c) => {
+          c.position.x += dt * 0.35;
+          if (c.position.x > 65) c.position.x = -65;
+        });
+      }
 
       // Horizontal Movement
       let moveFwd = -joyVec.y; let moveRight = joyVec.x;
@@ -1273,6 +1453,7 @@
 
       const mag = Math.hypot(moveFwd, moveRight);
       if (mag > 0.05) {
+        if (state.sitting) standUp();
         const speed = state.crouching ? 2.4 : 4.6;
         const nf = moveFwd / Math.max(1, mag);
         const nr = moveRight / Math.max(1, mag);
@@ -1295,22 +1476,36 @@
         state.isMoving = false;
       }
 
-      // Vertical Jump & Gravity Physics
-      state.vy += -20.0 * dt;
-      state.pos.y += state.vy * dt;
-      const groundY = getGroundHeight(state.pos.x, state.pos.z, state.pos.y);
-      if (state.pos.y <= groundY) {
-        state.pos.y = groundY;
-        state.vy = 0;
-        state.onGround = true;
+      // Vertical Jump & Gravity Physics (paused while seated)
+      if (!state.sitting) {
+        state.vy += -20.0 * dt;
+        state.pos.y += state.vy * dt;
+        const groundY = getGroundHeight(state.pos.x, state.pos.z, state.pos.y);
+        if (state.pos.y <= groundY) {
+          state.pos.y = groundY;
+          state.vy = 0;
+          state.onGround = true;
+        } else {
+          state.onGround = false;
+        }
+      }
+
+      // Proximity check for Sit button
+      if (state.sitting) {
+        el.btnSit.classList.remove('hidden');
+        el.btnSit.classList.add('active');
+        if (el.btnSit.textContent !== '起身') el.btnSit.textContent = '起身';
       } else {
-        state.onGround = false;
+        const nearSeat = findNearestSeat();
+        el.btnSit.classList.toggle('hidden', !nearSeat);
+        el.btnSit.classList.remove('active');
+        if (el.btnSit.textContent !== '坐下') el.btnSit.textContent = '坐下';
       }
 
       localAvatar.root.position.set(state.pos.x, state.pos.y, state.pos.z);
       localAvatar.root.rotation.y = state.yaw;
       localAvatar.root.visible = state.viewMode === 'third';
-      localAvatar.updatePose(state.walkPhase, state.isMoving, state.crouching, !state.onGround);
+      localAvatar.updatePose(state.walkPhase, state.isMoving, state.crouching, !state.onGround, state.sitting);
 
       for (const peer of state.peers.values()) {
         if (!peer.avatar) continue;
@@ -1324,11 +1519,11 @@
         peer.avatar.root.position.set(peer.x, peer.y, peer.z);
         peer.avatar.root.rotation.y = peer.yaw;
         if (peer.moving) peer.walkPhase = (peer.walkPhase || 0) + dt * 11;
-        peer.avatar.updatePose(peer.walkPhase || 0, peer.moving, Boolean(peer.crouching), peer.y > 0.2);
+        peer.avatar.updatePose(peer.walkPhase || 0, peer.moving, Boolean(peer.crouching), !peer.sitting && peer.y > 0.2, Boolean(peer.sitting));
       }
 
       const sinY = Math.sin(state.yaw); const cosY = Math.cos(state.yaw);
-      const eyeOffset = state.crouching ? 1.24 : 1.66;
+      const eyeOffset = state.sitting ? 1.22 : (state.crouching ? 1.24 : 1.66);
       if (state.viewMode === 'first') {
         const ey = state.pos.y + eyeOffset;
         camera.position.set(state.pos.x, ey, state.pos.z);
@@ -1344,7 +1539,7 @@
         const cz = state.pos.z + cosY * horiz;
         const cy = Math.max(state.pos.y + 0.85, state.pos.y + 1.45 + vert);
         camera.position.set(cx, cy, cz);
-        camera.lookAt(state.pos.x, state.pos.y + (state.crouching ? 1.0 : 1.32), state.pos.z);
+        camera.lookAt(state.pos.x, state.pos.y + (state.sitting ? 0.96 : (state.crouching ? 1.0 : 1.32)), state.pos.z);
       }
 
       if (diceAnimState) {
@@ -1378,7 +1573,7 @@
     }
     requestAnimationFrame(tick);
 
-    return { applyTheme, localAvatar, createAvatar, scene, launchDiceOnTable, clearTableDice };
+    return { applyMap, sittableSpots, localAvatar, createAvatar, scene, launchDiceOnTable, clearTableDice };
   })();
 
   // --- Dice Engine ---
@@ -1557,6 +1752,7 @@
       yaw: Number(state.yaw.toFixed(2)),
       moving: state.isMoving,
       crouching: state.crouching,
+      sitting: state.sitting,
       ts: Date.now()
     });
   }
@@ -1582,7 +1778,7 @@
           name: msg.name || '旅人', color: msg.color || '#4cd495',
           x: msg.x || 0, y: msg.y || 0, z: msg.z || 5, yaw: msg.yaw || 0,
           targetX: msg.x || 0, targetY: msg.y || 0, targetZ: msg.z || 5, targetYaw: msg.yaw || 0,
-          moving: Boolean(msg.moving), crouching: Boolean(msg.crouching),
+          moving: Boolean(msg.moving), crouching: Boolean(msg.crouching), sitting: Boolean(msg.sitting),
           avatar, lastSeen: Date.now()
         };
         state.peers.set(msg.senderId, peer);
@@ -1600,9 +1796,21 @@
         peer.targetZ = msg.z ?? peer.targetZ;
         peer.targetYaw = msg.yaw ?? peer.targetYaw;
         peer.moving = Boolean(msg.moving);
+        peer.sitting = Boolean(msg.sitting);
         peer.lastSeen = Date.now();
       }
-      if (isNew || msg.type === 'hello') broadcastState('move');
+      if (isNew || msg.type === 'hello') {
+        broadcastState('move');
+        if (state.isHost) {
+          broadcastMessage({ type: 'map', senderId: clientId, map: state.currentMap, ts: Date.now() });
+        }
+      }
+    } else if (msg.type === 'map' && msg.map) {
+      if (['seaside', 'forest', 'mono'].includes(msg.map) && msg.map !== state.currentMap) {
+        applyMapUI(msg.map, false);
+        const names = { seaside: '海滨别墅', forest: '森林木屋', mono: '黑白极简' };
+        showToast(`房主切换地图为：${names[msg.map] || msg.map}`);
+      }
     } else if (msg.type === 'roll') {
       displayRoll(msg, true);
       appendLog(msg, true);
@@ -1659,11 +1867,22 @@
     el.viewModeLabel.textContent = state.viewMode === 'third' ? '第三人称' : '第一人称';
     showToast(`已切换为${el.viewModeLabel.textContent}`);
   }
-  function applyThemeUI() {
-    document.body.classList.toggle('theme-mono', state.theme === 'mono');
-    document.body.classList.toggle('theme-timber', state.theme !== 'mono');
-    el.themeLabel.textContent = state.theme === 'mono' ? '黑白极简' : '海滨日光';
-    World3D.applyTheme(state.theme);
+  function applyMapUI(mapId, broadcast = false) {
+    const valid = ['seaside', 'forest', 'mono'].includes(mapId) ? mapId : 'seaside';
+    state.currentMap = valid;
+    localStorage.setItem('trpg3d_map', valid);
+    World3D.applyMap(valid);
+    document.querySelectorAll('[data-map]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-map') === valid);
+    });
+    if (broadcast && state.isHost) {
+      broadcastMessage({ type: 'map', senderId: clientId, map: valid, ts: Date.now() });
+    }
+  }
+  function applyHostUI() {
+    el.hostAuthRow.classList.toggle('hidden', state.isHost);
+    el.hostMapsBox.classList.toggle('hidden', !state.isHost);
+    document.body.classList.toggle('is-host', state.isHost);
   }
   function applyHandModeUI() {
     document.body.classList.remove('hand-split', 'hand-right', 'hand-left');
@@ -1707,12 +1926,44 @@
   });
 
   el.btnToggleView.addEventListener('click', toggleViewMode);
-  el.btnToggleTheme.addEventListener('click', () => {
-    state.theme = state.theme === 'timber' ? 'mono' : 'timber';
-    localStorage.setItem('trpg3d_theme', state.theme);
-    applyThemeUI();
-  });
   el.btnClearLog.addEventListener('click', () => { el.rollLogList.innerHTML = '<li class="log-empty">记录已清空</li>'; });
+
+  function verifyHostSecret() {
+    const code = (el.hostSecretInput.value || '').trim();
+    if (code === HOST_SECRET) {
+      state.isHost = true;
+      localStorage.setItem('trpg3d_host_secret', HOST_SECRET);
+      el.hostSecretInput.value = '';
+      applyHostUI();
+      showToast('房主权限已解锁，可切换 3 套地图');
+    } else {
+      showToast('秘令不正确');
+    }
+  }
+  el.btnVerifyHost.addEventListener('click', verifyHostSecret);
+  el.hostSecretInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') verifyHostSecret();
+  });
+  el.btnLockHost.addEventListener('click', () => {
+    state.isHost = false;
+    localStorage.removeItem('trpg3d_host_secret');
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('host')) {
+      url.searchParams.delete('host');
+      window.history.replaceState({}, '', url);
+    }
+    applyHostUI();
+    showToast('已退出房主模式');
+  });
+  document.querySelectorAll('[data-map]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!state.isHost) { showToast('仅房主可切换地图'); return; }
+      const mapId = btn.getAttribute('data-map');
+      applyMapUI(mapId, true);
+      const names = { seaside: '海滨别墅', forest: '森林木屋', mono: '黑白极简' };
+      showToast(`已切换为${names[mapId] || mapId}`);
+    });
+  });
 
   el.playerNameInput.value = state.playerName;
   el.btnCycleColor.style.background = state.playerColor;
@@ -1769,7 +2020,9 @@
   });
 
   el.btnCopyInvite.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(window.location.href); showToast('已复制海滨别墅邀请链接'); }
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('host');
+    try { await navigator.clipboard.writeText(cleanUrl.toString()); showToast('已复制邀请链接（不含房主秘令）'); }
     catch (_) { showToast(`房间号：${state.roomId}`); }
   });
 
@@ -1783,7 +2036,7 @@
     if (next) { el.roomModal.classList.add('hidden'); connectRoom(next); showToast(`已进入房间 ${state.roomId}`); }
   });
 
-  let lastSent = { x: state.pos.x, y: 0, z: state.pos.z, yaw: state.yaw, moving: false, crouching: false, ts: 0 };
+  let lastSent = { x: state.pos.x, y: 0, z: state.pos.z, yaw: state.yaw, moving: false, crouching: false, sitting: false, ts: 0 };
   setInterval(() => {
     const now = Date.now();
     const moved =
@@ -1792,16 +2045,18 @@
       Math.abs(state.pos.z - lastSent.z) > 0.03 ||
       Math.abs(state.yaw - lastSent.yaw) > 0.04 ||
       state.isMoving !== lastSent.moving ||
-      state.crouching !== lastSent.crouching;
+      state.crouching !== lastSent.crouching ||
+      state.sitting !== lastSent.sitting;
 
     if (moved || now - lastSent.ts > 2500) {
       broadcastState('move');
-      lastSent = { x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.yaw, moving: state.isMoving, crouching: state.crouching, ts: now };
+      lastSent = { x: state.pos.x, y: state.pos.y, z: state.pos.z, yaw: state.yaw, moving: state.isMoving, crouching: state.crouching, sitting: state.sitting, ts: now };
     }
     updateRoster();
   }, 100);
 
-  applyThemeUI();
+  applyMapUI(state.currentMap, false);
+  applyHostUI();
   applyHandModeUI();
   const params = new URLSearchParams(window.location.search);
   connectRoom(params.get('room') || generateRoomCode());
