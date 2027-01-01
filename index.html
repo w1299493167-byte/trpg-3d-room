@@ -8,14 +8,27 @@
   <title>3D 在线骰子空间 · 自由漫步与桌游</title>
   <meta name="description" content="黑白极简 UI 的 3D 多人联机空间：海滨别墅/森林木屋/极简空间三地图切换、可坐椅子、跑跳蹲、桌面 3D 投骰。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 29,9.5 29,22.5 16,30 3,22.5 3,9.5' fill='%23111111' stroke='%23ffffff' stroke-width='2.2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body class="hand-split">
   <!-- Fullscreen 3D Canvas -->
   <canvas id="world-canvas"></canvas>
+  <div class="underwater-tint hidden" id="underwater-tint"></div>
+
+  <!-- Minimal Restore Button when UI is Hidden -->
+  <button type="button" class="show-ui-fab hidden" id="btn-show-ui" title="显示界面 (H)">显示 UI</button>
+
+  <!-- Layout Customization Toolbar (only visible in edit mode) -->
+  <div class="layout-edit-bar hidden" id="layout-edit-bar" role="region" aria-label="自定义 UI 位置">
+    <span>拖动任意控件调整位置</span>
+    <div class="layout-edit-actions">
+      <button type="button" class="hud-btn" id="btn-reset-layout">恢复默认</button>
+      <button type="button" class="hud-btn hud-btn-primary" id="btn-done-layout">完成</button>
+    </div>
+  </div>
 
   <!-- Monochrome Non-blocking HUD -->
-  <div class="hud">
+  <div class="hud" id="hud-root">
     <!-- Compact Top Bar -->
     <header class="hud-topbar">
       <div class="topbar-left">
@@ -31,14 +44,16 @@
 
       <div class="topbar-right">
         <button type="button" class="hud-btn" id="btn-toggle-hand" title="切换摇杆与跳蹲位置">
-          操控：<strong id="hand-mode-label">双手</strong>
+          <strong id="hand-mode-label">双手</strong>
         </button>
 
         <button type="button" class="hud-btn" id="btn-toggle-view" title="切换第一/第三人称 (V)">
-          视角：<strong id="view-mode-label">第三人称</strong>
+          <strong id="view-mode-label">第三人称</strong>
         </button>
 
         <button type="button" class="hud-btn" id="btn-toggle-log">记录</button>
+
+        <button type="button" class="hud-btn" id="btn-hide-ui" title="隐藏全部 UI (H)">隐藏</button>
 
         <button type="button" class="hud-btn hud-btn-primary" id="btn-top-drawer" aria-expanded="false">
           菜单 <span id="top-arrow">▼</span>
@@ -71,19 +86,27 @@
         </button>
       </div>
 
+      <div class="drawer-row">
+        <span>自定义 UI 位置</span>
+        <div class="drawer-actions">
+          <button type="button" class="hud-btn" id="btn-edit-layout">拖动调整</button>
+          <button type="button" class="hud-btn" id="btn-drawer-reset-layout">重置</button>
+        </div>
+      </div>
+
       <!-- Host Secret Verification & 3-Map Switcher -->
       <div class="host-section">
         <div class="drawer-row" id="host-auth-row">
           <label for="host-secret-input">房主秘令</label>
-          <div class="name-input-group">
-            <input type="password" id="host-secret-input" placeholder="输入秘令解锁切图" autocomplete="off" />
+          <div class="name-input-group host-input-group">
+            <input type="text" id="host-secret-input" placeholder="输入秘令" autocomplete="off" spellcheck="false" />
             <button type="button" class="hud-btn" id="btn-verify-host">验证</button>
           </div>
         </div>
 
         <div class="host-maps-box hidden" id="host-maps-box">
           <div class="host-badge-row">
-            <span>房主权限已激活 · 切换地图</span>
+            <span>房主已激活 · 秘令 KP888</span>
             <button type="button" class="btn-text" id="btn-lock-host">退出房主</button>
           </div>
           <div class="map-switch-group" role="group" aria-label="切换地图">
@@ -91,22 +114,38 @@
             <button type="button" class="mini-pill" data-map="forest">森林木屋</button>
             <button type="button" class="mini-pill" data-map="mono">黑白极简</button>
           </div>
+          <div class="host-ban-box">
+            <div class="host-ban-head">
+              <span>投骰权限管理</span>
+              <button type="button" class="mini-pill" id="btn-ban-all-dice">全体禁骰：关</button>
+            </div>
+            <div class="host-ban-list" id="host-ban-list">
+              <span class="ban-empty">暂无其他玩家在线</span>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="drawer-hint">
-        电脑：WASD 移动 · 空格跳 · C/Shift 蹲 · E 坐椅子 · V 切视角<br />
-        手机：摇杆移动 · 靠近椅子显示「坐下」· 空白处滑动转视角
+        电脑：WASD 移动 · 空格跳 · C/Shift 蹲 · E 坐椅子 · V 切视角 · H 隐藏UI<br />
+        手机：摇杆移动 · 靠近椅子显示「坐下」· 菜单内可拖动调整各 UI 位置
       </div>
     </section>
 
-    <!-- Compact Top-Left Result Banner (NEVER blocks center view!) -->
-    <div class="result-banner hidden" id="result-banner" aria-live="polite">
+    <!-- Compact Top-Left Result Banner (Draggable in edit mode, NEVER blocks center view!) -->
+    <div class="result-banner hidden draggable-ui" id="result-banner" data-drag-label="结果框" aria-live="polite">
       <span class="result-who" id="result-who">旅人</span>
       <span class="result-formula" id="result-formula">1d20</span>
       <span class="result-detail" id="result-detail">[ 18 ]</span>
       <span class="crit-tag hidden" id="crit-badge"></span>
       <span class="result-total" id="result-total">18</span>
+    </div>
+
+    <!-- Underwater Oxygen Bar (visible in water / recovering) -->
+    <div class="oxygen-pill hidden" id="oxygen-pill" aria-live="polite">
+      <span>氧气</span>
+      <div class="oxygen-track"><div class="oxygen-fill" id="oxygen-fill"></div></div>
+      <strong id="oxygen-text">100%</strong>
     </div>
 
     <!-- Collapsible Roll History Drawer -->
@@ -121,21 +160,21 @@
       </ul>
     </aside>
 
-    <!-- Higher Movement & Action Docks (Switchable Split / Full-Right / Full-Left) -->
-    <div class="movement-dock" id="joystick-dock">
+    <!-- Higher Movement & Action Docks (Draggable + Switchable Split / Full-Right / Full-Left) -->
+    <div class="movement-dock draggable-ui" id="joystick-dock" data-drag-label="摇杆">
       <div class="joystick-base" id="joystick-base" aria-label="移动摇杆">
         <div class="joystick-knob" id="joystick-knob"></div>
       </div>
     </div>
 
-    <div class="action-dock" id="action-dock">
+    <div class="action-dock draggable-ui" id="action-dock" data-drag-label="动作键">
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-sit" aria-label="坐下">坐下</button>
       <button type="button" class="move-action-btn" id="btn-jump" aria-label="跳跃">跳</button>
       <button type="button" class="move-action-btn" id="btn-crouch" aria-label="下蹲">蹲</button>
     </div>
 
-    <!-- Bottom-Edge Collapsible Dice Console (Compact at very bottom, NEVER blocks center!) -->
-    <div class="dice-dock-wrap">
+    <!-- Bottom-Edge Collapsible Dice Console (Draggable + Compact at very bottom, NEVER blocks center!) -->
+    <div class="dice-dock-wrap draggable-ui" id="dice-dock-wrap" data-drag-label="骰盘">
       <section class="dice-popup" id="dice-popup" aria-label="投骰面板">
         <div class="dice-popup-head">
           <div class="pill-group" role="group" aria-label="数量">
@@ -151,6 +190,8 @@
           </div>
           <button type="button" class="collapse-close-btn" id="btn-collapse-dice" title="收起骰盘">收起 ▼</button>
         </div>
+
+        <div class="dice-ban-notice hidden" id="dice-ban-notice">房主已禁止投骰子</div>
 
         <div class="dice-buttons" id="dice-grid">
           <button type="button" class="die-pill" data-sides="4"><span data-die-svg="4"></span><strong>D4</strong></button>
@@ -194,6 +235,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

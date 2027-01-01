@@ -19,17 +19,25 @@
   const spawnRadius = 5.1;
 
   const urlParams = new URLSearchParams(window.location.search);
-  const initialHostUnlocked = urlParams.get('host') === HOST_SECRET || localStorage.getItem('trpg3d_host') === HOST_SECRET;
-  if (urlParams.get('host') === HOST_SECRET) {
+  const initialHostUnlocked = urlParams.get('host')?.toUpperCase() === HOST_SECRET || localStorage.getItem('trpg3d_host') === HOST_SECRET;
+  if (urlParams.get('host')?.toUpperCase() === HOST_SECRET) {
     localStorage.setItem('trpg3d_host', HOST_SECRET);
   }
+
+  let savedUiPos = {};
+  try { savedUiPos = JSON.parse(localStorage.getItem('trpg3d_ui_pos') || '{}') || {}; } catch (_) { savedUiPos = {}; }
 
   const state = {
     roomId: '',
     playerName: localStorage.getItem('trpg3d_name') || `旅人${Math.floor(10 + Math.random() * 89)}`,
     playerColor: localStorage.getItem('trpg3d_color') || AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
-    currentMap: 'seaside', // 'seaside' | 'forest' | 'mono'
+    currentMap: localStorage.getItem('trpg3d_map') || 'seaside', // 'seaside' | 'forest' | 'mono'
     isHost: initialHostUnlocked,
+    banAllDice: false,
+    bannedPlayers: new Set(),
+    uiHidden: false,
+    layoutEditMode: false,
+    uiPositions: savedUiPos,
     handMode: localStorage.getItem('trpg3d_hand') || 'split',
     viewMode: 'third',
     soundEnabled: localStorage.getItem('trpg3d_sound') !== 'false',
@@ -48,6 +56,10 @@
     camDist: 5.5,
     walkPhase: 0,
     isMoving: false,
+    inWater: false,
+    underwater: false,
+    oxygen: 100,
+    lowO2Warned: false,
     // Network
     peers: new Map(),
     mqttClient: null,
@@ -57,6 +69,10 @@
 
   const el = {
     canvas: document.getElementById('world-canvas'),
+    underwaterTint: document.getElementById('underwater-tint'),
+    oxygenPill: document.getElementById('oxygen-pill'),
+    oxygenFill: document.getElementById('oxygen-fill'),
+    oxygenText: document.getElementById('oxygen-text'),
     connStatus: document.getElementById('connection-status'),
     onlineCount: document.getElementById('online-count'),
     btnToggleHand: document.getElementById('btn-toggle-hand'),
@@ -64,6 +80,13 @@
     btnToggleView: document.getElementById('btn-toggle-view'),
     viewModeLabel: document.getElementById('view-mode-label'),
     btnToggleLog: document.getElementById('btn-toggle-log'),
+    btnHideUi: document.getElementById('btn-hide-ui'),
+    btnShowUi: document.getElementById('btn-show-ui'),
+    layoutEditBar: document.getElementById('layout-edit-bar'),
+    btnResetLayout: document.getElementById('btn-reset-layout'),
+    btnDoneLayout: document.getElementById('btn-done-layout'),
+    btnEditLayout: document.getElementById('btn-edit-layout'),
+    btnDrawerResetLayout: document.getElementById('btn-drawer-reset-layout'),
     btnTopDrawer: document.getElementById('btn-top-drawer'),
     topArrow: document.getElementById('top-arrow'),
     topDrawer: document.getElementById('top-drawer'),
@@ -79,6 +102,8 @@
     btnVerifyHost: document.getElementById('btn-verify-host'),
     hostMapsBox: document.getElementById('host-maps-box'),
     btnLockHost: document.getElementById('btn-lock-host'),
+    btnBanAllDice: document.getElementById('btn-ban-all-dice'),
+    hostBanList: document.getElementById('host-ban-list'),
     resultBanner: document.getElementById('result-banner'),
     resultWho: document.getElementById('result-who'),
     resultFormula: document.getElementById('result-formula'),
@@ -89,12 +114,16 @@
     rosterChips: document.getElementById('roster-chips'),
     rollLogList: document.getElementById('roll-log-list'),
     btnClearLog: document.getElementById('btn-clear-log'),
+    joystickDock: document.getElementById('joystick-dock'),
+    actionDock: document.getElementById('action-dock'),
+    diceDockWrap: document.getElementById('dice-dock-wrap'),
     joystickBase: document.getElementById('joystick-base'),
     joystickKnob: document.getElementById('joystick-knob'),
     btnSit: document.getElementById('btn-sit'),
     btnJump: document.getElementById('btn-jump'),
     btnCrouch: document.getElementById('btn-crouch'),
     dicePopup: document.getElementById('dice-popup'),
+    diceBanNotice: document.getElementById('dice-ban-notice'),
     btnCollapseDice: document.getElementById('btn-collapse-dice'),
     btnExpandDice: document.getElementById('btn-expand-dice'),
     diceGrid: document.getElementById('dice-grid'),
@@ -311,15 +340,23 @@
     interiorFill.position.set(0, 4.9, 0);
     scene.add(interiorFill);
 
-    // Sun Disc + Soft Glow Halo over the Ocean Horizon
-    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(3.8, 20, 20), new THREE.MeshBasicMaterial({ color: 0xfff5c4, fog: false }));
-    sunDisc.position.set(34, 28, -96);
+    // Bright Sun Disc + Double Warm Glow Halos clearly visible over the Horizon
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(4.5, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfff8d6, fog: false })
+    );
+    sunDisc.position.set(8, 12.5, -88);
     const sunHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(6.5, 20, 20),
-      new THREE.MeshBasicMaterial({ color: 0xffd796, transparent: true, opacity: 0.25, fog: false })
+      new THREE.SphereGeometry(7.6, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.42, fog: false })
     );
     sunHalo.position.copy(sunDisc.position);
-    scene.add(sunDisc, sunHalo);
+    const sunOuterHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(12.2, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffc668, transparent: true, opacity: 0.18, fog: false })
+    );
+    sunOuterHalo.position.copy(sunDisc.position);
+    scene.add(sunDisc, sunHalo, sunOuterHalo);
 
     // Drifting Layered Clouds
     const clouds = [];
@@ -350,18 +387,24 @@
     sandBeach.receiveShadow = true;
     seasideGroup.add(sandBeach);
 
-    const shoreSlope = new THREE.Mesh(new THREE.PlaneGeometry(180, 18), sandMat);
-    shoreSlope.rotation.x = -Math.PI / 2 + 0.055;
-    shoreSlope.position.set(0, -0.45, -26.5);
+    const shoreSlope = new THREE.Mesh(new THREE.PlaneGeometry(180, 22), sandMat);
+    shoreSlope.rotation.x = -Math.PI / 2 + 0.11;
+    shoreSlope.position.set(0, -1.12, -28.0);
     shoreSlope.receiveShadow = true;
     seasideGroup.add(shoreSlope);
+
+    const seabed = new THREE.Mesh(new THREE.PlaneGeometry(240, 120), new THREE.MeshStandardMaterial({ color: 0xcab384, roughness: 0.98 }));
+    seabed.rotation.x = -Math.PI / 2;
+    seabed.position.set(0, -2.22, -88);
+    seabed.receiveShadow = true;
+    seasideGroup.add(seabed);
 
     const oceanGeo = new THREE.PlaneGeometry(240, 130, 56, 30);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanBaseY = new Float32Array(oceanGeo.attributes.position.count);
     for (let i = 0; i < oceanBaseY.length; i++) oceanBaseY[i] = oceanGeo.attributes.position.getY(i);
     const oceanMat = new THREE.MeshStandardMaterial({
-      color: 0x1e8eb0, roughness: 0.16, metalness: 0.25, transparent: true, opacity: 0.92
+      color: 0x1e8eb0, roughness: 0.16, metalness: 0.25, transparent: true, opacity: 0.84, side: THREE.DoubleSide
     });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
     oceanMesh.position.set(0, -0.34, -89);
@@ -823,6 +866,7 @@
         skyDome.visible = false;
         sunDisc.visible = false;
         sunHalo.visible = false;
+        sunOuterHalo.visible = false;
         clouds.forEach((c) => { c.visible = false; });
         scene.background.setHex(0xededed);
         scene.fog.color.setHex(0xededed);
@@ -840,6 +884,7 @@
         skyDome.visible = true;
         sunDisc.visible = true;
         sunHalo.visible = true;
+        sunOuterHalo.visible = true;
         clouds.forEach((c) => { c.visible = true; });
         scene.background.setHex(0x9fd0ee);
         scene.fog.color.setHex(0xb9dcf2);
@@ -857,6 +902,7 @@
         skyDome.visible = true;
         sunDisc.visible = true;
         sunHalo.visible = true;
+        sunOuterHalo.visible = true;
         clouds.forEach((c) => { c.visible = true; });
         scene.background.setHex(0x88c8ea);
         scene.fog.color.setHex(0xb5dff4);
@@ -1216,7 +1262,7 @@
           return 0.14;
         }
         if (z < -18.3) {
-          return Math.max(-0.32, -0.04 - Math.max(0, -18.3 - z) * 0.048);
+          return Math.max(-2.2, -0.04 - Math.max(0, -18.3 - z) * 0.115);
         }
       } else if (Math.abs(x) <= 8.55 && z <= -HOUSE_HALF && z >= -18.3) {
         return 0.08;
@@ -1226,7 +1272,7 @@
 
     function resolveHorizontalCollisions(nx, nz, prevX, prevZ, y) {
       nx = Math.max(-44, Math.min(44, nx));
-      const minZ = state.currentMap === 'seaside' ? -25.2 : -42;
+      const minZ = state.currentMap === 'seaside' ? -78 : -42;
       nz = Math.max(minZ, Math.min(40, nz));
 
       if (y < TABLE_TOP_Y - 0.22) {
@@ -1329,6 +1375,12 @@
 
     function triggerJump() {
       if (state.sitting) standUp();
+      if (state.inWater) {
+        state.vy = 4.2;
+        state.crouching = false;
+        el.btnCrouch.classList.remove('active');
+        return;
+      }
       if (state.onGround) {
         state.vy = 7.4;
         state.onGround = false;
@@ -1347,6 +1399,7 @@
       keys.add(k);
       if (k === 'v') toggleViewMode();
       if (k === 'e') sitAtNearest();
+      if (k === 'h') toggleUiHidden();
       if (k === ' ') { e.preventDefault(); triggerJump(); }
       if (k === 'c') setCrouch(!state.crouching);
       if (e.key === 'Shift') setCrouch(true);
@@ -1438,6 +1491,8 @@
         });
       }
       if (state.currentMap !== 'mono') {
+        sunHalo.scale.setScalar(1 + Math.sin(sec * 1.4) * 0.04);
+        sunOuterHalo.scale.setScalar(1 + Math.cos(sec * 1.1) * 0.05);
         clouds.forEach((c) => {
           c.position.x += dt * 0.35;
           if (c.position.x > 65) c.position.x = -65;
@@ -1454,7 +1509,7 @@
       const mag = Math.hypot(moveFwd, moveRight);
       if (mag > 0.05) {
         if (state.sitting) standUp();
-        const speed = state.crouching ? 2.4 : 4.6;
+        const speed = state.inWater ? 3.5 : (state.crouching ? 2.4 : 4.6);
         const nf = moveFwd / Math.max(1, mag);
         const nr = moveRight / Math.max(1, mag);
         const sinY = Math.sin(state.yaw); const cosY = Math.cos(state.yaw);
@@ -1464,11 +1519,11 @@
         const next = resolveHorizontalCollisions(state.pos.x + vx, state.pos.z + vz, state.pos.x, state.pos.z, state.pos.y);
         state.pos.x = next.x;
         state.pos.z = next.z;
-        state.walkPhase += dt * (state.crouching ? 7.5 : 11);
+        state.walkPhase += dt * (state.inWater ? 8.5 : (state.crouching ? 7.5 : 11));
         state.isMoving = true;
 
         stepTimer += dt;
-        if (state.onGround && stepTimer > (state.crouching ? 0.52 : 0.36)) {
+        if (!state.inWater && state.onGround && stepTimer > (state.crouching ? 0.52 : 0.36)) {
           stepTimer = 0;
           SFX.play('step');
         }
@@ -1476,18 +1531,68 @@
         state.isMoving = false;
       }
 
-      // Vertical Jump & Gravity Physics (paused while seated)
+      // Vertical Physics: Ocean Buoyancy / Diving vs Land Gravity
+      const groundY = getGroundHeight(state.pos.x, state.pos.z, state.pos.y);
+      const inWater = state.currentMap === 'seaside' && !state.sitting && state.pos.z < -23.6 && state.pos.y < -0.18;
+      state.inWater = inWater;
+
       if (!state.sitting) {
-        state.vy += -20.0 * dt;
-        state.pos.y += state.vy * dt;
-        const groundY = getGroundHeight(state.pos.x, state.pos.z, state.pos.y);
-        if (state.pos.y <= groundY) {
-          state.pos.y = groundY;
-          state.vy = 0;
+        if (inWater) {
+          const surfaceFloatY = Math.max(groundY, -1.46);
+          if (state.crouching) {
+            state.vy = Math.max(-2.6, state.vy - 9.5 * dt);
+          } else if (keys.has(' ')) {
+            state.vy = Math.min(3.8, state.vy + 14.0 * dt);
+          } else {
+            state.vy += ((surfaceFloatY - state.pos.y) * 4.2 - state.vy * 4.5) * dt;
+          }
+          state.pos.y += state.vy * dt;
+          if (state.pos.y <= groundY) {
+            state.pos.y = groundY;
+            state.vy = Math.max(0, state.vy);
+          }
+          if (state.pos.y > -0.22) state.pos.y = -0.22;
           state.onGround = true;
         } else {
-          state.onGround = false;
+          state.vy += -20.0 * dt;
+          state.pos.y += state.vy * dt;
+          if (state.pos.y <= groundY) {
+            state.pos.y = groundY;
+            state.vy = 0;
+            state.onGround = true;
+          } else {
+            state.onGround = false;
+          }
         }
+      }
+
+      // Oxygen Meter & Underwater State
+      const eyeOffset = state.sitting ? 1.22 : (state.crouching ? 1.12 : 1.56);
+      const underwater = inWater && (state.pos.y + eyeOffset < -0.3);
+      state.underwater = underwater;
+      if (underwater) {
+        state.oxygen = Math.max(0, state.oxygen - 10 * dt);
+        if (state.oxygen <= 0) {
+          state.crouching = false;
+          el.btnCrouch.classList.remove('active');
+          state.vy = Math.max(state.vy, 2.8);
+          if (!state.lowO2Warned) {
+            state.lowO2Warned = true;
+            showToast('氧气耗尽！正在浮出水面换气');
+          }
+        }
+      } else {
+        state.oxygen = Math.min(100, state.oxygen + 32 * dt);
+        if (state.oxygen > 20) state.lowO2Warned = false;
+      }
+
+      const showO2 = inWater || state.oxygen < 99.5;
+      el.oxygenPill.classList.toggle('hidden', !showO2);
+      if (showO2) {
+        const pct = Math.round(state.oxygen);
+        el.oxygenFill.style.width = `${pct}%`;
+        el.oxygenText.textContent = `${pct}%`;
+        el.oxygenPill.classList.toggle('low', pct <= 28);
       }
 
       // Proximity check for Sit button
@@ -1505,7 +1610,7 @@
       localAvatar.root.position.set(state.pos.x, state.pos.y, state.pos.z);
       localAvatar.root.rotation.y = state.yaw;
       localAvatar.root.visible = state.viewMode === 'third';
-      localAvatar.updatePose(state.walkPhase, state.isMoving, state.crouching, !state.onGround, state.sitting);
+      localAvatar.updatePose(state.walkPhase, state.isMoving, state.crouching, !state.inWater && !state.onGround, state.sitting);
 
       for (const peer of state.peers.values()) {
         if (!peer.avatar) continue;
@@ -1523,7 +1628,6 @@
       }
 
       const sinY = Math.sin(state.yaw); const cosY = Math.cos(state.yaw);
-      const eyeOffset = state.sitting ? 1.22 : (state.crouching ? 1.24 : 1.66);
       if (state.viewMode === 'first') {
         const ey = state.pos.y + eyeOffset;
         camera.position.set(state.pos.x, ey, state.pos.z);
@@ -1537,10 +1641,13 @@
         const vert = -Math.sin(state.pitch) * state.camDist;
         const cx = state.pos.x + sinY * horiz;
         const cz = state.pos.z + cosY * horiz;
-        const cy = Math.max(state.pos.y + 0.85, state.pos.y + 1.45 + vert);
+        const cy = Math.max(state.pos.y + 0.55, state.pos.y + 1.45 + vert);
         camera.position.set(cx, cy, cz);
         camera.lookAt(state.pos.x, state.pos.y + (state.sitting ? 0.96 : (state.crouching ? 1.0 : 1.32)), state.pos.z);
       }
+
+      const camUnderwater = state.currentMap === 'seaside' && (underwater || camera.position.y < -0.35);
+      el.underwaterTint.classList.toggle('hidden', !camUnderwater);
 
       if (diceAnimState) {
         const t = Math.min((now - diceAnimState.startTime) / diceAnimState.duration, 1);
@@ -1694,7 +1801,54 @@
     while (el.rollLogList.children.length > 50) el.rollLogList.lastElementChild.remove();
   }
 
+  function isLocalDiceBanned() {
+    return !state.isHost && (state.banAllDice || state.bannedPlayers.has(clientId));
+  }
+
+  function applyDiceBanUI() {
+    const banned = isLocalDiceBanned();
+    document.body.classList.toggle('dice-banned', banned);
+    el.diceBanNotice.classList.toggle('hidden', !banned);
+    if (banned) {
+      el.diceBanNotice.textContent = state.banAllDice ? '房主已开启全体禁骰' : '房主已禁止你投骰子';
+    }
+    el.btnBanAllDice.textContent = `全体禁骰：${state.banAllDice ? '开' : '关'}`;
+    el.btnBanAllDice.classList.toggle('active', state.banAllDice);
+    renderHostBanList();
+  }
+
+  function renderHostBanList() {
+    if (!el.hostBanList) return;
+    if (state.peers.size === 0) {
+      el.hostBanList.innerHTML = '<span class="ban-empty">暂无其他玩家在线</span>';
+      return;
+    }
+    const items = [];
+    for (const [id, peer] of state.peers.entries()) {
+      const isBanned = state.bannedPlayers.has(id);
+      items.push(
+        `<button type="button" class="ban-player-btn ${isBanned ? 'banned' : ''}" data-ban-id="${escapeHtml(id)}">${escapeHtml(peer.name)} · ${isBanned ? '已禁骰' : '可投骰'}</button>`
+      );
+    }
+    el.hostBanList.innerHTML = items.join('');
+  }
+
+  function broadcastBanState() {
+    if (!state.isHost) return;
+    broadcastMessage({
+      type: 'dice_ban',
+      senderId: clientId,
+      banAll: state.banAllDice,
+      bannedIds: Array.from(state.bannedPlayers),
+      ts: Date.now()
+    });
+  }
+
   function triggerRoll(formulaStr) {
+    if (isLocalDiceBanned()) {
+      showToast(state.banAllDice ? '房主已开启全体禁骰' : '房主已禁止你投骰子');
+      return;
+    }
     const res = executeFormula(formulaStr, state.mode);
     if (!res) { showToast('公式格式有误，如 1d20+5'); return; }
     const payload = {
@@ -1728,16 +1882,23 @@
 
   function updateRoster() {
     const now = Date.now();
+    let changed = false;
     for (const [id, peer] of state.peers.entries()) {
       if (now - peer.lastSeen > 25000) {
         if (peer.avatar) World3D.scene.remove(peer.avatar.root);
         state.peers.delete(id);
+        changed = true;
       }
     }
-    const list = [{ name: state.playerName + ' (我)', color: state.playerColor }];
-    for (const peer of state.peers.values()) list.push({ name: peer.name, color: peer.color });
+    const selfBanned = isLocalDiceBanned() ? ' [禁骰]' : '';
+    const list = [{ name: state.playerName + ' (我)' + selfBanned, color: state.playerColor }];
+    for (const [id, peer] of state.peers.entries()) {
+      const b = state.banAllDice || state.bannedPlayers.has(id) ? ' [禁骰]' : '';
+      list.push({ name: peer.name + b, color: peer.color });
+    }
     el.onlineCount.textContent = list.length;
     el.rosterChips.innerHTML = list.map((p) => `<span class="roster-chip"><span class="dot" style="background:${p.color}"></span>${escapeHtml(p.name)}</span>`).join('');
+    if (changed || state.isHost) renderHostBanList();
   }
 
   function broadcastState(type = 'move') {
@@ -1803,6 +1964,7 @@
         broadcastState('move');
         if (state.isHost) {
           broadcastMessage({ type: 'map', senderId: clientId, map: state.currentMap, ts: Date.now() });
+          broadcastBanState();
         }
       }
     } else if (msg.type === 'map' && msg.map) {
@@ -1811,7 +1973,20 @@
         const names = { seaside: '海滨别墅', forest: '森林木屋', mono: '黑白极简' };
         showToast(`房主切换地图为：${names[msg.map] || msg.map}`);
       }
+    } else if (msg.type === 'dice_ban') {
+      const wasBanned = isLocalDiceBanned();
+      state.banAllDice = Boolean(msg.banAll);
+      state.bannedPlayers = new Set(Array.isArray(msg.bannedIds) ? msg.bannedIds : []);
+      applyDiceBanUI();
+      updateRoster();
+      const nowBanned = isLocalDiceBanned();
+      if (!wasBanned && nowBanned) {
+        showToast(state.banAllDice ? '房主已开启全体禁骰' : '房主已禁止你投骰子');
+      } else if (wasBanned && !nowBanned) {
+        showToast('房主已解除你的投骰限制');
+      }
     } else if (msg.type === 'roll') {
+      if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
       displayRoll(msg, true);
       appendLog(msg, true);
     }
@@ -1883,6 +2058,7 @@
     el.hostAuthRow.classList.toggle('hidden', state.isHost);
     el.hostMapsBox.classList.toggle('hidden', !state.isHost);
     document.body.classList.toggle('is-host', state.isHost);
+    applyDiceBanUI();
   }
   function applyHandModeUI() {
     document.body.classList.remove('hand-split', 'hand-right', 'hand-left');
@@ -1890,15 +2066,141 @@
     const labels = { split: '双手', right: '全右手', left: '全左手' };
     el.handModeLabel.textContent = labels[state.handMode] || '双手';
   }
+  function toggleUiHidden(force) {
+    state.uiHidden = typeof force === 'boolean' ? force : !state.uiHidden;
+    if (state.uiHidden && state.layoutEditMode) setLayoutEditMode(false);
+    document.body.classList.toggle('ui-hidden', state.uiHidden);
+    el.btnShowUi.classList.toggle('hidden', !state.uiHidden);
+    if (state.uiHidden) {
+      el.topDrawer.classList.add('hidden');
+      el.logDrawer.classList.add('hidden');
+      el.topArrow.textContent = '▼';
+    }
+  }
+
+  // --- Custom Draggable UI Layout ---
+  const DRAG_IDS = ['joystick-dock', 'action-dock', 'dice-dock-wrap', 'result-banner'];
+  function applyCustomUiPositions() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    DRAG_IDS.forEach((id) => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      const saved = state.uiPositions && state.uiPositions[id];
+      if (!saved || typeof saved.left !== 'number' || typeof saved.top !== 'number') {
+        node.classList.remove('custom-pos');
+        node.style.left = '';
+        node.style.top = '';
+        node.style.right = '';
+        node.style.bottom = '';
+        return;
+      }
+      node.classList.add('custom-pos');
+      node.style.right = 'auto';
+      node.style.bottom = 'auto';
+      const rect = node.getBoundingClientRect();
+      const maxX = Math.max(8, vw - (rect.width || 60) - 8);
+      const maxY = Math.max(8, vh - (rect.height || 50) - 8);
+      const left = Math.max(8, Math.min(maxX, saved.left));
+      const top = Math.max(8, Math.min(maxY, saved.top));
+      node.style.left = `${left}px`;
+      node.style.top = `${top}px`;
+    });
+  }
+
+  function resetCustomUiPositions(onlyIds = null) {
+    if (onlyIds) {
+      onlyIds.forEach((id) => { delete state.uiPositions[id]; });
+    } else {
+      state.uiPositions = {};
+    }
+    localStorage.setItem('trpg3d_ui_pos', JSON.stringify(state.uiPositions));
+    applyCustomUiPositions();
+  }
+
+  function setLayoutEditMode(enabled) {
+    state.layoutEditMode = Boolean(enabled);
+    document.body.classList.toggle('layout-edit-mode', state.layoutEditMode);
+    el.layoutEditBar.classList.toggle('hidden', !state.layoutEditMode);
+    if (state.layoutEditMode) {
+      el.topDrawer.classList.add('hidden');
+      el.logDrawer.classList.add('hidden');
+      el.topArrow.textContent = '▼';
+      if (el.resultBanner.classList.contains('hidden')) {
+        el.resultBanner.setAttribute('data-temp-shown', '1');
+        el.resultBanner.classList.remove('hidden');
+      }
+    } else {
+      if (el.resultBanner.getAttribute('data-temp-shown') === '1') {
+        el.resultBanner.removeAttribute('data-temp-shown');
+        el.resultBanner.classList.add('hidden');
+      }
+    }
+  }
+
+  DRAG_IDS.forEach((id) => {
+    const node = document.getElementById(id);
+    if (!node) return;
+    let dragInfo = null;
+    node.addEventListener('pointerdown', (e) => {
+      if (!state.layoutEditMode) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = node.getBoundingClientRect();
+      node.classList.add('custom-pos');
+      node.style.right = 'auto';
+      node.style.bottom = 'auto';
+      node.style.left = `${rect.left}px`;
+      node.style.top = `${rect.top}px`;
+      dragInfo = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, origLeft: rect.left, origTop: rect.top, width: rect.width, height: rect.height };
+      try { node.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    node.addEventListener('pointermove', (e) => {
+      if (!dragInfo || e.pointerId !== dragInfo.pointerId) return;
+      e.preventDefault();
+      const maxX = Math.max(8, window.innerWidth - dragInfo.width - 8);
+      const maxY = Math.max(8, window.innerHeight - dragInfo.height - 8);
+      const left = Math.round(Math.max(8, Math.min(maxX, dragInfo.origLeft + (e.clientX - dragInfo.startX))));
+      const top = Math.round(Math.max(8, Math.min(maxY, dragInfo.origTop + (e.clientY - dragInfo.startY))));
+      node.style.left = `${left}px`;
+      node.style.top = `${top}px`;
+      state.uiPositions[id] = { left, top };
+    });
+    const endDrag = (e) => {
+      if (!dragInfo || e.pointerId !== dragInfo.pointerId) return;
+      dragInfo = null;
+      localStorage.setItem('trpg3d_ui_pos', JSON.stringify(state.uiPositions));
+    };
+    node.addEventListener('pointerup', endDrag);
+    node.addEventListener('pointercancel', endDrag);
+  });
+  window.addEventListener('resize', applyCustomUiPositions);
 
   // --- UI Bindings ---
   el.btnToggleHand.addEventListener('click', () => {
     const order = ['split', 'right', 'left'];
     state.handMode = order[(order.indexOf(state.handMode) + 1) % order.length];
     localStorage.setItem('trpg3d_hand', state.handMode);
+    resetCustomUiPositions(['joystick-dock', 'action-dock']);
     applyHandModeUI();
     const hints = { split: '双手模式：左摇杆 · 右跳蹲', right: '全右手模式：摇杆与跳蹲全在右', left: '全左手模式：摇杆与跳蹲全在左' };
     showToast(hints[state.handMode]);
+  });
+
+  el.btnHideUi.addEventListener('click', () => toggleUiHidden(true));
+  el.btnShowUi.addEventListener('click', () => toggleUiHidden(false));
+  el.btnEditLayout.addEventListener('click', () => setLayoutEditMode(true));
+  el.btnDoneLayout.addEventListener('click', () => {
+    setLayoutEditMode(false);
+    showToast('已保存自定义 UI 位置');
+  });
+  el.btnResetLayout.addEventListener('click', () => {
+    resetCustomUiPositions();
+    showToast('已恢复默认 UI 位置');
+  });
+  el.btnDrawerResetLayout.addEventListener('click', () => {
+    resetCustomUiPositions();
+    showToast('已重置 UI 位置');
   });
 
   el.btnTopDrawer.addEventListener('click', () => {
@@ -1919,23 +2221,25 @@
   el.btnCollapseDice.addEventListener('click', () => {
     el.dicePopup.classList.add('hidden');
     el.btnExpandDice.classList.remove('hidden');
+    requestAnimationFrame(applyCustomUiPositions);
   });
   el.btnExpandDice.addEventListener('click', () => {
     el.dicePopup.classList.remove('hidden');
     el.btnExpandDice.classList.add('hidden');
+    requestAnimationFrame(applyCustomUiPositions);
   });
 
   el.btnToggleView.addEventListener('click', toggleViewMode);
   el.btnClearLog.addEventListener('click', () => { el.rollLogList.innerHTML = '<li class="log-empty">记录已清空</li>'; });
 
   function verifyHostSecret() {
-    const code = (el.hostSecretInput.value || '').trim();
+    const code = (el.hostSecretInput.value || '').trim().toUpperCase();
     if (code === HOST_SECRET) {
       state.isHost = true;
-      localStorage.setItem('trpg3d_host_secret', HOST_SECRET);
+      localStorage.setItem('trpg3d_host', HOST_SECRET);
       el.hostSecretInput.value = '';
       applyHostUI();
-      showToast('房主权限已解锁，可切换 3 套地图');
+      showToast('房主权限已解锁，可切图与禁骰');
     } else {
       showToast('秘令不正确');
     }
@@ -1946,7 +2250,7 @@
   });
   el.btnLockHost.addEventListener('click', () => {
     state.isHost = false;
-    localStorage.removeItem('trpg3d_host_secret');
+    localStorage.removeItem('trpg3d_host');
     const url = new URL(window.location.href);
     if (url.searchParams.has('host')) {
       url.searchParams.delete('host');
@@ -1963,6 +2267,28 @@
       const names = { seaside: '海滨别墅', forest: '森林木屋', mono: '黑白极简' };
       showToast(`已切换为${names[mapId] || mapId}`);
     });
+  });
+
+  el.btnBanAllDice.addEventListener('click', () => {
+    if (!state.isHost) { showToast('仅房主可操作'); return; }
+    state.banAllDice = !state.banAllDice;
+    applyDiceBanUI();
+    updateRoster();
+    broadcastBanState();
+    showToast(state.banAllDice ? '已开启全体禁骰（房主除外）' : '已取消全体禁骰');
+  });
+  el.hostBanList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ban-id]');
+    if (!btn || !state.isHost) return;
+    const targetId = btn.getAttribute('data-ban-id');
+    if (state.bannedPlayers.has(targetId)) {
+      state.bannedPlayers.delete(targetId);
+    } else {
+      state.bannedPlayers.add(targetId);
+    }
+    applyDiceBanUI();
+    updateRoster();
+    broadcastBanState();
   });
 
   el.playerNameInput.value = state.playerName;
@@ -2058,6 +2384,7 @@
   applyMapUI(state.currentMap, false);
   applyHostUI();
   applyHandModeUI();
+  applyCustomUiPositions();
   const params = new URLSearchParams(window.location.search);
   connectRoom(params.get('room') || generateRoomCode());
 })();
