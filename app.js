@@ -57,6 +57,8 @@
     ncmPlaylists: [],
     ncmCurrentPlaylistTitle: '',
     ncmCurrentTracks: [],
+    roomPlaylist: [],
+    favSongs: (() => { try { return JSON.parse(localStorage.getItem('trpg3d_fav_songs') || '[]'); } catch (_) { return []; } })(),
     musicSource: 'ncm',
     lyrics3dEnabled: true,
     music: { playing: false, title: '', artist: '', url: '', lrc: '', lines: [], offsetSec: 0, playAtMs: 0 },
@@ -2057,16 +2059,8 @@
           if (c.position.x > 65) c.position.x = -65;
         });
       }
-      if (groundLyricHolder.visible) {
-        const fwdX = -Math.sin(state.yaw);
-        const fwdZ = -Math.cos(state.yaw);
-        groundLyricHolder.position.set(
-          state.pos.x + fwdX * 2.35,
-          Math.max(0.06, state.pos.y + 0.05),
-          state.pos.z + fwdZ * 2.35
-        );
-        groundLyricHolder.rotation.y = state.yaw;
-        drawGroundLyricFrame(sec);
+      if (state.music.playing && (state.screen.mode === 'empty' || state.screen.mode === 'lyrics' || state.screen.mode === 'playlist')) {
+        drawBigScreenMusicOverlay(sec);
       }
 
       // Horizontal Movement
@@ -2285,12 +2279,18 @@
 
     let audioBeat = 0;
     let audioMid = 0;
-    function setAudioBeat(bass, mid) {
+    let audioBins = new Array(16).fill(0);
+    let bsCurLine = '';
+    let bsNextLine = '';
+    let lastBigScreenMusicDrawMs = 0;
+
+    function setAudioBeat(bass, mid, bins) {
       audioBeat = bass;
       audioMid = mid;
+      if (Array.isArray(bins) && bins.length === 16) audioBins = bins;
     }
 
-    // --- 3D Coastal Floating Lyrics + Ground-Scrolling FOV Lyrics ---
+    // --- 3D Coastal Floating Lyrics (Holographic Horizon Display) ---
     const lyricCanvas = document.createElement('canvas');
     lyricCanvas.width = 1024;
     lyricCanvas.height = 256;
@@ -2302,101 +2302,98 @@
     lyricMesh.visible = false;
     scene.add(lyricMesh);
 
-    const gLyricCanvas = document.createElement('canvas');
-    gLyricCanvas.width = 1024;
-    gLyricCanvas.height = 256;
-    const gctx = gLyricCanvas.getContext('2d');
-    const gLyricTex = new THREE.CanvasTexture(gLyricCanvas);
-    const gLyricMat = new THREE.MeshBasicMaterial({ map: gLyricTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const gLyricMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.35), gLyricMat);
-    gLyricMesh.rotation.x = -Math.PI / 2;
-    gLyricMesh.renderOrder = 4;
-    const groundLyricHolder = new THREE.Group();
-    groundLyricHolder.add(gLyricMesh);
-    groundLyricHolder.visible = false;
-    scene.add(groundLyricHolder);
-
-    let gCurLine = '';
-    let gNextLine = '';
-    let gLineStartTime = 0;
-    let lastGroundDrawMs = 0;
-
-    function drawGroundLyricFrame(sec) {
-      if (!groundLyricHolder.visible) return;
+    function drawBigScreenMusicOverlay(sec) {
       const nowMs = performance.now();
-      if (nowMs - lastGroundDrawMs < 33) return;
-      lastGroundDrawMs = nowMs;
+      if (nowMs - lastBigScreenMusicDrawMs < 40) return;
+      lastBigScreenMusicDrawMs = nowMs;
+      if (typeof scCtx === 'undefined') return;
 
-      gctx.clearRect(0, 0, 1024, 256);
-      const isMono = state.currentMap === 'mono';
-      const isForest = state.currentMap === 'forest';
-      const glow = 0.25 + audioBeat * 0.45;
-
-      gctx.fillStyle = isMono
-        ? `rgba(17,17,17,${0.55 + audioBeat * 0.2})`
-        : (isForest ? `rgba(28,20,10,${0.48 + audioBeat * 0.18})` : `rgba(8,30,48,${0.42 + audioBeat * 0.2})`);
-      gctx.beginPath();
-      gctx.roundRect(24, 28, 976, 200, 28);
-      gctx.fill();
-
-      gctx.strokeStyle = isMono
-        ? `rgba(255,255,255,${0.32 + glow * 0.5})`
-        : (isForest ? `rgba(255,215,130,${0.35 + glow * 0.45})` : `rgba(155,235,255,${0.35 + glow * 0.5})`);
-      gctx.lineWidth = 3 + audioBeat * 3;
-      gctx.stroke();
-
-      // Clip inside card for smooth horizontal scrolling
-      gctx.save();
-      gctx.beginPath();
-      gctx.roundRect(44, 34, 936, 188, 22);
-      gctx.clip();
-
-      const text = gCurLine || '';
-      gctx.font = '800 46px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      gctx.textBaseline = 'middle';
-      gctx.shadowColor = isMono ? 'rgba(255,255,255,0.45)' : 'rgba(56,189,248,0.65)';
-      gctx.shadowBlur = 10 + audioBeat * 14;
-      gctx.fillStyle = isForest ? '#fff4d1' : '#ffffff';
-
-      const tw = gctx.measureText(text).width;
-      const elapsed = Math.max(0, sec - gLineStartTime);
-      if (tw > 880) {
-        const span = tw + 220;
-        const offset = (elapsed * 115) % span;
-        gctx.textAlign = 'left';
-        gctx.fillText(text, 64 - offset, gNextLine ? 98 : 128);
-        gctx.fillText(text, 64 - offset + span, gNextLine ? 98 : 128);
-      } else {
-        // Gentle continuous drift across the ground strip
-        const drift = Math.sin(sec * 0.85) * Math.min(70, Math.max(18, (880 - tw) * 0.14));
-        gctx.textAlign = 'center';
-        gctx.fillText(text, 512 + drift, gNextLine ? 98 : 128);
+      if (state.screen.mode === 'playlist') {
+        setBigScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, state.music.title, true);
+        return;
       }
 
-      if (gNextLine) {
-        gctx.shadowBlur = 4;
-        gctx.textAlign = 'center';
-        gctx.fillStyle = isForest ? 'rgba(255,232,175,0.72)' : 'rgba(215,244,255,0.78)';
-        gctx.font = '600 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        gctx.fillText(gNextLine.slice(0, 44), 512, 170);
+      if (state.screen.mode === 'empty') state.screen.mode = 'lyrics';
+      if (state.screen.mode !== 'lyrics') return;
+
+      const grad = scCtx.createLinearGradient(0, 0, 1280, 720);
+      grad.addColorStop(0, '#090f1d');
+      grad.addColorStop(1, '#152238');
+      scCtx.fillStyle = grad;
+      scCtx.fillRect(0, 0, 1280, 720);
+
+      // Beat-reactive outer border glow
+      scCtx.strokeStyle = `rgba(56, 189, 248, ${0.28 + audioBeat * 0.55})`;
+      scCtx.lineWidth = 4 + audioBeat * 6;
+      scCtx.strokeRect(20, 20, 1240, 680);
+
+      // Header: Now Playing
+      scCtx.textAlign = 'center';
+      scCtx.textBaseline = 'top';
+      scCtx.fillStyle = '#fbbf24';
+      scCtx.font = '700 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      const titleLine = `♪ ${state.music.title || '正在播放'}${state.music.artist ? ` — ${state.music.artist}` : ''}`;
+      scCtx.fillText(titleLine.slice(0, 44), 640, 58);
+
+      // Main Beat-Reactive Lyrics
+      scCtx.save();
+      const pulseScale = 1 + audioBeat * 0.06;
+      scCtx.translate(640, 310);
+      scCtx.scale(pulseScale, pulseScale);
+      scCtx.textAlign = 'center';
+      scCtx.textBaseline = 'middle';
+      scCtx.shadowColor = `rgba(56, 189, 248, ${0.45 + audioBeat * 0.5})`;
+      scCtx.shadowBlur = 14 + audioBeat * 24;
+      scCtx.fillStyle = '#ffffff';
+      scCtx.font = '800 54px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      scCtx.fillText((bsCurLine || state.music.title || '♪ 音乐律动中').slice(0, 32), 0, -28);
+
+      if (bsNextLine) {
+        scCtx.shadowBlur = 6;
+        scCtx.fillStyle = 'rgba(203, 213, 225, 0.78)';
+        scCtx.font = '600 32px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        scCtx.fillText(bsNextLine.slice(0, 40), 0, 52);
       }
-      gctx.restore();
-      gLyricTex.needsUpdate = true;
+      scCtx.restore();
+
+      // 16-bar Live Spectrum Equalizer at bottom
+      const barCount = 16;
+      const barW = 42;
+      const gap = 18;
+      const totalW = barCount * barW + (barCount - 1) * gap;
+      const startX = (1280 - totalW) / 2;
+      const baseY = 640;
+      for (let i = 0; i < barCount; i++) {
+        const val = Math.max(0.08, audioBins[i] || (0.1 + Math.abs(Math.sin(sec * 3 + i * 0.5)) * 0.15));
+        const bh = Math.round(18 + val * 145);
+        const bx = startX + i * (barW + gap);
+        const by = baseY - bh;
+        const barGrad = scCtx.createLinearGradient(0, by, 0, baseY);
+        barGrad.addColorStop(0, '#38bdf8');
+        barGrad.addColorStop(1, '#818cf8');
+        scCtx.fillStyle = barGrad;
+        scCtx.fillRect(bx, by, barW, bh);
+      }
+
+      screenDisplayMat.map = screenCanvasTex;
+      screenCanvasTex.needsUpdate = true;
+      screenDisplayMat.needsUpdate = true;
     }
 
     function update3DLyrics(currentLine, nextLine, visible = true) {
+      bsCurLine = currentLine || '';
+      bsNextLine = nextLine || '';
       const show = Boolean(visible && state.lyrics3dEnabled && (currentLine || nextLine));
       lyricMesh.visible = show;
-      groundLyricHolder.visible = show;
-      if (!show) return;
-
-      if (currentLine !== gCurLine) {
-        gCurLine = currentLine || '';
-        gLineStartTime = performance.now() * 0.001;
-        lastGroundDrawMs = 0;
+      if (!show) {
+        if (state.screen.mode === 'lyrics') {
+          state.screen.mode = 'empty';
+          drawIdleBigScreen();
+        }
+        return;
       }
-      gNextLine = nextLine || '';
-      drawGroundLyricFrame(performance.now() * 0.001);
+
+      drawBigScreenMusicOverlay(performance.now() * 0.001);
 
       lctx.clearRect(0, 0, 1024, 256);
 
@@ -2593,9 +2590,31 @@
         });
       }
 
-      scCtx.fillStyle = 'rgba(255,255,255,0.5)';
-      scCtx.font = '500 20px -apple-system, sans-serif';
-      scCtx.fillText('打开「影音 -> 大屏幕 -> 放大查看」可高清浏览与复制歌单', 58, 654);
+      // Live Beat-Reactive Lyric + Spectrum Footer when music is playing
+      if (state.music.playing && (bsCurLine || state.music.title)) {
+        scCtx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        scCtx.fillRect(58, 622, 1164, 62);
+        scCtx.strokeStyle = `rgba(56, 189, 248, ${0.35 + audioBeat * 0.5})`;
+        scCtx.lineWidth = 2;
+        scCtx.strokeRect(58, 622, 1164, 62);
+
+        scCtx.fillStyle = '#ffffff';
+        scCtx.font = `700 ${Math.round(24 + audioBeat * 3)}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+        scCtx.textAlign = 'left';
+        scCtx.fillText(`♪ ${(bsCurLine || state.music.title).slice(0, 34)}`, 78, 639);
+
+        for (let i = 0; i < 16; i++) {
+          const val = Math.max(0.1, audioBins[i] || 0.12);
+          const bh = Math.round(6 + val * 36);
+          const bx = 940 + i * 16;
+          scCtx.fillStyle = '#38bdf8';
+          scCtx.fillRect(bx, 672 - bh, 10, bh);
+        }
+      } else {
+        scCtx.fillStyle = 'rgba(255,255,255,0.5)';
+        scCtx.font = '500 20px -apple-system, sans-serif';
+        scCtx.fillText('打开「影音 -> 大屏幕 -> 放大查看」可高清浏览与复制歌单', 58, 654);
+      }
 
       screenDisplayMat.map = screenCanvasTex;
       screenCanvasTex.needsUpdate = true;
@@ -2977,6 +2996,7 @@
           broadcastBanState();
           broadcastMessage({ type: 'screen_perm', senderId: clientId, allow: state.allowGuestScreen, ts: Date.now() });
           if (state.music.url) broadcastMusicSync();
+          if (state.roomPlaylist.length) broadcastMessage({ type: 'room_playlist_sync', senderId: clientId, list: state.roomPlaylist, ts: Date.now() });
           if (state.screen.mode === 'text') broadcastMessage({ type: 'screen_text', senderId: clientId, text: state.screen.text, ts: Date.now() });
           else if (state.screen.mode === 'playlist') broadcastMessage({ type: 'screen_playlist', senderId: clientId, title: state.screen.playlistTitle, tracks: state.screen.playlistTracks, activeTitle: state.music.title, ts: Date.now() });
           else if (state.screen.mode === 'video' && state.screen.videoUrl) broadcastVideoSync();
@@ -3005,6 +3025,11 @@
       applyIncomingMusic(msg);
       if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
         World3D.setBigScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, state.music.title);
+      }
+    } else if (msg.type === 'room_playlist_sync') {
+      state.roomPlaylist = Array.isArray(msg.list) ? msg.list : [];
+      if (state.musicSource === 'roomlist') {
+        renderNcmTracks(state.roomPlaylist, `同步歌单 (${state.roomPlaylist.length})`);
       }
     } else if (msg.type === 'screen_perm') {
       state.allowGuestScreen = Boolean(msg.allow);
@@ -3533,6 +3558,7 @@
     }
   });
 
+  const smoothBins = new Array(16).fill(0);
   function updateAudioBeatLoop() {
     if (musicAnalyser && musicFreqBuf && !musicAudio.paused && !musicAudio.ended) {
       musicAnalyser.getByteFrequencyData(musicFreqBuf);
@@ -3544,11 +3570,16 @@
       const rawMid = Math.min(1, (midSum / (14 * 255)) * 1.35);
       smoothBass = smoothBass * 0.72 + rawBass * 0.28;
       smoothMid = smoothMid * 0.76 + rawMid * 0.24;
+      for (let b = 0; b < 16; b++) {
+        const v = Math.min(1, ((musicFreqBuf[b * 2] || 0) + (musicFreqBuf[b * 2 + 1] || 0)) / (2 * 255) * 1.25);
+        smoothBins[b] = smoothBins[b] * 0.65 + v * 0.35;
+      }
     } else {
       smoothBass *= 0.88;
       smoothMid *= 0.88;
+      for (let b = 0; b < 16; b++) smoothBins[b] *= 0.86;
     }
-    World3D.setAudioBeat(smoothBass, smoothMid);
+    World3D.setAudioBeat(smoothBass, smoothMid, smoothBins);
     requestAnimationFrame(updateAudioBeatLoop);
   }
   requestAnimationFrame(updateAudioBeatLoop);
@@ -3797,24 +3828,93 @@
     }
   }
 
+  function isFavSong(songId) {
+    return state.favSongs.some((s) => String(s.id) === String(songId));
+  }
+
+  function saveFavSongs() {
+    try { localStorage.setItem('trpg3d_fav_songs', JSON.stringify(state.favSongs.slice(0, 80))); } catch (_) {}
+  }
+
+  function toggleFavSong(song) {
+    const idx = state.favSongs.findIndex((s) => String(s.id) === String(song.id));
+    if (idx >= 0) {
+      state.favSongs.splice(idx, 1);
+      showToast(`已取消收藏：${song.name}`);
+    } else {
+      state.favSongs.unshift({ id: song.id, name: song.name, artist: song.artist, streamUrl: song.streamUrl || '' });
+      showToast(`已收藏：${song.name}`);
+    }
+    saveFavSongs();
+    if (state.musicSource === 'fav') {
+      renderNcmTracks(state.favSongs, `我的收藏 (${state.favSongs.length})`);
+    } else {
+      renderNcmTracks(state.ncmCurrentTracks, state.ncmCurrentPlaylistTitle);
+    }
+  }
+
+  function broadcastRoomPlaylist() {
+    broadcastMessage({ type: 'room_playlist_sync', senderId: clientId, list: state.roomPlaylist, ts: Date.now() });
+  }
+
+  function addToRoomPlaylist(song) {
+    if (state.roomPlaylist.some((s) => String(s.id) === String(song.id))) {
+      showToast(`已在同步歌单中：${song.name}`);
+      return;
+    }
+    state.roomPlaylist.push({ id: song.id, name: song.name, artist: song.artist, streamUrl: song.streamUrl || '' });
+    broadcastRoomPlaylist();
+    showToast(`已加入同步歌单：${song.name}`);
+    if (state.musicSource === 'roomlist') {
+      renderNcmTracks(state.roomPlaylist, `同步歌单 (${state.roomPlaylist.length})`);
+    }
+  }
+
+  function removeFromRoomPlaylist(songId) {
+    const idx = state.roomPlaylist.findIndex((s) => String(s.id) === String(songId));
+    if (idx >= 0) {
+      const removed = state.roomPlaylist.splice(idx, 1)[0];
+      broadcastRoomPlaylist();
+      showToast(`已移出同步歌单：${removed.name}`);
+      if (state.musicSource === 'roomlist') {
+        renderNcmTracks(state.roomPlaylist, `同步歌单 (${state.roomPlaylist.length})`);
+      }
+    }
+  }
+
   function renderNcmTracks(songs, listTitle) {
     if (listTitle) state.ncmCurrentPlaylistTitle = listTitle;
     if (!songs || songs.length === 0) {
       state.ncmCurrentTracks = [];
-      el.ncmTrackList.innerHTML = '<span class="ban-empty">未找到相关歌曲</span>';
+      const emptyMsg = state.musicSource === 'fav'
+        ? '暂无收藏歌曲，点歌曲右侧 ☆ 即可收藏'
+        : (state.musicSource === 'roomlist' ? '同步歌单暂无歌曲，点歌曲右侧 + 加入全房歌单' : '未找到相关歌曲');
+      el.ncmTrackList.innerHTML = `<span class="ban-empty">${emptyMsg}</span>`;
       el.btnScreenPlaylist.classList.add('hidden');
       return;
     }
-    state.ncmCurrentTracks = songs.slice(0, 20).map((s) => ({
+    state.ncmCurrentTracks = songs.slice(0, 25).map((s) => ({
       id: s.id,
       name: s.name || s.title || '未知歌曲',
       artist: s.artist || (s.ar || s.artists || []).map((a) => a.name).join('/') || '未知歌手',
       streamUrl: s.streamUrl || '',
       lrc: s.lrc || ''
     }));
+    const inRoomList = state.musicSource === 'roomlist';
     el.ncmTrackList.innerHTML = state.ncmCurrentTracks.map((s) => {
       const streamAttr = s.streamUrl ? ` data-stream-url="${escapeHtml(s.streamUrl)}"` : '';
-      return `<button type="button" class="ncm-track-item" data-song-id="${escapeHtml(String(s.id))}" data-song-name="${escapeHtml(s.name)}" data-song-artist="${escapeHtml(s.artist)}"${streamAttr}><div class="ncm-track-info"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.artist)}</span></div><span>▶</span></button>`;
+      const fav = isFavSong(s.id);
+      const roomBtn = inRoomList
+        ? `<button type="button" class="ncm-mini-btn" data-roomlist-remove="${escapeHtml(String(s.id))}" title="移出同步歌单">✕</button>`
+        : `<button type="button" class="ncm-mini-btn" data-roomlist-add="${escapeHtml(String(s.id))}" title="加入房间同步歌单">＋</button>`;
+      return `<div class="ncm-track-item" data-song-id="${escapeHtml(String(s.id))}" data-song-name="${escapeHtml(s.name)}" data-song-artist="${escapeHtml(s.artist)}"${streamAttr}>
+        <div class="ncm-track-info" data-play-song="1"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.artist)}</span></div>
+        <div class="ncm-track-actions">
+          <button type="button" class="ncm-mini-btn${fav ? ' fav-active' : ''}" data-fav-toggle="${escapeHtml(String(s.id))}" title="${fav ? '取消收藏' : '收藏歌曲'}">${fav ? '★' : '☆'}</button>
+          ${roomBtn}
+          <button type="button" class="ncm-mini-btn" data-play-song="1" title="全房播放">▶</button>
+        </div>
+      </div>`;
     }).join('');
     if (state.isHost) el.btnScreenPlaylist.classList.remove('hidden');
   }
@@ -3902,21 +4002,6 @@
     renderNcmTracks(items, query ? `Audius 搜索：${query}` : 'Audius 免费热门榜');
   }
 
-  async function loadItunesTracks(query = 'lofi chill') {
-    el.ncmPlaylistBar.classList.add('hidden');
-    el.ncmTrackList.innerHTML = '<span class="ban-empty">正在加载 iTunes 免费试听...</span>';
-    const q = query || 'lofi chill';
-    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&limit=18`;
-    const res = await fetchJsonWithTimeout(url, {}, 9000);
-    const items = (res?.results || []).filter((r) => r.previewUrl).map((r) => ({
-      id: `itu_${r.trackId}`,
-      name: r.trackName || 'Unknown',
-      artist: `${r.artistName || 'Artist'} · 30s试听`,
-      streamUrl: r.previewUrl
-    }));
-    renderNcmTracks(items, `iTunes：${q}`);
-  }
-
   async function loadNcmPlaylists(autoCast = false) {
     const status = await ncmFetch(`/login/status?timestamp=${Date.now()}`);
     const uid = status?.data?.account?.id || status?.data?.profile?.userId;
@@ -3947,7 +4032,13 @@
       if (src === 'ncm') await loadFreeNcmCharts(false);
       else if (src === 'kuwo') await loadKuwoTracks(el.ncmSearchInput.value.trim() || '周杰伦');
       else if (src === 'audius') await loadAudiusTracks(el.ncmSearchInput.value.trim());
-      else if (src === 'itunes') await loadItunesTracks(el.ncmSearchInput.value.trim());
+      else if (src === 'roomlist') {
+        el.ncmPlaylistBar.classList.add('hidden');
+        renderNcmTracks(state.roomPlaylist, `同步歌单 (${state.roomPlaylist.length})`);
+      } else if (src === 'fav') {
+        el.ncmPlaylistBar.classList.add('hidden');
+        renderNcmTracks(state.favSongs, `我的收藏 (${state.favSongs.length})`);
+      }
     } catch (err) {
       el.ncmTrackList.innerHTML = `<span class="ban-empty">加载失败：${escapeHtml(err.message)}</span>`;
     }
@@ -4045,8 +4136,12 @@
         await loadKuwoTracks(q);
       } else if (state.musicSource === 'audius') {
         await loadAudiusTracks(q);
-      } else if (state.musicSource === 'itunes') {
-        await loadItunesTracks(q);
+      } else if (state.musicSource === 'roomlist') {
+        const filtered = state.roomPlaylist.filter((s) => `${s.name} ${s.artist}`.toLowerCase().includes(q.toLowerCase()));
+        renderNcmTracks(filtered, `同步歌单筛选：${q}`);
+      } else if (state.musicSource === 'fav') {
+        const filtered = state.favSongs.filter((s) => `${s.name} ${s.artist}`.toLowerCase().includes(q.toLowerCase()));
+        renderNcmTracks(filtered, `收藏筛选：${q}`);
       } else {
         const data = await ncmFetch(`/cloudsearch?keywords=${encodeURIComponent(q)}&limit=15&timestamp=${Date.now()}`);
         renderNcmTracks(data?.result?.songs || [], `搜索：${q}`);
@@ -4063,8 +4158,10 @@
         await loadKuwoTracks(el.ncmSearchInput.value.trim() || '周杰伦');
       } else if (state.musicSource === 'audius') {
         await loadAudiusTracks('');
-      } else if (state.musicSource === 'itunes') {
-        await loadItunesTracks('ambient chill');
+      } else if (state.musicSource === 'roomlist') {
+        renderNcmTracks(state.roomPlaylist, `同步歌单 (${state.roomPlaylist.length})`);
+      } else if (state.musicSource === 'fav') {
+        renderNcmTracks(state.favSongs, `我的收藏 (${state.favSongs.length})`);
       } else {
         await loadNcmPlaylists(false);
       }
@@ -4075,12 +4172,27 @@
   });
 
   el.ncmTrackList.addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-song-id]');
-    if (!btn || !state.isHost) return;
-    const id = btn.getAttribute('data-song-id');
-    const title = btn.getAttribute('data-song-name');
-    const artist = btn.getAttribute('data-song-artist');
-    const directStream = btn.getAttribute('data-stream-url');
+    const row = e.target.closest('[data-song-id]');
+    if (!row) return;
+    const id = row.getAttribute('data-song-id');
+    const title = row.getAttribute('data-song-name');
+    const artist = row.getAttribute('data-song-artist');
+    const directStream = row.getAttribute('data-stream-url') || '';
+
+    if (e.target.closest('[data-fav-toggle]')) {
+      toggleFavSong({ id, name: title, artist, streamUrl: directStream });
+      return;
+    }
+    if (e.target.closest('[data-roomlist-add]')) {
+      addToRoomPlaylist({ id, name: title, artist, streamUrl: directStream });
+      return;
+    }
+    if (e.target.closest('[data-roomlist-remove]')) {
+      removeFromRoomPlaylist(id);
+      return;
+    }
+
+    if (!state.isHost) { showToast('仅房主可切歌播放'); return; }
 
     if (directStream) {
       startMusicLocally({ title, artist, url: directStream, lrc: '', playing: true, offsetSec: 0, playAtMs: Date.now() }, false);

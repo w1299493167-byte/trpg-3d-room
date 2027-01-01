@@ -870,6 +870,8 @@ body.dice-banned .formula-inline {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1 1 auto;
+  cursor: pointer;
 }
 
 .ncm-track-info strong {
@@ -882,6 +884,38 @@ body.dice-banned .formula-inline {
 .ncm-track-info span {
   font-size: 0.74rem;
   color: var(--hud-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ncm-track-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ncm-mini-btn {
+  border: 1px solid var(--hud-subtle);
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.ncm-mini-btn:hover {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.ncm-mini-btn.fav-active {
+  color: #d97706;
+  border-color: rgba(217, 119, 6, 0.45);
 }
 
 .direct-audio-details {
