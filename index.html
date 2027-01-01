@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <title>3D 联机骰子大厅 · 第一/三人称桌面空间</title>
+  <meta name="description" content="免费纯网页 3D 多人联机空间：每人控制一个 3D 小人，支持第一人称/第三人称视角、手机虚拟摇杆，在中央大桌实时投掷所有跑团多面骰。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 29,9.5 29,22.5 16,30 3,22.5 3,9.5' fill='%23181410' stroke='%23e0b86b' stroke-width='2.2'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css?v=1" />
+</head>
+<body class="theme-timber">
+  <!-- Fullscreen 3D Canvas -->
+  <canvas id="world-canvas"></canvas>
+
+  <!-- HUD Overlay -->
+  <div class="hud">
+    <!-- Top Bar -->
+    <header class="hud-topbar">
+      <div class="hud-group">
+        <div class="brand-chip">
+          <span class="brand-title">3D 骰子大厅</span>
+          <span class="sync-pill" id="connection-status">
+            <span class="sync-dot"></span>
+            <span class="status-label">连接中</span>
+            <span>· <strong id="online-count">1</strong>人</span>
+          </span>
+        </div>
+
+        <div class="name-box">
+          <span class="label">昵称</span>
+          <input type="text" id="player-name-input" maxlength="12" aria-label="你的昵称" />
+          <button type="button" class="color-dot" id="btn-cycle-color" title="切换小人颜色" aria-label="切换颜色"></button>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button type="button" class="hud-btn" id="btn-toggle-view" title="切换第一/第三人称视角 (V)">
+          视角：<strong id="view-mode-label">第三人称</strong>
+        </button>
+
+        <button type="button" class="hud-btn" id="btn-toggle-theme" title="切换木质大厅 / 黑白极简风格">
+          风格：<strong id="theme-label">木质大厅</strong>
+        </button>
+
+        <button type="button" class="hud-btn" id="btn-switch-room" title="切换或加入房间">
+          房间 <strong id="room-code-display">------</strong>
+        </button>
+
+        <button type="button" class="hud-btn hud-btn-primary" id="btn-copy-invite">复制邀请链接</button>
+
+        <button type="button" class="hud-btn" id="btn-toggle-log">记录</button>
+
+        <button type="button" class="hud-icon-btn" id="btn-sound-toggle" title="开关音效" aria-label="开关音效">
+          <svg id="icon-sound-on" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 8v4h4l5 4V4L7 8H3z" stroke-linejoin="round" />
+            <path d="M15.5 6.5a5 5 0 0 1 0 7" stroke-linecap="round" />
+          </svg>
+          <svg id="icon-sound-off" class="hidden" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 8v4h4l5 4V4L7 8H3z" stroke-linejoin="round" />
+            <path d="M15 7l4 6M19 7l-4 6" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating Result Banner -->
+    <div class="result-banner hidden" id="result-banner" aria-live="polite">
+      <div class="result-banner-left">
+        <span class="result-who" id="result-who">玩家</span>
+        <span class="result-formula" id="result-formula">1d20</span>
+        <span class="result-detail" id="result-detail">[ 18 ]</span>
+      </div>
+      <div class="result-banner-right">
+        <span class="crit-tag hidden" id="crit-badge"></span>
+        <span class="result-total" id="result-total">18</span>
+      </div>
+    </div>
+
+    <!-- Collapsible Right History Drawer -->
+    <aside class="log-drawer hidden" id="log-drawer" aria-label="投骰记录">
+      <div class="log-drawer-head">
+        <h2>投骰记录</h2>
+        <button type="button" class="btn-text" id="btn-clear-log">清空</button>
+      </div>
+      <div class="roster-list" id="roster-chips"></div>
+      <ul class="log-list" id="roll-log-list">
+        <li class="log-empty">暂无投骰记录</li>
+      </ul>
+    </aside>
+
+    <!-- Bottom Controls Container -->
+    <div class="hud-bottom">
+      <!-- Left: Virtual Joystick (for mobile & mouse drag) -->
+      <div class="joystick-area">
+        <div class="joystick-base" id="joystick-base" aria-label="移动摇杆">
+          <div class="joystick-knob" id="joystick-knob"></div>
+        </div>
+        <div class="controls-hint">WASD / 摇杆移动 · 拖拽转视角 · V 切视角</div>
+      </div>
+
+      <!-- Center: Dice Bar & Options -->
+      <div class="dice-console">
+        <div class="dice-options-row">
+          <div class="pill-group" role="group" aria-label="数量">
+            <button type="button" class="mini-pill active" data-qty="1">1颗</button>
+            <button type="button" class="mini-pill" data-qty="2">2颗</button>
+            <button type="button" class="mini-pill" data-qty="3">3颗</button>
+            <button type="button" class="mini-pill" data-qty="4">4颗</button>
+          </div>
+          <div class="pill-group" role="group" aria-label="模式">
+            <button type="button" class="mini-pill" id="mode-adv">优势</button>
+            <button type="button" class="mini-pill" id="mode-dis">劣势</button>
+            <button type="button" class="mini-pill" id="mode-secret">暗骰</button>
+          </div>
+          <div class="formula-inline">
+            <input type="text" id="formula-input" placeholder="公式如 1d20+5" autocomplete="off" spellcheck="false" />
+            <button type="button" class="btn-throw" id="btn-roll-formula">投掷</button>
+          </div>
+        </div>
+
+        <div class="dice-buttons" id="dice-grid">
+          <button type="button" class="die-pill" data-sides="4"><span data-die-svg="4"></span><strong>D4</strong></button>
+          <button type="button" class="die-pill" data-sides="6"><span data-die-svg="6"></span><strong>D6</strong></button>
+          <button type="button" class="die-pill" data-sides="8"><span data-die-svg="8"></span><strong>D8</strong></button>
+          <button type="button" class="die-pill" data-sides="10"><span data-die-svg="10"></span><strong>D10</strong></button>
+          <button type="button" class="die-pill" data-sides="12"><span data-die-svg="12"></span><strong>D12</strong></button>
+          <button type="button" class="die-pill" data-sides="20"><span data-die-svg="20"></span><strong>D20</strong></button>
+          <button type="button" class="die-pill" data-sides="100"><span data-die-svg="100"></span><strong>D100</strong></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Room Modal -->
+  <div class="modal-backdrop hidden" id="room-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h2>加入或创建 3D 房间</h2>
+      <p>输入相同的房间号，所有人即可进入同一个 3D 房间一起走动和投骰。</p>
+      <div class="modal-row">
+        <input type="text" id="room-code-input" maxlength="16" placeholder="例如：TAVERN88" />
+        <button type="button" class="hud-btn" id="btn-random-room">随机</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="hud-btn" id="btn-cancel-room">取消</button>
+        <button type="button" class="hud-btn hud-btn-primary" id="btn-confirm-room">进入房间</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
