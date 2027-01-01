@@ -52,7 +52,7 @@
     viewMode: 'third',
     soundEnabled: localStorage.getItem('trpg3d_sound') !== 'false',
     localVolume: Number(localStorage.getItem('trpg3d_volume') ?? 70),
-    ncmWorkerUrl: localStorage.getItem('trpg3d_ncm_worker') || '',
+    ncmWorkerUrl: localStorage.getItem('trpg3d_ncm_worker') || 'https://trpg-3d-ncm-proxy-1054353031014.asia-east1.run.app',
     ncmCookie: localStorage.getItem('trpg3d_ncm_cookie') || '',
     lyrics3dEnabled: true,
     music: { playing: false, title: '', artist: '', url: '', lrc: '', lines: [], offsetSec: 0, playAtMs: 0 },

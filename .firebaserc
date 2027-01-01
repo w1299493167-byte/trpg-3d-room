@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "tensile-elf-btpdm",
+    "production": "tensile-elf-btpdm"
+  }
+}
