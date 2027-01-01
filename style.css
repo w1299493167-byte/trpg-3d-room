@@ -321,6 +321,25 @@ body.layout-edit-mode .hud-topbar {
   gap: 6px;
 }
 
+.dice-style-section {
+  border-top: 1px solid var(--hud-subtle);
+  padding-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.drawer-sublabel {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.dice-style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
 .host-section {
   border-top: 1px solid var(--hud-subtle);
   padding-top: 10px;

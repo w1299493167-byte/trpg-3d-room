@@ -14,6 +14,15 @@
   const SFX_BASE = 'https://cdn.jsdelivr.net/npm/jinglescript@1.9.0/samples/sfx/';
   const HOST_SECRET = 'KP888';
 
+  const DICE_STYLES = [
+    { id: 'ivory', name: '象牙白' },
+    { id: 'obsidian', name: '黑曜金' },
+    { id: 'jade', name: '翡翠玉' },
+    { id: 'bronze', name: '青铜铸' },
+    { id: 'galaxy', name: '星河紫' },
+    { id: 'walnut', name: '胡桃木' }
+  ];
+
   const clientId = 'u_' + Math.random().toString(36).slice(2, 10);
   const spawnAngle = 0.65 + (Math.random() - 0.5) * 1.4;
   const spawnRadius = 5.1;
@@ -32,6 +41,7 @@
     playerName: localStorage.getItem('trpg3d_name') || `旅人${Math.floor(10 + Math.random() * 89)}`,
     playerColor: localStorage.getItem('trpg3d_color') || AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
     currentMap: localStorage.getItem('trpg3d_map') || 'seaside', // 'seaside' | 'forest' | 'mono'
+    diceStyle: localStorage.getItem('trpg3d_dice_style') || 'ivory',
     isHost: initialHostUnlocked,
     banAllDice: false,
     bannedPlayers: new Set(),
@@ -80,6 +90,7 @@
     btnToggleView: document.getElementById('btn-toggle-view'),
     viewModeLabel: document.getElementById('view-mode-label'),
     btnToggleLog: document.getElementById('btn-toggle-log'),
+    btnRefreshScene: document.getElementById('btn-refresh-scene'),
     btnHideUi: document.getElementById('btn-hide-ui'),
     btnShowUi: document.getElementById('btn-show-ui'),
     layoutEditBar: document.getElementById('layout-edit-bar'),
@@ -97,6 +108,8 @@
     btnCopyInvite: document.getElementById('btn-copy-invite'),
     btnSoundToggle: document.getElementById('btn-sound-toggle'),
     soundLabel: document.getElementById('sound-label'),
+    diceStyleGrid: document.getElementById('dice-style-grid'),
+    btnCycleDiceStyle: document.getElementById('btn-cycle-dice-style'),
     hostAuthRow: document.getElementById('host-auth-row'),
     hostSecretInput: document.getElementById('host-secret-input'),
     btnVerifyHost: document.getElementById('btn-verify-host'),
@@ -295,27 +308,31 @@
     renderer.toneMappingExposure = 1.06;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x88c8ea);
-    scene.fog = new THREE.Fog(0xb5dff4, 34, 130);
+    scene.background = new THREE.Color(0x6ec3f4);
+    scene.fog = null;
 
-    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 180);
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 220);
 
-    // --- Coastal Sky Dome with Golden Horizon Gradient ---
+    // --- Crystal Clear Sunny Sky Dome (Zero Fog!) ---
     const skyCanvas = document.createElement('canvas');
-    skyCanvas.width = 4; skyCanvas.height = 256;
+    skyCanvas.width = 8; skyCanvas.height = 256;
     const sctx = skyCanvas.getContext('2d');
-    const skyGrad = sctx.createLinearGradient(0, 0, 0, 256);
-    skyGrad.addColorStop(0.0, '#2d7dc4');
-    skyGrad.addColorStop(0.38, '#7cc4ea');
-    skyGrad.addColorStop(0.52, '#ffe9c6');
-    skyGrad.addColorStop(0.65, '#ffcf96');
-    skyGrad.addColorStop(1.0, '#2c6b8e');
-    sctx.fillStyle = skyGrad;
-    sctx.fillRect(0, 0, 4, 256);
     const skyTex = new THREE.CanvasTexture(skyCanvas);
+    function drawSkyGradient() {
+      const skyGrad = sctx.createLinearGradient(0, 0, 0, 256);
+      skyGrad.addColorStop(0.0, '#1e76d6');
+      skyGrad.addColorStop(0.36, '#59b5f2');
+      skyGrad.addColorStop(0.51, '#d8f1ff');
+      skyGrad.addColorStop(0.64, '#fff2d6');
+      skyGrad.addColorStop(1.0, '#2a779e');
+      sctx.fillStyle = skyGrad;
+      sctx.fillRect(0, 0, 8, 256);
+      skyTex.needsUpdate = true;
+    }
+    drawSkyGradient();
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(140, 24, 16),
-      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+      new THREE.SphereGeometry(160, 24, 16),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
     );
     scene.add(skyDome);
 
@@ -868,8 +885,7 @@
         sunHalo.visible = false;
         sunOuterHalo.visible = false;
         clouds.forEach((c) => { c.visible = false; });
-        scene.background.setHex(0xededed);
-        scene.fog.color.setHex(0xededed);
+        scene.background.setHex(0xf0f0f0);
         deckMat.color.setHex(0xe2e2e2);
         indoorFloorMat.color.setHex(0xf5f5f5);
         rugOuterMat.color.setHex(0xdcdcdc);
@@ -886,8 +902,7 @@
         sunHalo.visible = true;
         sunOuterHalo.visible = true;
         clouds.forEach((c) => { c.visible = true; });
-        scene.background.setHex(0x9fd0ee);
-        scene.fog.color.setHex(0xb9dcf2);
+        scene.background.setHex(0x7bc6f2);
         deckMat.color.setHex(0x9c6e44);
         indoorFloorMat.color.setHex(0x8f6642);
         rugOuterMat.color.setHex(0xdccbb4);
@@ -904,8 +919,7 @@
         sunHalo.visible = true;
         sunOuterHalo.visible = true;
         clouds.forEach((c) => { c.visible = true; });
-        scene.background.setHex(0x88c8ea);
-        scene.fog.color.setHex(0xb5dff4);
+        scene.background.setHex(0x6ec3f4);
         deckMat.color.setHex(0xb98d61);
         indoorFloorMat.color.setHex(0xc2986b);
         rugOuterMat.color.setHex(0xdccbb4);
@@ -1037,26 +1051,86 @@
     const localAvatar = createAvatar(state.playerName, state.playerColor, false);
     scene.add(localAvatar.root);
 
-    // --- 3D Tabletop Polyhedral Dice ---
+    // --- 3D Tabletop Polyhedral Dice (6 Selectable Styles) ---
     const textureCache = new Map();
-    function createFaceMaterial(label, darkDie) {
-      const key = `${label}_${darkDie ? 'B' : 'W'}`;
+    const DICE_STYLE_SPECS = {
+      ivory:    { bg: '#f6f3eb', bg2: '#e7e0d0', ink: '#141414', rim: 'rgba(20,20,20,0.18)', edge: 0x333333, rough: 0.36, metal: 0.05 },
+      obsidian: { bg: '#151519', bg2: '#292932', ink: '#ffd87a', rim: 'rgba(255,216,122,0.34)', edge: 0xd4a948, rough: 0.22, metal: 0.35 },
+      jade:     { bg: '#166b52', bg2: '#43b38c', ink: '#f8f2d2', rim: 'rgba(248,242,210,0.32)', edge: 0x8fe3c1, rough: 0.18, metal: 0.12 },
+      bronze:   { bg: '#265c5d', bg2: '#4c887d', ink: '#f4c883', rim: 'rgba(244,200,131,0.38)', edge: 0xc99652, rough: 0.32, metal: 0.72 },
+      galaxy:   { bg: '#1d1438', bg2: '#562987', ink: '#d6f5ff', rim: 'rgba(214,245,255,0.3)', edge: 0xa278e8, rough: 0.24, metal: 0.28 },
+      walnut:   { bg: '#5c3820', bg2: '#8a5836', ink: '#fff2d8', rim: 'rgba(255,242,216,0.26)', edge: 0x3a2010, rough: 0.62, metal: 0.04 }
+    };
+
+    function createFaceMaterial(label, darkDie, styleId = 'ivory') {
+      const sid = DICE_STYLE_SPECS[styleId] ? styleId : 'ivory';
+      const key = `${label}_${sid}_${darkDie ? 'D' : 'N'}`;
       if (textureCache.has(key)) return textureCache.get(key);
+
+      const spec = DICE_STYLE_SPECS[sid];
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = darkDie ? '#181818' : '#f7f7f7';
+
+      const grad = ctx.createRadialGradient(100, 92, 16, 128, 128, 180);
+      grad.addColorStop(0, darkDie ? '#222228' : spec.bg2);
+      grad.addColorStop(1, darkDie ? '#0f0f13' : spec.bg);
+      ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 256, 256);
-      ctx.strokeStyle = darkDie ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.16)';
-      ctx.lineWidth = 6; ctx.strokeRect(8, 8, 240, 240);
+
+      // Procedural texture details per style
+      if (!darkDie) {
+        if (sid === 'obsidian' || sid === 'jade') {
+          ctx.strokeStyle = sid === 'obsidian' ? 'rgba(255, 212, 118, 0.22)' : 'rgba(255, 255, 255, 0.20)';
+          ctx.lineWidth = 3;
+          for (let i = 0; i < 4; i++) {
+            ctx.beginPath();
+            ctx.moveTo((i * 73) % 256, 0);
+            ctx.bezierCurveTo(90 + i * 22, 85, 165 - i * 18, 165, (i * 97 + 40) % 256, 256);
+            ctx.stroke();
+          }
+        } else if (sid === 'galaxy') {
+          for (let i = 0; i < 24; i++) {
+            const sx = (i * 67 + 23) % 236 + 10;
+            const sy = (i * 113 + 41) % 236 + 10;
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.75)' : 'rgba(175,230,255,0.45)';
+            ctx.beginPath();
+            ctx.arc(sx, sy, (i % 3) + 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (sid === 'walnut') {
+          ctx.strokeStyle = 'rgba(42, 22, 10, 0.28)';
+          ctx.lineWidth = 5;
+          for (let y = 18; y < 256; y += 26) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.quadraticCurveTo(128, y + (y % 52 === 18 ? 10 : -10), 256, y);
+            ctx.stroke();
+          }
+        } else if (sid === 'bronze') {
+          ctx.strokeStyle = 'rgba(244, 200, 131, 0.16)';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(18, 18, 220, 220);
+        }
+      }
+
+      ctx.strokeStyle = darkDie ? 'rgba(255,255,255,0.22)' : spec.rim;
+      ctx.lineWidth = 7;
+      ctx.strokeRect(8, 8, 240, 240);
+
       const text = String(label);
-      ctx.fillStyle = darkDie ? '#ffffff' : '#111111';
+      ctx.fillStyle = darkDie ? '#f0f0f0' : spec.ink;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `800 ${text.length >= 3 ? 82 : text.length === 2 ? 104 : 124}px -apple-system, sans-serif`;
       ctx.fillText(text, 128, 132);
       if (text === '6' || text === '9') ctx.fillRect(98, 186, 60, 8);
+
       const tex = new THREE.CanvasTexture(c);
-      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.0 });
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: darkDie ? 0.45 : spec.rough,
+        metalness: darkDie ? 0.1 : spec.metal
+      });
       textureCache.set(key, mat);
       return mat;
     }
@@ -1182,8 +1256,10 @@
       diceAnimState = null;
     }
 
-    function launchDiceOnTable(diceList, originX, originZ, originYaw, onDone) {
+    function launchDiceOnTable(diceList, originX, originZ, originYaw, onDone, diceStyle = state.diceStyle) {
       clearTableDice();
+      const styleId = DICE_STYLE_SPECS[diceStyle] ? diceStyle : 'ivory';
+      const styleSpec = DICE_STYLE_SPECS[styleId];
       const visualDice = [];
       diceList.forEach((d) => {
         if (d.sides === 100) {
@@ -1210,12 +1286,12 @@
           else if (vd.sides === 10) text = fIdx === 0 ? vd.label : String((fIdx + 1) % 10);
           else if (fIdx === 0) text = vd.label;
           else if (String(lbl) === vd.label) text = String(tmpl.labels[0]);
-          return createFaceMaterial(text, vd.dark);
+          return createFaceMaterial(text, vd.dark, styleId);
         });
 
         const mesh = new THREE.Mesh(tmpl.geo, mats);
         mesh.castShadow = true;
-        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(tmpl.geo, 12), new THREE.LineBasicMaterial({ color: vd.dark ? 0x666666 : 0x222222, transparent: true, opacity: 0.75 })));
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(tmpl.geo, 12), new THREE.LineBasicMaterial({ color: vd.dark ? 0x666666 : styleSpec.edge, transparent: true, opacity: 0.78 })));
 
         const col = idx % cols; const row = Math.floor(idx / cols);
         const targetX = rightX * ((col - (cols - 1) / 2) * 0.65) - fwdX * ((row - (rows - 1) / 2) * 0.65) + (Math.random() - 0.5) * 0.1;
@@ -1680,7 +1756,54 @@
     }
     requestAnimationFrame(tick);
 
-    return { applyMap, sittableSpots, localAvatar, createAvatar, scene, launchDiceOnTable, clearTableDice };
+    function refreshGraphics() {
+      const gl = renderer.getContext();
+      if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
+        window.location.reload();
+        return;
+      }
+      lastTime = performance.now();
+      drawSkyGradient();
+      skyDome.material.needsUpdate = true;
+      textureCache.forEach((mat) => {
+        if (mat.map) mat.map.needsUpdate = true;
+        mat.needsUpdate = true;
+      });
+      tableDice.forEach((d) => {
+        const mats = Array.isArray(d.mesh.material) ? d.mesh.material : [d.mesh.material];
+        mats.forEach((m) => {
+          if (m && m.map) m.map.needsUpdate = true;
+          if (m) m.needsUpdate = true;
+        });
+      });
+      for (const peer of state.peers.values()) {
+        if (peer.avatar && peer.avatar.nameSprite && peer.avatar.nameSprite.material.map) {
+          peer.avatar.nameSprite.material.map.needsUpdate = true;
+          peer.avatar.nameSprite.material.needsUpdate = true;
+        }
+      }
+      applyMap(state.currentMap);
+      resize();
+      renderer.render(scene, camera);
+    }
+
+    el.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+    }, false);
+    el.canvas.addEventListener('webglcontextrestored', () => {
+      refreshGraphics();
+      showToast('画面上下文已自动恢复');
+    }, false);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        requestAnimationFrame(() => refreshGraphics());
+      }
+    });
+    window.addEventListener('pageshow', () => {
+      requestAnimationFrame(() => refreshGraphics());
+    });
+
+    return { applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar, scene, launchDiceOnTable, clearTableDice };
   })();
 
   // --- Dice Engine ---
@@ -1783,7 +1906,8 @@
         } else if (payload.crit === 'fail') {
           el.critBadge.textContent = '大失败'; el.critBadge.className = 'crit-tag fail'; SFX.play('crit-fail');
         }
-      }
+      },
+      payload.diceStyle || state.diceStyle
     );
   }
 
@@ -2381,9 +2505,37 @@
     updateRoster();
   }, 100);
 
+  function applyDiceStyleUI(styleId) {
+    const found = DICE_STYLES.find((s) => s.id === styleId) || DICE_STYLES[0];
+    state.diceStyle = found.id;
+    localStorage.setItem('trpg3d_dice_style', found.id);
+    el.btnCycleDiceStyle.textContent = found.name;
+    el.diceStyleGrid.querySelectorAll('[data-dice-style]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-dice-style') === found.id);
+    });
+  }
+
+  el.diceStyleGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dice-style]');
+    if (!btn) return;
+    applyDiceStyleUI(btn.getAttribute('data-dice-style'));
+    showToast(`骰子材质已切换为：${DICE_STYLES.find((s) => s.id === state.diceStyle).name}`);
+  });
+  el.btnCycleDiceStyle.addEventListener('click', () => {
+    const idx = DICE_STYLES.findIndex((s) => s.id === state.diceStyle);
+    const next = DICE_STYLES[(idx + 1) % DICE_STYLES.length];
+    applyDiceStyleUI(next.id);
+    showToast(`骰子材质：${next.name}`);
+  });
+  el.btnRefreshScene.addEventListener('click', () => {
+    World3D.refreshGraphics();
+    showToast('画面与纹理已刷新');
+  });
+
   applyMapUI(state.currentMap, false);
   applyHostUI();
   applyHandModeUI();
+  applyDiceStyleUI(state.diceStyle);
   applyCustomUiPositions();
   const params = new URLSearchParams(window.location.search);
   connectRoom(params.get('room') || generateRoomCode());

@@ -8,7 +8,7 @@
   <title>3D 在线骰子空间 · 自由漫步与桌游</title>
   <meta name="description" content="黑白极简 UI 的 3D 多人联机空间：海滨别墅/森林木屋/极简空间三地图切换、可坐椅子、跑跳蹲、桌面 3D 投骰。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 29,9.5 29,22.5 16,30 3,22.5 3,9.5' fill='%23111111' stroke='%23ffffff' stroke-width='2.2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body class="hand-split">
   <!-- Fullscreen 3D Canvas -->
@@ -53,6 +53,8 @@
 
         <button type="button" class="hud-btn" id="btn-toggle-log">记录</button>
 
+        <button type="button" class="hud-btn" id="btn-refresh-scene" title="刷新画面与纹理">刷新</button>
+
         <button type="button" class="hud-btn" id="btn-hide-ui" title="隐藏全部 UI (H)">隐藏</button>
 
         <button type="button" class="hud-btn hud-btn-primary" id="btn-top-drawer" aria-expanded="false">
@@ -84,6 +86,18 @@
         <button type="button" class="hud-btn" id="btn-sound-toggle">
           <span id="sound-label">已开启</span>
         </button>
+      </div>
+
+      <div class="dice-style-section">
+        <span class="drawer-sublabel">骰子模型材质（自由选择）</span>
+        <div class="dice-style-grid" id="dice-style-grid" role="group" aria-label="选择骰子材质">
+          <button type="button" class="mini-pill active" data-dice-style="ivory">象牙白</button>
+          <button type="button" class="mini-pill" data-dice-style="obsidian">黑曜金</button>
+          <button type="button" class="mini-pill" data-dice-style="jade">翡翠玉</button>
+          <button type="button" class="mini-pill" data-dice-style="bronze">青铜铸</button>
+          <button type="button" class="mini-pill" data-dice-style="galaxy">星河紫</button>
+          <button type="button" class="mini-pill" data-dice-style="walnut">胡桃木</button>
+        </div>
       </div>
 
       <div class="drawer-row">
@@ -205,6 +219,7 @@
 
         <div class="formula-inline">
           <input type="text" id="formula-input" placeholder="公式如 1d20+5 / 4d6kh3" autocomplete="off" spellcheck="false" />
+          <button type="button" class="mini-pill" id="btn-cycle-dice-style" title="切换骰子材质">象牙白</button>
           <button type="button" class="btn-throw" id="btn-roll-formula">投掷</button>
         </div>
       </section>
@@ -235,6 +250,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
