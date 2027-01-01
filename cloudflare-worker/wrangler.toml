@@ -1,0 +1,6 @@
+name = "trpg-3d-music-proxy"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+NCM_UPSTREAM = "https://netease-cloud-music-api-beta-lyart.vercel.app"

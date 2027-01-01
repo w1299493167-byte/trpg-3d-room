@@ -8,7 +8,7 @@
   <title>3D 在线骰子空间 · 自由漫步与桌游</title>
   <meta name="description" content="黑白极简 UI 的 3D 多人联机空间：海滨别墅/森林木屋/极简空间三地图切换、可坐椅子、跑跳蹲、桌面 3D 投骰。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 29,9.5 29,22.5 16,30 3,22.5 3,9.5' fill='%23111111' stroke='%23ffffff' stroke-width='2.2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body class="hand-split">
   <!-- Fullscreen 3D Canvas -->
@@ -50,6 +50,8 @@
         <button type="button" class="hud-btn" id="btn-toggle-view" title="切换第一/第三人称 (V)">
           <strong id="view-mode-label">第三人称</strong>
         </button>
+
+        <button type="button" class="hud-btn" id="btn-toggle-media">影音</button>
 
         <button type="button" class="hud-btn" id="btn-toggle-log">记录</button>
 
@@ -174,6 +176,98 @@
       </ul>
     </aside>
 
+    <!-- Collapsible Media Drawer (Music Player + NetEase Worker + 3D Big Screen) -->
+    <aside class="media-drawer hidden" id="media-drawer" aria-label="房间音乐与大屏幕">
+      <div class="media-head">
+        <div class="pill-group" role="tablist">
+          <button type="button" class="mini-pill active" id="tab-btn-music">🎵 音乐</button>
+          <button type="button" class="mini-pill" id="tab-btn-screen">📺 大屏幕</button>
+        </div>
+        <div class="volume-inline" title="仅调整你自己听到的音量">
+          <span>音量</span>
+          <input type="range" id="local-volume-slider" min="0" max="100" value="70" />
+          <strong id="local-volume-label">70%</strong>
+        </div>
+      </div>
+
+      <!-- Tab 1: Music Player + NetEase Cloud Music + 3D Coastal Lyrics -->
+      <div class="media-pane" id="pane-music">
+        <div class="now-playing-box">
+          <div class="np-meta">
+            <strong id="music-title">未播放音乐</strong>
+            <span id="music-artist">等待房主点播或填入直链</span>
+          </div>
+          <div class="np-actions">
+            <button type="button" class="mini-pill hidden" id="btn-music-unlock">点击同步收听</button>
+            <button type="button" class="mini-pill" id="btn-music-playpause">播放</button>
+            <button type="button" class="mini-pill active" id="btn-toggle-3d-lyrics">3D歌词</button>
+          </div>
+        </div>
+
+        <div class="host-only-media" id="music-host-controls">
+          <div class="ncm-config-row">
+            <input type="text" id="ncm-worker-url" placeholder="Cloudflare Worker 地址 (如 https://xxx.workers.dev)" autocomplete="off" spellcheck="false" />
+            <button type="button" class="hud-btn" id="btn-ncm-qr">扫码授权</button>
+          </div>
+
+          <div class="ncm-qr-box hidden" id="ncm-qr-box">
+            <img id="ncm-qr-img" alt="网易云扫码登录" />
+            <span id="ncm-qr-status">请用网易云 App 扫码授权</span>
+          </div>
+
+          <div class="ncm-search-row">
+            <input type="text" id="ncm-search-input" placeholder="搜歌名 / 歌手" autocomplete="off" />
+            <button type="button" class="hud-btn" id="btn-ncm-search">搜歌</button>
+            <button type="button" class="hud-btn" id="btn-ncm-playlists">歌单</button>
+          </div>
+
+          <div class="ncm-track-list" id="ncm-track-list"></div>
+
+          <details class="direct-audio-details">
+            <summary>直链播歌 / 粘贴 LRC 歌词（免接口）</summary>
+            <div class="direct-audio-form">
+              <input type="text" id="direct-audio-title" placeholder="歌名（可选）" />
+              <input type="text" id="direct-audio-url" placeholder="音频直链 .mp3 / .ogg" />
+              <textarea id="direct-audio-lrc" rows="2" placeholder="可选：粘贴 [00:12.30]歌词..."></textarea>
+              <button type="button" class="hud-btn hud-btn-primary" id="btn-play-direct-audio">全房播放</button>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <!-- Tab 2: 3D Big Screen (Direct Video / Image Upload / Text Paste & Copy) -->
+      <div class="media-pane hidden" id="pane-screen">
+        <div class="screen-toolbar">
+          <button type="button" class="mini-pill" id="btn-screen-zoom">放大查看</button>
+          <button type="button" class="mini-pill" id="btn-copy-screen-text">复制文字</button>
+          <button type="button" class="mini-pill" id="btn-clear-screen">清空屏幕</button>
+          <button type="button" class="mini-pill hidden" id="btn-toggle-guest-screen">全员投稿：关</button>
+        </div>
+
+        <div class="screen-section" id="screen-video-box">
+          <div class="ncm-search-row">
+            <input type="text" id="screen-video-url" placeholder="视频直链 .mp4 / .webm / .m3u8" autocomplete="off" />
+            <button type="button" class="hud-btn hud-btn-primary" id="btn-screen-play-video">播放</button>
+            <button type="button" class="hud-btn" id="btn-screen-pause-video">暂停</button>
+          </div>
+        </div>
+
+        <div class="screen-section" id="screen-board-box">
+          <div class="screen-upload-row">
+            <label class="hud-btn file-btn">
+              上传图片
+              <input type="file" id="screen-image-input" accept="image/*" hidden />
+            </label>
+            <span class="board-hint">支持 Ctrl+V 直接粘贴截图或文字</span>
+          </div>
+          <textarea id="screen-text-input" rows="3" placeholder="输入或粘贴要投到大屏幕的文字/线索/网址..."></textarea>
+          <div class="screen-post-row">
+            <button type="button" class="hud-btn hud-btn-primary" id="btn-screen-post-text">投文字到大屏</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
     <!-- Higher Movement & Action Docks (Draggable + Switchable Split / Full-Right / Full-Left) -->
     <div class="movement-dock draggable-ui" id="joystick-dock" data-drag-label="摇杆">
       <div class="joystick-base" id="joystick-base" aria-label="移动摇杆">
@@ -231,6 +325,25 @@
     </div>
   </div>
 
+  <!-- 2D Zoom Modal for Big Screen (Copy text / Clear video view) -->
+  <div class="modal-backdrop hidden" id="screen-modal" role="dialog" aria-modal="true">
+    <div class="modal-card screen-modal-card">
+      <div class="log-drawer-head">
+        <h2>大屏幕详情</h2>
+        <button type="button" class="hud-btn" id="btn-close-screen-modal">关闭</button>
+      </div>
+      <div class="screen-modal-body" id="screen-modal-body">
+        <video id="screen-modal-video" class="hidden" controls playsinline></video>
+        <img id="screen-modal-img" class="hidden" alt="大屏幕图片" />
+        <textarea id="screen-modal-text" class="hidden" readonly></textarea>
+        <p id="screen-modal-empty">大屏幕当前为空</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="hud-btn hud-btn-primary" id="btn-modal-copy-text">一键复制文字</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Room Switch Modal -->
   <div class="modal-backdrop hidden" id="room-modal" role="dialog" aria-modal="true">
     <div class="modal-card">
@@ -251,6 +364,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

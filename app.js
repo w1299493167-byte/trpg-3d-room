@@ -51,6 +51,13 @@
     handMode: localStorage.getItem('trpg3d_hand') || 'split',
     viewMode: 'third',
     soundEnabled: localStorage.getItem('trpg3d_sound') !== 'false',
+    localVolume: Number(localStorage.getItem('trpg3d_volume') ?? 70),
+    ncmWorkerUrl: localStorage.getItem('trpg3d_ncm_worker') || '',
+    ncmCookie: localStorage.getItem('trpg3d_ncm_cookie') || '',
+    lyrics3dEnabled: true,
+    music: { playing: false, title: '', artist: '', url: '', lrc: '', lines: [], offsetSec: 0, playAtMs: 0 },
+    allowGuestScreen: false,
+    screen: { mode: 'empty', text: '', imageData: '', videoUrl: '', playing: false, offsetSec: 0, playAtMs: 0 },
     qty: 1,
     handDieSides: 20,
     holdingDie: false,
@@ -91,6 +98,7 @@
     handModeLabel: document.getElementById('hand-mode-label'),
     btnToggleView: document.getElementById('btn-toggle-view'),
     viewModeLabel: document.getElementById('view-mode-label'),
+    btnToggleMedia: document.getElementById('btn-toggle-media'),
     btnToggleLog: document.getElementById('btn-toggle-log'),
     btnRefreshScene: document.getElementById('btn-refresh-scene'),
     btnHideUi: document.getElementById('btn-hide-ui'),
@@ -103,6 +111,51 @@
     btnTopDrawer: document.getElementById('btn-top-drawer'),
     topArrow: document.getElementById('top-arrow'),
     topDrawer: document.getElementById('top-drawer'),
+    mediaDrawer: document.getElementById('media-drawer'),
+    tabBtnMusic: document.getElementById('tab-btn-music'),
+    tabBtnScreen: document.getElementById('tab-btn-screen'),
+    paneMusic: document.getElementById('pane-music'),
+    paneScreen: document.getElementById('pane-screen'),
+    localVolumeSlider: document.getElementById('local-volume-slider'),
+    localVolumeLabel: document.getElementById('local-volume-label'),
+    musicTitle: document.getElementById('music-title'),
+    musicArtist: document.getElementById('music-artist'),
+    btnMusicUnlock: document.getElementById('btn-music-unlock'),
+    btnMusicPlayPause: document.getElementById('btn-music-playpause'),
+    btnToggle3dLyrics: document.getElementById('btn-toggle-3d-lyrics'),
+    musicHostControls: document.getElementById('music-host-controls'),
+    ncmWorkerUrl: document.getElementById('ncm-worker-url'),
+    btnNcmQr: document.getElementById('btn-ncm-qr'),
+    ncmQrBox: document.getElementById('ncm-qr-box'),
+    ncmQrImg: document.getElementById('ncm-qr-img'),
+    ncmQrStatus: document.getElementById('ncm-qr-status'),
+    ncmSearchInput: document.getElementById('ncm-search-input'),
+    btnNcmSearch: document.getElementById('btn-ncm-search'),
+    btnNcmPlaylists: document.getElementById('btn-ncm-playlists'),
+    ncmTrackList: document.getElementById('ncm-track-list'),
+    directAudioTitle: document.getElementById('direct-audio-title'),
+    directAudioUrl: document.getElementById('direct-audio-url'),
+    directAudioLrc: document.getElementById('direct-audio-lrc'),
+    btnPlayDirectAudio: document.getElementById('btn-play-direct-audio'),
+    btnScreenZoom: document.getElementById('btn-screen-zoom'),
+    btnCopyScreenText: document.getElementById('btn-copy-screen-text'),
+    btnClearScreen: document.getElementById('btn-clear-screen'),
+    btnToggleGuestScreen: document.getElementById('btn-toggle-guest-screen'),
+    screenVideoBox: document.getElementById('screen-video-box'),
+    screenVideoUrl: document.getElementById('screen-video-url'),
+    btnScreenPlayVideo: document.getElementById('btn-screen-play-video'),
+    btnScreenPauseVideo: document.getElementById('btn-screen-pause-video'),
+    screenBoardBox: document.getElementById('screen-board-box'),
+    screenImageInput: document.getElementById('screen-image-input'),
+    screenTextInput: document.getElementById('screen-text-input'),
+    btnScreenPostText: document.getElementById('btn-screen-post-text'),
+    screenModal: document.getElementById('screen-modal'),
+    btnCloseScreenModal: document.getElementById('btn-close-screen-modal'),
+    screenModalVideo: document.getElementById('screen-modal-video'),
+    screenModalImg: document.getElementById('screen-modal-img'),
+    screenModalText: document.getElementById('screen-modal-text'),
+    screenModalEmpty: document.getElementById('screen-modal-empty'),
+    btnModalCopyText: document.getElementById('btn-modal-copy-text'),
     playerNameInput: document.getElementById('player-name-input'),
     btnCycleColor: document.getElementById('btn-cycle-color'),
     roomDisplay: document.getElementById('room-code-display'),
@@ -1903,18 +1956,26 @@
       else grabDieForHand();
     });
 
-    let draggingCam = false;
+    let camPointerId = null;
     let lastCamPtr = { x: 0, y: 0 };
-    el.canvas.addEventListener('pointerdown', (e) => { draggingCam = true; lastCamPtr = { x: e.clientX, y: e.clientY }; });
+    el.canvas.addEventListener('pointerdown', (e) => {
+      if (state.layoutEditMode || camPointerId !== null) return;
+      camPointerId = e.pointerId;
+      lastCamPtr = { x: e.clientX, y: e.clientY };
+    });
     window.addEventListener('pointermove', (e) => {
-      if (!draggingCam) return;
-      const dx = e.clientX - lastCamPtr.x;
-      const dy = e.clientY - lastCamPtr.y;
+      if (e.pointerId !== camPointerId) return;
+      const dx = Math.max(-70, Math.min(70, e.clientX - lastCamPtr.x));
+      const dy = Math.max(-70, Math.min(70, e.clientY - lastCamPtr.y));
       lastCamPtr = { x: e.clientX, y: e.clientY };
       state.yaw -= dx * 0.0055;
       state.pitch = Math.max(-1.1, Math.min(0.65, state.pitch - dy * 0.0045));
     });
-    window.addEventListener('pointerup', () => { draggingCam = false; });
+    const endCamDrag = (e) => {
+      if (e.pointerId === camPointerId) camPointerId = null;
+    };
+    window.addEventListener('pointerup', endCamDrag);
+    window.addEventListener('pointercancel', endCamDrag);
 
     el.canvas.addEventListener('wheel', (e) => {
       if (state.viewMode === 'third') state.camDist = Math.max(2.8, Math.min(10.5, state.camDist + e.deltaY * 0.003));
@@ -2201,6 +2262,163 @@
     }
     requestAnimationFrame(tick);
 
+    // --- 3D Coastal Floating Lyrics (Holographic Horizon Display) ---
+    const lyricCanvas = document.createElement('canvas');
+    lyricCanvas.width = 1024;
+    lyricCanvas.height = 256;
+    const lctx = lyricCanvas.getContext('2d');
+    const lyricTex = new THREE.CanvasTexture(lyricCanvas);
+    const lyricMat = new THREE.MeshBasicMaterial({ map: lyricTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const lyricMesh = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 3.6), lyricMat);
+    lyricMesh.position.set(0, 6.2, -23.5);
+    lyricMesh.visible = false;
+    scene.add(lyricMesh);
+
+    function update3DLyrics(currentLine, nextLine, visible = true) {
+      lyricMesh.visible = Boolean(visible && state.lyrics3dEnabled && (currentLine || nextLine));
+      if (!lyricMesh.visible) return;
+      lctx.clearRect(0, 0, 1024, 256);
+
+      const isMono = state.currentMap === 'mono';
+      const isForest = state.currentMap === 'forest';
+      lctx.fillStyle = isMono ? 'rgba(17,17,17,0.72)' : (isForest ? 'rgba(34,24,14,0.48)' : 'rgba(14,42,60,0.36)');
+      lctx.beginPath();
+      lctx.roundRect(48, 28, 928, 200, 32);
+      lctx.fill();
+
+      lctx.strokeStyle = isMono ? 'rgba(255,255,255,0.45)' : (isForest ? 'rgba(255,215,130,0.42)' : 'rgba(205,245,255,0.48)');
+      lctx.lineWidth = 3;
+      lctx.stroke();
+
+      lctx.textAlign = 'center';
+      lctx.textBaseline = 'middle';
+      lctx.shadowColor = isMono ? 'rgba(0,0,0,0.5)' : 'rgba(0,20,40,0.55)';
+      lctx.shadowBlur = 12;
+      lctx.fillStyle = isForest ? '#fff0c2' : '#ffffff';
+      lctx.font = '800 44px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      lctx.fillText((currentLine || '').slice(0, 34), 512, nextLine ? 98 : 128);
+
+      if (nextLine) {
+        lctx.shadowBlur = 6;
+        lctx.fillStyle = isForest ? 'rgba(255,232,175,0.72)' : 'rgba(225,245,255,0.75)';
+        lctx.font = '600 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        lctx.fillText(nextLine.slice(0, 42), 512, 168);
+      }
+      lyricTex.needsUpdate = true;
+    }
+
+    // --- 3D Big Cinema Screen (South Wall z=10.75 facing North -Z) ---
+    const screenGroup = new THREE.Group();
+    const screenFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(7.9, 4.55, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.4, metalness: 0.35 })
+    );
+    screenGroup.add(screenFrame);
+
+    const screenCanvas = document.createElement('canvas');
+    screenCanvas.width = 1280;
+    screenCanvas.height = 720;
+    const scCtx = screenCanvas.getContext('2d');
+    const screenCanvasTex = new THREE.CanvasTexture(screenCanvas);
+    const screenDisplayMat = new THREE.MeshBasicMaterial({ map: screenCanvasTex });
+    const screenDisplayMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.55, 4.24), screenDisplayMat);
+    screenDisplayMesh.position.z = -0.09;
+    screenDisplayMesh.rotation.y = Math.PI;
+    screenGroup.add(screenDisplayMesh);
+    screenGroup.position.set(0, 3.25, 10.75);
+    scene.add(screenGroup);
+
+    function drawIdleBigScreen() {
+      scCtx.fillStyle = '#111114';
+      scCtx.fillRect(0, 0, 1280, 720);
+      scCtx.strokeStyle = 'rgba(255,255,255,0.18)';
+      scCtx.lineWidth = 4;
+      scCtx.strokeRect(24, 24, 1232, 672);
+      scCtx.fillStyle = '#ffffff';
+      scCtx.textAlign = 'center';
+      scCtx.textBaseline = 'middle';
+      scCtx.font = '800 48px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      scCtx.fillText('3D 房间巨幕 · 影音与图文白板', 640, 330);
+      scCtx.fillStyle = 'rgba(255,255,255,0.6)';
+      scCtx.font = '500 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      scCtx.fillText('点顶部「影音」可放直链视频、上传图片或粘贴文字', 640, 400);
+      screenDisplayMat.map = screenCanvasTex;
+      screenCanvasTex.needsUpdate = true;
+      screenDisplayMat.needsUpdate = true;
+    }
+    drawIdleBigScreen();
+
+    function setBigScreenText(text) {
+      if (!text || !text.trim()) { drawIdleBigScreen(); return; }
+      scCtx.fillStyle = '#f8f8f8';
+      scCtx.fillRect(0, 0, 1280, 720);
+      scCtx.strokeStyle = '#111111';
+      scCtx.lineWidth = 8;
+      scCtx.strokeRect(18, 18, 1244, 684);
+
+      scCtx.fillStyle = '#111111';
+      scCtx.textAlign = 'left';
+      scCtx.textBaseline = 'top';
+      const lines = [];
+      const rawLines = String(text).split(/\r?\n/);
+      scCtx.font = '700 34px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      rawLines.forEach((raw) => {
+        let cur = '';
+        for (const ch of raw) {
+          if (scCtx.measureText(cur + ch).width > 1140) {
+            lines.push(cur);
+            cur = ch;
+          } else {
+            cur += ch;
+          }
+        }
+        lines.push(cur);
+      });
+      const maxLines = 12;
+      const startY = 64;
+      lines.slice(0, maxLines).forEach((ln, idx) => {
+        scCtx.fillText(ln, 68, startY + idx * 50);
+      });
+      if (lines.length > maxLines) {
+        scCtx.fillStyle = '#666666';
+        scCtx.font = '600 24px -apple-system, sans-serif';
+        scCtx.fillText('（内容较长，点击「影音 -> 大屏幕 -> 放大查看」可阅读与复制全部）', 68, 662);
+      }
+      screenDisplayMat.map = screenCanvasTex;
+      screenCanvasTex.needsUpdate = true;
+      screenDisplayMat.needsUpdate = true;
+    }
+
+    function setBigScreenImage(dataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        scCtx.fillStyle = '#111111';
+        scCtx.fillRect(0, 0, 1280, 720);
+        const scale = Math.min(1240 / img.width, 680 / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        scCtx.drawImage(img, (1280 - w) / 2, (720 - h) / 2, w, h);
+        screenDisplayMat.map = screenCanvasTex;
+        screenCanvasTex.needsUpdate = true;
+        screenDisplayMat.needsUpdate = true;
+      };
+      img.src = dataUrl;
+    }
+
+    let videoTex = null;
+    function setBigScreenVideo(videoEl) {
+      if (videoTex) { try { videoTex.dispose(); } catch (_) {} }
+      videoTex = new THREE.VideoTexture(videoEl);
+      videoTex.minFilter = THREE.LinearFilter;
+      videoTex.magFilter = THREE.LinearFilter;
+      screenDisplayMat.map = videoTex;
+      screenDisplayMat.needsUpdate = true;
+    }
+
+    function clearBigScreen() {
+      drawIdleBigScreen();
+    }
+
     function refreshGraphics() {
       const gl = renderer.getContext();
       if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
@@ -2210,6 +2428,9 @@
       lastTime = performance.now();
       drawSkyGradient();
       skyDome.material.needsUpdate = true;
+      lyricTex.needsUpdate = true;
+      screenCanvasTex.needsUpdate = true;
+      screenDisplayMat.needsUpdate = true;
       textureCache.forEach((mat) => {
         if (mat.map) mat.map.needsUpdate = true;
         mat.needsUpdate = true;
@@ -2250,7 +2471,8 @@
 
     return {
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
-      scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie
+      scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
+      update3DLyrics, setBigScreenText, setBigScreenImage, setBigScreenVideo, clearBigScreen
     };
   })();
 
@@ -2556,6 +2778,11 @@
         if (state.isHost) {
           broadcastMessage({ type: 'map', senderId: clientId, map: state.currentMap, ts: Date.now() });
           broadcastBanState();
+          broadcastMessage({ type: 'screen_perm', senderId: clientId, allow: state.allowGuestScreen, ts: Date.now() });
+          if (state.music.url) broadcastMusicSync();
+          if (state.screen.mode === 'text') broadcastMessage({ type: 'screen_text', senderId: clientId, text: state.screen.text, ts: Date.now() });
+          else if (state.screen.mode === 'video' && state.screen.videoUrl) broadcastVideoSync();
+          else if (state.screen.mode === 'image' && state.screen.imageData) broadcastImageChunks(state.screen.imageData);
         }
       }
     } else if (msg.type === 'map' && msg.map) {
@@ -2576,6 +2803,19 @@
       } else if (wasBanned && !nowBanned) {
         showToast('房主已解除你的投骰限制');
       }
+    } else if (msg.type === 'music_sync') {
+      applyIncomingMusic(msg);
+    } else if (msg.type === 'screen_perm') {
+      state.allowGuestScreen = Boolean(msg.allow);
+      applyScreenPermUI();
+    } else if (msg.type === 'screen_text') {
+      applyScreenText(msg.text || '', false);
+    } else if (msg.type === 'screen_clear') {
+      applyScreenClear(false);
+    } else if (msg.type === 'screen_img_chunk') {
+      receiveImageChunk(msg);
+    } else if (msg.type === 'screen_video') {
+      applyIncomingVideo(msg);
     } else if (msg.type === 'hand_throw') {
       if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
       SFX.play('roll', 1);
@@ -2671,7 +2911,12 @@
     el.hostAuthRow.classList.toggle('hidden', state.isHost);
     el.hostMapsBox.classList.toggle('hidden', !state.isHost);
     document.body.classList.toggle('is-host', state.isHost);
+    if (el.musicHostControls) el.musicHostControls.classList.toggle('hidden', !state.isHost);
+    if (el.btnMusicPlayPause) el.btnMusicPlayPause.classList.toggle('hidden', !state.isHost);
+    if (el.btnToggleGuestScreen) el.btnToggleGuestScreen.classList.toggle('hidden', !state.isHost);
+    if (el.screenVideoBox) el.screenVideoBox.classList.toggle('hidden', !state.isHost);
     applyDiceBanUI();
+    if (typeof applyScreenPermUI === 'function') applyScreenPermUI();
   }
   function applyHandModeUI() {
     document.body.classList.remove('hand-split', 'hand-right', 'hand-left');
@@ -2687,6 +2932,7 @@
     if (state.uiHidden) {
       el.topDrawer.classList.add('hidden');
       el.logDrawer.classList.add('hidden');
+      el.mediaDrawer.classList.add('hidden');
       el.topArrow.textContent = '▼';
     }
   }
@@ -2820,13 +3066,26 @@
     const open = el.topDrawer.classList.toggle('hidden');
     el.topArrow.textContent = open ? '▼' : '▲';
     el.btnTopDrawer.setAttribute('aria-expanded', String(!open));
-    if (!open) el.logDrawer.classList.add('hidden');
+    if (!open) {
+      el.logDrawer.classList.add('hidden');
+      el.mediaDrawer.classList.add('hidden');
+    }
   });
 
   el.btnToggleLog.addEventListener('click', () => {
     const hidden = el.logDrawer.classList.toggle('hidden');
     if (!hidden) {
       el.topDrawer.classList.add('hidden');
+      el.mediaDrawer.classList.add('hidden');
+      el.topArrow.textContent = '▼';
+    }
+  });
+
+  el.btnToggleMedia.addEventListener('click', () => {
+    const hidden = el.mediaDrawer.classList.toggle('hidden');
+    if (!hidden) {
+      el.topDrawer.classList.add('hidden');
+      el.logDrawer.classList.add('hidden');
       el.topArrow.textContent = '▼';
     }
   });
@@ -3021,6 +3280,531 @@
   el.btnRefreshScene.addEventListener('click', () => {
     World3D.refreshGraphics();
     showToast('画面与纹理已刷新');
+  });
+
+  // --- Music Player (Cloudflare Worker NetEase + Direct Audio + 3D Coastal Lyrics + Personal Volume) ---
+  const musicAudio = new Audio();
+  musicAudio.crossOrigin = 'anonymous';
+  musicAudio.preload = 'auto';
+
+  const screenVideoEl = document.createElement('video');
+  screenVideoEl.crossOrigin = 'anonymous';
+  screenVideoEl.playsInline = true;
+  screenVideoEl.loop = false;
+
+  function applyLocalVolume(volVal) {
+    const v = Math.max(0, Math.min(100, Number(volVal) || 0));
+    state.localVolume = v;
+    localStorage.setItem('trpg3d_volume', String(v));
+    el.localVolumeSlider.value = String(v);
+    el.localVolumeLabel.textContent = `${v}%`;
+    musicAudio.volume = v / 100;
+    screenVideoEl.volume = v / 100;
+    el.screenModalVideo.volume = v / 100;
+  }
+  el.localVolumeSlider.addEventListener('input', (e) => applyLocalVolume(e.target.value));
+  applyLocalVolume(state.localVolume);
+
+  function parseLrc(lrcStr) {
+    if (!lrcStr) return [];
+    const lines = [];
+    const re = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\](.*)/;
+    String(lrcStr).split(/\r?\n/).forEach((raw) => {
+      const m = raw.match(re);
+      if (!m) return;
+      const min = parseInt(m[1], 10);
+      const sec = parseInt(m[2], 10);
+      const ms = m[3] ? parseInt(m[3].padEnd(3, '0').slice(0, 3), 10) : 0;
+      const text = m[4].trim();
+      if (text) lines.push({ time: min * 60 + sec + ms / 1000, text });
+    });
+    lines.sort((a, b) => a.time - b.time);
+    return lines;
+  }
+
+  function updateLyricsTicker() {
+    if (!state.music.url || !state.lyrics3dEnabled) {
+      World3D.update3DLyrics('', '', false);
+      return;
+    }
+    const lines = state.music.lines;
+    if (!lines || lines.length === 0) {
+      World3D.update3DLyrics(state.music.title || '正在播放', state.music.artist || '', state.music.playing);
+      return;
+    }
+    const t = musicAudio.currentTime || 0;
+    let idx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].time <= t + 0.15) idx = i;
+      else break;
+    }
+    const cur = idx >= 0 ? lines[idx].text : (state.music.title || '');
+    const nxt = idx + 1 < lines.length ? lines[idx + 1].text : '';
+    World3D.update3DLyrics(cur, nxt, state.music.playing || t > 0);
+  }
+  setInterval(updateLyricsTicker, 220);
+
+  function broadcastMusicSync() {
+    if (!state.isHost) return;
+    broadcastMessage({
+      type: 'music_sync',
+      senderId: clientId,
+      title: state.music.title,
+      artist: state.music.artist,
+      url: state.music.url,
+      lrc: state.music.lrc,
+      playing: state.music.playing,
+      offsetSec: Number((musicAudio.currentTime || state.music.offsetSec || 0).toFixed(2)),
+      playAtMs: Date.now(),
+      ts: Date.now()
+    });
+  }
+
+  function startMusicLocally(track, isRemote = false) {
+    const urlChanged = state.music.url !== track.url;
+    state.music.title = track.title || '未命名曲目';
+    state.music.artist = track.artist || '';
+    state.music.url = track.url || '';
+    state.music.lrc = track.lrc || '';
+    state.music.lines = parseLrc(state.music.lrc);
+    state.music.playing = Boolean(track.playing);
+    state.music.offsetSec = Number(track.offsetSec) || 0;
+    state.music.playAtMs = Number(track.playAtMs) || Date.now();
+
+    el.musicTitle.textContent = state.music.title || '未播放音乐';
+    el.musicArtist.textContent = state.music.artist || '房间同步音乐';
+    el.btnMusicPlayPause.textContent = state.music.playing ? '暂停' : '播放';
+
+    if (!state.music.url) {
+      musicAudio.pause();
+      World3D.update3DLyrics('', '', false);
+      return;
+    }
+    if (urlChanged) {
+      musicAudio.src = state.music.url;
+    }
+    const targetTime = state.music.playing
+      ? state.music.offsetSec + Math.max(0, (Date.now() - state.music.playAtMs) / 1000)
+      : state.music.offsetSec;
+    if (Math.abs((musicAudio.currentTime || 0) - targetTime) > 0.85) {
+      try { musicAudio.currentTime = targetTime; } catch (_) {}
+    }
+    if (state.music.playing) {
+      musicAudio.play().then(() => {
+        el.btnMusicUnlock.classList.add('hidden');
+      }).catch(() => {
+        el.btnMusicUnlock.classList.remove('hidden');
+        if (isRemote) showToast('点「点击同步收听」解锁房间音乐');
+      });
+    } else {
+      musicAudio.pause();
+      el.btnMusicUnlock.classList.add('hidden');
+    }
+    updateLyricsTicker();
+  }
+
+  function applyIncomingMusic(msg) {
+    startMusicLocally(msg, true);
+  }
+
+  el.btnMusicUnlock.addEventListener('click', () => {
+    const targetTime = state.music.playing
+      ? state.music.offsetSec + Math.max(0, (Date.now() - state.music.playAtMs) / 1000)
+      : state.music.offsetSec;
+    try { musicAudio.currentTime = targetTime; } catch (_) {}
+    musicAudio.play().then(() => {
+      el.btnMusicUnlock.classList.add('hidden');
+      showToast('已同步收听房间音乐');
+    }).catch(() => showToast('音频加载中，请稍候再试'));
+  });
+
+  el.btnMusicPlayPause.addEventListener('click', () => {
+    if (!state.isHost) { showToast('仅房主可控制播放'); return; }
+    if (!state.music.url) { showToast('请先选择歌曲或填入音频直链'); return; }
+    state.music.playing = !state.music.playing;
+    state.music.offsetSec = musicAudio.currentTime || 0;
+    state.music.playAtMs = Date.now();
+    startMusicLocally(state.music, false);
+    broadcastMusicSync();
+  });
+
+  el.btnToggle3dLyrics.addEventListener('click', () => {
+    state.lyrics3dEnabled = !state.lyrics3dEnabled;
+    el.btnToggle3dLyrics.classList.toggle('active', state.lyrics3dEnabled);
+    updateLyricsTicker();
+  });
+
+  // --- Cloudflare Worker NetEase Cloud Music Integration ---
+  el.ncmWorkerUrl.value = state.ncmWorkerUrl;
+  el.ncmWorkerUrl.addEventListener('input', () => {
+    state.ncmWorkerUrl = el.ncmWorkerUrl.value.trim().replace(/\/$/, '');
+    localStorage.setItem('trpg3d_ncm_worker', state.ncmWorkerUrl);
+  });
+
+  async function ncmFetch(path) {
+    const base = state.ncmWorkerUrl.trim().replace(/\/$/, '');
+    if (!base) throw new Error('请先填写 Cloudflare Worker 地址');
+    const headers = {};
+    if (state.ncmCookie) headers['X-NCM-Cookie'] = state.ncmCookie;
+    const res = await fetch(base + path, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  let qrPollTimer = null;
+  el.btnNcmQr.addEventListener('click', async () => {
+    if (!state.isHost) { showToast('仅房主可授权网易云'); return; }
+    if (qrPollTimer) { clearInterval(qrPollTimer); qrPollTimer = null; }
+    if (!state.ncmWorkerUrl.trim()) {
+      showToast('请先填入你的 Cloudflare Worker 地址');
+      el.ncmWorkerUrl.focus();
+      return;
+    }
+    try {
+      el.ncmQrBox.classList.remove('hidden');
+      el.ncmQrStatus.textContent = '正在生成二维码...';
+      const keyData = await ncmFetch(`/login/qr/key?ts=${Date.now()}`);
+      const unikey = keyData?.data?.unikey;
+      if (!unikey) throw new Error('获取 unikey 失败');
+      const qrData = await ncmFetch(`/login/qr/create?key=${encodeURIComponent(unikey)}&qrimg=true&ts=${Date.now()}`);
+      el.ncmQrImg.src = qrData?.data?.qrimg || '';
+      el.ncmQrStatus.textContent = '请用网易云 App 扫码授权';
+      qrPollTimer = setInterval(async () => {
+        try {
+          const chk = await ncmFetch(`/login/qr/check?key=${encodeURIComponent(unikey)}&ts=${Date.now()}`);
+          if (chk.code === 800) {
+            clearInterval(qrPollTimer); qrPollTimer = null;
+            el.ncmQrStatus.textContent = '二维码已过期，请重新点击扫码';
+          } else if (chk.code === 802) {
+            el.ncmQrStatus.textContent = '扫码成功，请在手机上确认登录';
+          } else if (chk.code === 803) {
+            clearInterval(qrPollTimer); qrPollTimer = null;
+            state.ncmCookie = chk.cookie || '';
+            localStorage.setItem('trpg3d_ncm_cookie', state.ncmCookie);
+            el.ncmQrBox.classList.add('hidden');
+            showToast('网易云授权成功！');
+          }
+        } catch (_) {}
+      }, 2500);
+    } catch (err) {
+      el.ncmQrBox.classList.add('hidden');
+      showToast(`连接失败：${err.message}`);
+    }
+  });
+
+  function renderNcmTracks(songs) {
+    if (!songs || songs.length === 0) {
+      el.ncmTrackList.innerHTML = '<span class="ban-empty">未找到相关歌曲</span>';
+      return;
+    }
+    el.ncmTrackList.innerHTML = songs.slice(0, 20).map((s) => {
+      const artist = (s.ar || s.artists || []).map((a) => a.name).join('/') || '未知歌手';
+      return `<button type="button" class="ncm-track-item" data-song-id="${s.id}" data-song-name="${escapeHtml(s.name)}" data-song-artist="${escapeHtml(artist)}"><div class="ncm-track-info"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(artist)}</span></div><span>▶</span></button>`;
+    }).join('');
+  }
+
+  el.btnNcmSearch.addEventListener('click', async () => {
+    if (!state.isHost) { showToast('仅房主可搜歌'); return; }
+    const q = el.ncmSearchInput.value.trim();
+    if (!q) return;
+    try {
+      const data = await ncmFetch(`/cloudsearch?keywords=${encodeURIComponent(q)}&limit=15`);
+      renderNcmTracks(data?.result?.songs || []);
+    } catch (err) {
+      showToast(`搜歌失败：${err.message}`);
+    }
+  });
+
+  el.btnNcmPlaylists.addEventListener('click', async () => {
+    if (!state.isHost) { showToast('仅房主可查看歌单'); return; }
+    try {
+      const status = await ncmFetch(`/login/status?ts=${Date.now()}`);
+      const uid = status?.data?.account?.id || status?.data?.profile?.userId;
+      if (!uid) { showToast('请先扫码授权网易云'); return; }
+      const pls = await ncmFetch(`/user/playlist?uid=${uid}&limit=10`);
+      const firstId = pls?.playlist?.[0]?.id;
+      if (!firstId) { showToast('未找到歌单'); return; }
+      const tracks = await ncmFetch(`/playlist/track/all?id=${firstId}&limit=20`);
+      renderNcmTracks(tracks?.songs || []);
+    } catch (err) {
+      showToast(`读取歌单失败：${err.message}`);
+    }
+  });
+
+  el.ncmTrackList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-song-id]');
+    if (!btn || !state.isHost) return;
+    const id = btn.getAttribute('data-song-id');
+    const title = btn.getAttribute('data-song-name');
+    const artist = btn.getAttribute('data-song-artist');
+    try {
+      const [uRes, lRes] = await Promise.all([
+        ncmFetch(`/song/url/v1?id=${id}&level=standard`),
+        ncmFetch(`/lyric?id=${id}`)
+      ]);
+      const rawUrl = uRes?.data?.[0]?.url;
+      if (!rawUrl) { showToast('该歌曲暂无可用直链'); return; }
+      const base = state.ncmWorkerUrl.trim().replace(/\/$/, '');
+      const playUrl = base ? `${base}/proxy?url=${encodeURIComponent(rawUrl)}` : rawUrl;
+      const lrc = lRes?.lrc?.lyric || '';
+      startMusicLocally({ title, artist, url: playUrl, lrc, playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
+      broadcastMusicSync();
+      showToast(`全房播放：${title}`);
+    } catch (err) {
+      showToast(`解析歌曲失败：${err.message}`);
+    }
+  });
+
+  el.btnPlayDirectAudio.addEventListener('click', () => {
+    if (!state.isHost) { showToast('仅房主可点播'); return; }
+    const url = el.directAudioUrl.value.trim();
+    if (!url) { showToast('请输入音频直链'); return; }
+    const title = el.directAudioTitle.value.trim() || '房间直链音乐';
+    const lrc = el.directAudioLrc.value || '';
+    startMusicLocally({ title, artist: '直链音频', url, lrc, playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
+    broadcastMusicSync();
+    showToast(`全房播放：${title}`);
+  });
+
+  // --- 3D Big Screen (Direct Video / Image Chunked Transfer / Text Paste & Copy) ---
+  el.tabBtnMusic.addEventListener('click', () => {
+    el.tabBtnMusic.classList.add('active'); el.tabBtnScreen.classList.remove('active');
+    el.paneMusic.classList.remove('hidden'); el.paneScreen.classList.add('hidden');
+  });
+  el.tabBtnScreen.addEventListener('click', () => {
+    el.tabBtnScreen.classList.add('active'); el.tabBtnMusic.classList.remove('active');
+    el.paneScreen.classList.remove('hidden'); el.paneMusic.classList.add('hidden');
+  });
+
+  function canEditScreen() {
+    return state.isHost || state.allowGuestScreen;
+  }
+
+  function applyScreenPermUI() {
+    const editable = canEditScreen();
+    el.screenBoardBox.classList.toggle('hidden', !editable);
+    el.btnClearScreen.classList.toggle('hidden', !editable);
+    if (el.btnToggleGuestScreen) {
+      el.btnToggleGuestScreen.textContent = `全员投稿：${state.allowGuestScreen ? '开' : '关'}`;
+      el.btnToggleGuestScreen.classList.toggle('active', state.allowGuestScreen);
+    }
+  }
+
+  el.btnToggleGuestScreen.addEventListener('click', () => {
+    if (!state.isHost) return;
+    state.allowGuestScreen = !state.allowGuestScreen;
+    applyScreenPermUI();
+    broadcastMessage({ type: 'screen_perm', senderId: clientId, allow: state.allowGuestScreen, ts: Date.now() });
+  });
+
+  function applyScreenText(text, broadcast = false) {
+    screenVideoEl.pause();
+    state.screen = { mode: 'text', text: String(text), imageData: '', videoUrl: '', playing: false, offsetSec: 0, playAtMs: 0 };
+    World3D.setBigScreenText(state.screen.text);
+    el.screenTextInput.value = state.screen.text;
+    if (broadcast) broadcastMessage({ type: 'screen_text', senderId: clientId, text: state.screen.text, ts: Date.now() });
+  }
+
+  function applyScreenClear(broadcast = false) {
+    screenVideoEl.pause();
+    state.screen = { mode: 'empty', text: '', imageData: '', videoUrl: '', playing: false, offsetSec: 0, playAtMs: 0 };
+    World3D.clearBigScreen();
+    el.screenTextInput.value = '';
+    if (broadcast) broadcastMessage({ type: 'screen_clear', senderId: clientId, ts: Date.now() });
+  }
+
+  const incomingImgBuffers = new Map();
+  function broadcastImageChunks(dataUrl) {
+    const chunkSize = 16000;
+    const transferId = Math.random().toString(36).slice(2, 8);
+    const total = Math.ceil(dataUrl.length / chunkSize);
+    for (let i = 0; i < total; i++) {
+      broadcastMessage({
+        type: 'screen_img_chunk',
+        senderId: clientId,
+        transferId,
+        idx: i,
+        total,
+        data: dataUrl.slice(i * chunkSize, (i + 1) * chunkSize)
+      });
+    }
+  }
+
+  function receiveImageChunk(msg) {
+    if (!msg.transferId || msg.total > 40) return;
+    let buf = incomingImgBuffers.get(msg.transferId);
+    if (!buf) {
+      buf = { total: msg.total, parts: new Array(msg.total), count: 0 };
+      incomingImgBuffers.set(msg.transferId, buf);
+    }
+    if (buf.parts[msg.idx] === undefined) {
+      buf.parts[msg.idx] = msg.data;
+      buf.count++;
+    }
+    if (buf.count >= buf.total) {
+      incomingImgBuffers.delete(msg.transferId);
+      const dataUrl = buf.parts.join('');
+      screenVideoEl.pause();
+      state.screen = { mode: 'image', text: '', imageData: dataUrl, videoUrl: '', playing: false, offsetSec: 0, playAtMs: 0 };
+      World3D.setBigScreenImage(dataUrl);
+      showToast('大屏幕已更新图片');
+    }
+  }
+
+  function compressAndSendImage(fileOrBlob) {
+    if (!canEditScreen()) { showToast('当前仅房主可往大屏幕投图'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 1024;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const cw = Math.max(1, Math.round(img.width * scale));
+        const ch = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement('canvas');
+        c.width = cw; c.height = ch;
+        c.getContext('2d').drawImage(img, 0, 0, cw, ch);
+        const dataUrl = c.toDataURL('image/jpeg', 0.78);
+        screenVideoEl.pause();
+        state.screen = { mode: 'image', text: '', imageData: dataUrl, videoUrl: '', playing: false, offsetSec: 0, playAtMs: 0 };
+        World3D.setBigScreenImage(dataUrl);
+        broadcastImageChunks(dataUrl);
+        showToast('图片已压缩并同步到大屏幕');
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(fileOrBlob);
+  }
+
+  el.screenImageInput.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) compressAndSendImage(f);
+    e.target.value = '';
+  });
+
+  el.btnScreenPostText.addEventListener('click', () => {
+    if (!canEditScreen()) { showToast('当前仅房主可发文字到大屏幕'); return; }
+    const txt = el.screenTextInput.value.trim();
+    if (!txt) { applyScreenClear(true); return; }
+    applyScreenText(txt, true);
+    showToast('文字已投到大屏幕');
+  });
+
+  el.btnClearScreen.addEventListener('click', () => {
+    if (!canEditScreen()) return;
+    applyScreenClear(true);
+    showToast('大屏幕已清空');
+  });
+
+  function copyScreenTextToClipboard() {
+    const txt = state.screen.mode === 'text' ? state.screen.text : (state.screen.videoUrl || '');
+    if (!txt) { showToast('大屏幕当前没有可复制的文字'); return; }
+    navigator.clipboard?.writeText(txt).then(() => showToast('已复制大屏幕文字')).catch(() => showToast('请点「放大查看」手动划选复制'));
+  }
+  el.btnCopyScreenText.addEventListener('click', copyScreenTextToClipboard);
+  el.btnModalCopyText.addEventListener('click', copyScreenTextToClipboard);
+
+  window.addEventListener('paste', (e) => {
+    const active = document.activeElement;
+    if (active && ['INPUT', 'TEXTAREA'].includes(active.tagName) && active !== el.screenTextInput) return;
+    if (!canEditScreen()) return;
+    const items = e.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (file) compressAndSendImage(file);
+        return;
+      }
+    }
+    const pastedText = e.clipboardData?.getData('text/plain');
+    if (pastedText && (!active || active === document.body)) {
+      applyScreenText(pastedText, true);
+      showToast('已粘贴文字到大屏幕');
+    }
+  });
+
+  function broadcastVideoSync() {
+    if (!state.isHost) return;
+    broadcastMessage({
+      type: 'screen_video',
+      senderId: clientId,
+      url: state.screen.videoUrl,
+      playing: state.screen.playing,
+      offsetSec: Number((screenVideoEl.currentTime || state.screen.offsetSec || 0).toFixed(2)),
+      playAtMs: Date.now(),
+      ts: Date.now()
+    });
+  }
+
+  function applyIncomingVideo(msg) {
+    const urlChanged = state.screen.videoUrl !== msg.url;
+    state.screen = {
+      mode: 'video',
+      text: '',
+      imageData: '',
+      videoUrl: msg.url || '',
+      playing: Boolean(msg.playing),
+      offsetSec: Number(msg.offsetSec) || 0,
+      playAtMs: Number(msg.playAtMs) || Date.now()
+    };
+    if (!state.screen.videoUrl) {
+      World3D.clearBigScreen();
+      return;
+    }
+    if (urlChanged) {
+      screenVideoEl.src = state.screen.videoUrl;
+      World3D.setBigScreenVideo(screenVideoEl);
+    }
+    const targetTime = state.screen.playing
+      ? state.screen.offsetSec + Math.max(0, (Date.now() - state.screen.playAtMs) / 1000)
+      : state.screen.offsetSec;
+    if (Math.abs((screenVideoEl.currentTime || 0) - targetTime) > 0.9) {
+      try { screenVideoEl.currentTime = targetTime; } catch (_) {}
+    }
+    if (state.screen.playing) screenVideoEl.play().catch(() => {});
+    else screenVideoEl.pause();
+  }
+
+  el.btnScreenPlayVideo.addEventListener('click', () => {
+    if (!state.isHost) { showToast('仅房主可播直链视频'); return; }
+    const url = el.screenVideoUrl.value.trim();
+    if (!url) { showToast('请先输入视频直链'); return; }
+    applyIncomingVideo({ url, playing: true, offsetSec: 0, playAtMs: Date.now() });
+    broadcastVideoSync();
+    showToast('大屏幕已开始同步播放视频');
+  });
+
+  el.btnScreenPauseVideo.addEventListener('click', () => {
+    if (!state.isHost || state.screen.mode !== 'video') return;
+    applyIncomingVideo({ url: state.screen.videoUrl, playing: !state.screen.playing, offsetSec: screenVideoEl.currentTime || 0, playAtMs: Date.now() });
+    broadcastVideoSync();
+  });
+
+  el.btnScreenZoom.addEventListener('click', () => {
+    el.screenModalVideo.classList.add('hidden');
+    el.screenModalImg.classList.add('hidden');
+    el.screenModalText.classList.add('hidden');
+    el.screenModalEmpty.classList.add('hidden');
+    if (state.screen.mode === 'video' && state.screen.videoUrl) {
+      el.screenModalVideo.src = state.screen.videoUrl;
+      el.screenModalVideo.currentTime = screenVideoEl.currentTime || 0;
+      if (state.screen.playing) el.screenModalVideo.play().catch(() => {});
+      el.screenModalVideo.classList.remove('hidden');
+    } else if (state.screen.mode === 'image' && state.screen.imageData) {
+      el.screenModalImg.src = state.screen.imageData;
+      el.screenModalImg.classList.remove('hidden');
+    } else if (state.screen.mode === 'text' && state.screen.text) {
+      el.screenModalText.value = state.screen.text;
+      el.screenModalText.classList.remove('hidden');
+    } else {
+      el.screenModalEmpty.classList.remove('hidden');
+    }
+    el.screenModal.classList.remove('hidden');
+  });
+  el.btnCloseScreenModal.addEventListener('click', () => {
+    el.screenModalVideo.pause();
+    el.screenModal.classList.add('hidden');
   });
 
   applyMapUI(state.currentMap, false);
