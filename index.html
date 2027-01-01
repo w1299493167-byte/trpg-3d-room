@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
-  <title>3D 联机骰子小屋 · 第一/三人称自由漫步</title>
-  <meta name="description" content="带全景大窗、阳光天窗、精美内饰与户外庭院的 3D 多人联机空间，支持跑跳蹲与桌面 3D 掷骰。" />
+  <title>3D 海滨骰子别墅 · 第一/三人称联机空间</title>
+  <meta name="description" content="海滨全景玻璃别墅 3D 多人联机空间：可走到沙滩看海、跑跳下蹲、桌面 3D 投掷多面骰。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 29,9.5 29,22.5 16,30 3,22.5 3,9.5' fill='%23181410' stroke='%23e0b86b' stroke-width='2.2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body class="theme-timber">
   <!-- Fullscreen 3D Canvas -->
@@ -20,7 +20,7 @@
     <header class="hud-topbar">
       <div class="topbar-left">
         <div class="brand-chip">
-          <span class="brand-title">3D 骰子小屋</span>
+          <span class="brand-title">3D 海滨别墅</span>
           <span class="sync-pill" id="connection-status">
             <span class="sync-dot"></span>
             <span class="status-label">连接中</span>
@@ -30,6 +30,10 @@
       </div>
 
       <div class="topbar-right">
+        <button type="button" class="hud-btn" id="btn-toggle-hand" title="切换摇杆与跳蹲位置">
+          操控：<strong id="hand-mode-label">双手</strong>
+        </button>
+
         <button type="button" class="hud-btn" id="btn-toggle-view" title="切换第一/第三人称 (V)">
           视角：<strong id="view-mode-label">第三人称</strong>
         </button>
@@ -55,7 +59,7 @@
       <div class="drawer-row">
         <span>视觉风格</span>
         <button type="button" class="hud-btn" id="btn-toggle-theme">
-          <strong id="theme-label">阳光木屋</strong> (点击切换)
+          <strong id="theme-label">海滨日光</strong> (点击切换)
         </button>
       </div>
 
@@ -76,7 +80,7 @@
 
       <div class="drawer-hint">
         电脑：WASD 移动 · 空格跳跃 · C/Shift 下蹲 · 拖拽转视角 · V 切视角<br />
-        手机：左下摇杆移动 · 跳/蹲按钮 · 空白处滑动转视角
+        手机：点顶部「操控」可切换 双手 / 全右手 / 全左手 摇杆与跳蹲位置
       </div>
     </section>
 
@@ -105,20 +109,20 @@
       </ul>
     </aside>
 
-    <!-- Reserved Bottom-Left Movement Controls (NEVER overlapped by popups) -->
-    <div class="movement-dock">
+    <!-- Movement Docks (Higher, Larger, Switchable Left / Right / Split) -->
+    <div class="movement-dock pos-left" id="joystick-dock">
       <div class="joystick-base" id="joystick-base" aria-label="移动摇杆">
         <div class="joystick-knob" id="joystick-knob"></div>
       </div>
-      <div class="action-buttons-col">
-        <button type="button" class="move-action-btn" id="btn-jump" aria-label="跳跃">跳</button>
-        <button type="button" class="move-action-btn" id="btn-crouch" aria-label="下蹲">蹲</button>
-      </div>
     </div>
 
-    <!-- Bottom-Right Collapsible Dice Console -->
+    <div class="action-dock pos-right" id="action-dock">
+      <button type="button" class="move-action-btn" id="btn-jump" aria-label="跳跃">跳</button>
+      <button type="button" class="move-action-btn" id="btn-crouch" aria-label="下蹲">蹲</button>
+    </div>
+
+    <!-- Bottom-Center Collapsible Dice Console -->
     <div class="dice-dock-wrap">
-      <!-- Expanded Dice Popup (opens cleanly without covering movement dock) -->
       <section class="dice-popup" id="dice-popup" aria-label="投骰面板">
         <div class="dice-popup-head">
           <div class="pill-group" role="group" aria-label="数量">
@@ -151,7 +155,6 @@
         </div>
       </section>
 
-      <!-- Always-reachable Bottom-Right Toggle Button -->
       <button type="button" class="dice-toggle-fab hidden" id="btn-expand-dice">
         🎲 展开骰盘 ▲
       </button>
@@ -177,9 +180,7 @@
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/SkeletonUtils.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

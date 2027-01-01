@@ -12,30 +12,31 @@
   ];
 
   const SFX_BASE = 'https://cdn.jsdelivr.net/npm/jinglescript@1.9.0/samples/sfx/';
-  const ROBOT_GLB_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r147/examples/models/gltf/RobotExpressive/RobotExpressive.glb';
 
   const clientId = 'u_' + Math.random().toString(36).slice(2, 10);
-  const spawnAngle = (Math.random() - 0.5) * Math.PI * 1.4; // spawn near front/sides facing table
-  const spawnRadius = 5.2;
+  // Spawn facing the ocean doorway & table
+  const spawnAngle = 0.65 + (Math.random() - 0.5) * 1.4;
+  const spawnRadius = 5.1;
 
   const state = {
     roomId: '',
     playerName: localStorage.getItem('trpg3d_name') || `旅人${Math.floor(10 + Math.random() * 89)}`,
     playerColor: localStorage.getItem('trpg3d_color') || AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
     theme: localStorage.getItem('trpg3d_theme') || 'timber',
+    handMode: localStorage.getItem('trpg3d_hand') || 'split', // 'split' | 'right' | 'left'
     viewMode: 'third',
     soundEnabled: localStorage.getItem('trpg3d_sound') !== 'false',
     qty: 1,
     mode: null,
     secret: false,
     // Avatar physics
-    pos: { x: Math.cos(spawnAngle) * spawnRadius, y: 0, z: Math.sin(spawnAngle) * spawnRadius },
+    pos: { x: Math.sin(spawnAngle) * spawnRadius, y: 0, z: Math.cos(spawnAngle) * spawnRadius },
     vy: 0,
     onGround: true,
     crouching: false,
-    yaw: spawnAngle + Math.PI,
-    pitch: -0.26,
-    camDist: 5.4,
+    yaw: spawnAngle, // look toward -Z (table + ocean)
+    pitch: -0.22,
+    camDist: 5.5,
     walkPhase: 0,
     isMoving: false,
     // Network
@@ -49,6 +50,8 @@
     canvas: document.getElementById('world-canvas'),
     connStatus: document.getElementById('connection-status'),
     onlineCount: document.getElementById('online-count'),
+    btnToggleHand: document.getElementById('btn-toggle-hand'),
+    handModeLabel: document.getElementById('hand-mode-label'),
     btnToggleView: document.getElementById('btn-toggle-view'),
     viewModeLabel: document.getElementById('view-mode-label'),
     btnToggleLog: document.getElementById('btn-toggle-log'),
@@ -107,7 +110,7 @@
   }
   document.querySelectorAll('[data-die-svg]').forEach((n) => { n.innerHTML = getDockSvg(n.getAttribute('data-die-svg')); });
 
-  // --- Audio Manager: CC0 Recorded Kenney WAV Samples + Web Audio Fallback ---
+  // --- Audio Manager (CC0 WAV Samples + Web Audio Fallback) ---
   const SFX = (() => {
     let ctx = null;
     let noiseBuf = null;
@@ -120,7 +123,7 @@
       bell: 'bell-ding.wav',
       stepWood1: 'footstep-wood-1.wav',
       stepWood2: 'footstep-wood-2.wav',
-      stepOut: 'footstep-concrete.wav',
+      stepSand: 'footstep-snow.wav',
       jump: 'cloth-1.wav'
     };
 
@@ -224,9 +227,9 @@
       } else if (type === 'crit-fail') {
         synthClack(0.5);
       } else if (type === 'step') {
-        const outside = state.pos.z < -11.0;
-        const key = outside ? 'stepOut' : (Math.random() > 0.5 ? 'stepWood1' : 'stepWood2');
-        playBuffer(key, 0.22, 0.94 + Math.random() * 0.14);
+        const onBeach = state.pos.z < -18.0;
+        const key = onBeach ? 'stepSand' : (Math.random() > 0.5 ? 'stepWood1' : 'stepWood2');
+        playBuffer(key, 0.2, 0.94 + Math.random() * 0.14);
       } else if (type === 'jump') {
         playBuffer('jump', 0.3, 1.15);
       }
@@ -235,11 +238,11 @@
     return { play };
   })();
 
-  // --- 3D Sunlit Villa, Scenery, Furnishings, GLB Characters & Table Dice ---
+  // --- 3D Seaside Architectural Villa, Ocean, Refined Furniture & Stylized Avatars ---
   const TABLE_RADIUS = 3.05;
   const TABLE_TOP_Y = 0.96;
   const HOUSE_HALF = 11.2;
-  const DOOR_HALF_W = 2.7; // Wide open doorway at North wall (z = -11.2)
+  const DOOR_HALF_W = 2.9;
 
   const World3D = (() => {
     const renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: true });
@@ -247,354 +250,498 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.06;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9fd0ee);
-    scene.fog = new THREE.Fog(0xb9dcf2, 24, 85);
+    scene.background = new THREE.Color(0x88c8ea);
+    scene.fog = new THREE.Fog(0xb5dff4, 34, 130);
 
-    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 130);
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 180);
 
-    // --- Bright Warm Sunlight & Sky ---
-    const hemiLight = new THREE.HemisphereLight(0xfff9ea, 0x6a7c58, 0.85);
+    // --- Coastal Sky Dome with Golden Horizon Gradient ---
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 4; skyCanvas.height = 256;
+    const sctx = skyCanvas.getContext('2d');
+    const skyGrad = sctx.createLinearGradient(0, 0, 0, 256);
+    skyGrad.addColorStop(0.0, '#2d7dc4');
+    skyGrad.addColorStop(0.38, '#7cc4ea');
+    skyGrad.addColorStop(0.52, '#ffe9c6');
+    skyGrad.addColorStop(0.65, '#ffcf96');
+    skyGrad.addColorStop(1.0, '#2c6b8e');
+    sctx.fillStyle = skyGrad;
+    sctx.fillRect(0, 0, 4, 256);
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(140, 24, 16),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+    );
+    scene.add(skyDome);
+
+    // --- Warm Golden Coastal Sunlight ---
+    const hemiLight = new THREE.HemisphereLight(0xfff7e2, 0x8ea6a8, 0.92);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff1cf, 1.65);
-    sunLight.position.set(16, 26, -14);
+    const sunLight = new THREE.DirectionalLight(0xffe9bf, 1.75);
+    sunLight.position.set(18, 22, -26);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 70;
-    sunLight.shadow.camera.left = -22;
-    sunLight.shadow.camera.right = 22;
-    sunLight.shadow.camera.top = 22;
-    sunLight.shadow.camera.bottom = -22;
+    sunLight.shadow.camera.far = 90;
+    sunLight.shadow.camera.left = -24;
+    sunLight.shadow.camera.right = 24;
+    sunLight.shadow.camera.top = 24;
+    sunLight.shadow.camera.bottom = -24;
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    const interiorFill = new THREE.PointLight(0xffdfb0, 0.7, 22, 1.4);
+    const interiorFill = new THREE.PointLight(0xffdfb0, 0.6, 22, 1.4);
     interiorFill.position.set(0, 4.9, 0);
     scene.add(interiorFill);
 
-    // Visible Glowing Sun Disc + Soft Clouds in Sky
-    const sunDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(2.8, 20, 20),
-      new THREE.MeshBasicMaterial({ color: 0xfff5c0 })
+    // Sun Disc + Soft Glow Halo over the Ocean Horizon
+    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(3.8, 20, 20), new THREE.MeshBasicMaterial({ color: 0xfff5c4, fog: false }));
+    sunDisc.position.set(34, 28, -96);
+    const sunHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(6.5, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffd796, transparent: true, opacity: 0.25, fog: false })
     );
-    sunDisc.position.set(36, 46, -38);
-    scene.add(sunDisc);
+    sunHalo.position.copy(sunDisc.position);
+    scene.add(sunDisc, sunHalo);
 
+    // Drifting Layered Clouds
     const clouds = [];
-    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
-    for (let i = 0; i < 9; i++) {
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false });
+    for (let i = 0; i < 10; i++) {
       const cg = new THREE.Group();
       for (let b = 0; b < 3; b++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(2.1 + b * 0.4, 10, 10), cloudMat);
-        puff.position.set((b - 1) * 2.2, (b % 2) * 0.6, 0);
-        puff.scale.set(1.4, 0.7, 1.0);
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(2.6 + b * 0.5, 10, 10), cloudMat);
+        puff.position.set((b - 1) * 2.7, (b % 2) * 0.55, 0);
+        puff.scale.set(1.6, 0.6, 1.0);
         cg.add(puff);
       }
-      cg.position.set(-40 + i * 11, 24 + (i % 3) * 3, -32 - (i % 4) * 8);
+      cg.position.set(-55 + i * 13, 22 + (i % 3) * 3.5, -55 - (i % 4) * 10);
       scene.add(cg);
       clouds.push(cg);
     }
 
-    // --- Outdoor Meadow, Rolling Hills, Terrace, Trees & Garden ---
-    const lawnMat = new THREE.MeshStandardMaterial({ color: 0x6ca354, roughness: 0.95 });
-    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), lawnMat);
-    lawn.rotation.x = -Math.PI / 2;
-    lawn.position.y = -0.02;
-    lawn.receiveShadow = true;
-    scene.add(lawn);
+    // --- Animated Ocean, Foam Shoreline, Golden Beach & Distant Islands ---
+    const sandMat = new THREE.MeshStandardMaterial({ color: 0xe6cfa2, roughness: 0.96 });
+    const sandBeach = new THREE.Mesh(new THREE.PlaneGeometry(180, 90), sandMat);
+    sandBeach.rotation.x = -Math.PI / 2;
+    sandBeach.position.set(0, -0.04, 14);
+    sandBeach.receiveShadow = true;
+    scene.add(sandBeach);
 
-    // Distant Rolling Hills
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x568d4a, roughness: 0.95 });
-    [
-      [-32, -44, 18, 8], [18, -48, 22, 10], [45, -24, 16, 7],
-      [-46, 12, 19, 8], [34, 42, 20, 9]
-    ].forEach(([hx, hz, hr, hh]) => {
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(hr, hh, 12), hillMat);
-      hill.position.set(hx, hh * 0.42, hz);
-      hill.receiveShadow = true;
-      scene.add(hill);
+    // Gently Sloping Beach Shore toward the water (z = -18 to -32)
+    const shoreSlope = new THREE.Mesh(new THREE.PlaneGeometry(180, 18), sandMat);
+    shoreSlope.rotation.x = -Math.PI / 2 + 0.055;
+    shoreSlope.position.set(0, -0.45, -26.5);
+    shoreSlope.receiveShadow = true;
+    scene.add(shoreSlope);
+
+    // Animated Turquoise Ocean Mesh
+    const oceanGeo = new THREE.PlaneGeometry(240, 130, 56, 30);
+    oceanGeo.rotateX(-Math.PI / 2);
+    const oceanBaseY = new Float32Array(oceanGeo.attributes.position.count);
+    for (let i = 0; i < oceanBaseY.length; i++) oceanBaseY[i] = oceanGeo.attributes.position.getY(i);
+    const oceanMat = new THREE.MeshStandardMaterial({
+      color: 0x1e8eb0,
+      roughness: 0.16,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.92
+    });
+    const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+    oceanMesh.position.set(0, -0.34, -89);
+    oceanMesh.receiveShadow = true;
+    scene.add(oceanMesh);
+
+    // Foamy Shoreline Strip
+    const foamMat = new THREE.MeshBasicMaterial({ color: 0xf4fcff, transparent: true, opacity: 0.65 });
+    const foamStrip = new THREE.Mesh(new THREE.PlaneGeometry(180, 1.3), foamMat);
+    foamStrip.rotation.x = -Math.PI / 2;
+    foamStrip.position.set(0, -0.26, -24.8);
+    scene.add(foamStrip);
+
+    // Distant Coastal Islands / Sea Stacks
+    const islandMat = new THREE.MeshStandardMaterial({ color: 0x5c7c66, roughness: 0.95 });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x867e75, roughness: 0.92 });
+    [[-46, -85, 16, 11], [38, -94, 22, 14], [72, -72, 14, 9]].forEach(([ix, iz, ir, ih]) => {
+      const isl = new THREE.Mesh(new THREE.ConeGeometry(ir, ih, 10), islandMat);
+      isl.position.set(ix, ih * 0.35 - 0.5, iz);
+      scene.add(isl);
+    });
+    // Coastal Boulders along beach sides
+    [[-16, -21, 1.8], [-19, -23, 2.5], [16, -20, 2.1], [21, -24, 2.7]].forEach(([rx, rz, rs]) => {
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), rockMat);
+      b.position.set(rx, rs * 0.35 - 0.2, rz);
+      b.scale.set(1.3, 0.75, 1.1);
+      b.castShadow = true; b.receiveShadow = true;
+      scene.add(b);
     });
 
-    // Sunlit Wooden Outdoor Terrace (North side outside the open doorway)
-    const deckMat = new THREE.MeshStandardMaterial({ color: 0x9c6e44, roughness: 0.82 });
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.16, 6.8), deckMat);
-    deck.position.set(0, 0.06, -14.6);
-    deck.receiveShadow = true;
-    deck.castShadow = true;
+    // Two Gliding Sailboats on the Sea
+    const sailboats = [];
+    function addSailboat(bx, bz, speed) {
+      const sb = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 2.8), new THREE.MeshStandardMaterial({ color: 0xf7f2eb, roughness: 0.6 }));
+      hull.position.y = 0.15;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.8, 6), new THREE.MeshStandardMaterial({ color: 0x5c3c22 }));
+      mast.position.y = 1.6;
+      const sail = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.3, 3), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }));
+      sail.position.set(0, 1.7, 0.15);
+      sail.scale.set(0.15, 1, 1.1);
+      sb.add(hull, mast, sail);
+      sb.position.set(bx, -0.22, bz);
+      sb.rotation.y = Math.PI / 2;
+      scene.add(sb);
+      sailboats.push({ mesh: sb, speed, baseZ: bz });
+    }
+    addSailboat(-28, -56, 1.1);
+    addSailboat(22, -72, -0.8);
+
+    // Coastal Palm Trees swaying in the breeze!
+    const palms = [];
+    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6443, roughness: 0.9 });
+    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x4b9345, roughness: 0.78 });
+    function addPalmTree(px, pz, scale = 1, lean = 0.12) {
+      const pg = new THREE.Group();
+      pg.position.set(px, -0.04, pz);
+      const trunkGroup = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry((0.26 - i * 0.025) * scale, (0.3 - i * 0.025) * scale, 0.95 * scale, 7), palmTrunkMat);
+        seg.position.set(Math.sin(i * 0.25) * lean * i * 0.45, (i + 0.5) * 0.85 * scale, 0);
+        seg.rotation.z = -lean * 0.6;
+        seg.castShadow = true;
+        trunkGroup.add(seg);
+      }
+      const crown = new THREE.Group();
+      crown.position.set(Math.sin(5 * 0.25) * lean * 2.2, 5.1 * scale, 0);
+      for (let f = 0; f < 6; f++) {
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.45 * scale, 2.5 * scale, 4), palmLeafMat);
+        frond.rotation.z = Math.PI / 2.3;
+        frond.rotation.y = (f * Math.PI * 2) / 6;
+        frond.position.set(Math.cos((f * Math.PI * 2) / 6) * 1.1 * scale, -0.15, Math.sin((f * Math.PI * 2) / 6) * 1.1 * scale);
+        frond.castShadow = true;
+        crown.add(frond);
+      }
+      pg.add(trunkGroup, crown);
+      scene.add(pg);
+      palms.push({ crown, phase: Math.random() * 6 });
+    }
+    [
+      [-14, -17, 1.1, 0.16], [14, -16.5, 1.2, -0.14], [-18, -8, 1.0, 0.12],
+      [17, -7, 1.15, -0.15], [-16, 10, 1.05, 0.1], [16, 12, 1.15, -0.12]
+    ].forEach(([x, z, s, l]) => addPalmTree(x, z, s, l));
+
+    // --- Seaside Wooden Infinity Terrace & Beach Loungers ---
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0xb98d61, roughness: 0.78 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.2, 7.2), deckMat);
+    deck.position.set(0, 0.04, -14.8);
+    deck.receiveShadow = true; deck.castShadow = true;
     scene.add(deck);
 
-    // Terrace Step leading down to grass
-    const step = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.08, 0.8), deckMat);
-    step.position.set(0, 0.02, -18.3);
-    step.receiveShadow = true;
-    scene.add(step);
+    // Wide wooden steps down onto the golden sand
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.1, 0.9), deckMat);
+    step1.position.set(0, -0.01, -18.7);
+    step1.receiveShadow = true;
+    scene.add(step1);
 
-    // Terrace Railings (leave center gap at x in [-2.6, 2.6] for walking down to lawn)
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x5c3c22, roughness: 0.8 });
-    [[-5.2, -17.9, 5.0], [5.2, -17.9, 5.0]].forEach(([rx, rz, rw]) => {
-      const r = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.78, 0.12), railMat);
-      r.position.set(rx, 0.52, rz);
-      r.castShadow = true;
-      scene.add(r);
+    // Sleek Glass Balustrade overlooking the sea (leaves center 5.6m stair exit open!)
+    const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x2b2520, roughness: 0.45, metalness: 0.45 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff5ff, transparent: true, opacity: 0.2, roughness: 0.06, metalness: 0.1 });
+    [[-5.6, -18.3, 5.8], [5.6, -18.3, 5.8]].forEach(([rx, rz, rw]) => {
+      const glassRail = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.78, 0.06), glassMat);
+      glassRail.position.set(rx, 0.54, rz);
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.06, 0.1), bronzeMat);
+      topRail.position.set(rx, 0.95, rz);
+      scene.add(glassRail, topRail);
     });
-    [[-7.7, -14.6, 6.8], [7.7, -14.6, 6.8]].forEach(([rx, rz, rd]) => {
-      const r = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, rd), railMat);
-      r.position.set(rx, 0.52, rz);
-      r.castShadow = true;
-      scene.add(r);
+    [[-8.55, -14.8, 7.2], [8.55, -14.8, 7.2]].forEach(([rx, rz, rd]) => {
+      const glassRail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.78, rd), glassMat);
+      glassRail.position.set(rx, 0.54, rz);
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, rd), bronzeMat);
+      topRail.position.set(rx, 0.95, rz);
+      scene.add(glassRail, topRail);
     });
 
-    // Stone Garden Stepping Stones & Pond
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbcb6aa, roughness: 0.9 });
-    for (let i = 0; i < 6; i++) {
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.7, 0.05, 7), stoneMat);
-      st.position.set((i % 2 === 0 ? -0.35 : 0.35), 0.01, -19.8 - i * 1.5);
-      st.receiveShadow = true;
-      scene.add(st);
+    // Two Outdoor Beach Loungers + Coastal Parasol Umbrella on the deck
+    const whiteCushionMat = new THREE.MeshStandardMaterial({ color: 0xf9f6f0, roughness: 0.85 });
+    const tealAccentMat = new THREE.MeshStandardMaterial({ color: 0x2f8f9d, roughness: 0.75 });
+    function addLounger(lx, lz) {
+      const lg = new THREE.Group();
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.18, 2.0), deckMat);
+      frame.position.y = 0.24; frame.castShadow = true;
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 1.35), whiteCushionMat);
+      pad.position.set(0, 0.36, -0.25); pad.castShadow = true;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.1, 0.65), whiteCushionMat);
+      back.position.set(0, 0.54, 0.65); back.rotation.x = -0.55; back.castShadow = true;
+      const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.26), tealAccentMat);
+      pillow.position.set(0, 0.66, 0.76); pillow.rotation.x = -0.55;
+      lg.add(frame, pad, back, pillow);
+      lg.position.set(lx, 0.14, lz);
+      scene.add(lg);
     }
-    const pondWater = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.4, 3.4, 0.04, 20),
-      new THREE.MeshStandardMaterial({ color: 0x5ab2cf, roughness: 0.15, metalness: 0.2 })
-    );
-    pondWater.position.set(11.5, 0.01, -21);
-    scene.add(pondWater);
+    addLounger(-5.6, -15.2);
+    addLounger(-4.1, -15.2);
 
-    // Stylized Low-Poly Trees & Bushes outside around all windows
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4628, roughness: 0.9 });
-    const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x4e8c42, roughness: 0.85 });
-    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x67a84f, roughness: 0.85 });
-    function addTree(tx, tz, scale = 1) {
-      const tg = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.34 * scale, 2.2 * scale, 7), trunkMat);
-      trunk.position.y = 1.1 * scale;
-      trunk.castShadow = true;
-      const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.7 * scale, 2.6 * scale, 7), leafMat1);
-      c1.position.y = 2.9 * scale;
-      c1.castShadow = true;
-      const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.25 * scale, 2.1 * scale, 7), leafMat2);
-      c2.position.y = 4.2 * scale;
-      c2.castShadow = true;
-      tg.add(trunk, c1, c2);
-      tg.position.set(tx, 0, tz);
-      scene.add(tg);
-    }
-    [
-      [-15, -14, 1.1], [15, -15, 1.2], [-18, -3, 1.3], [17, 2, 1.15],
-      [-16, 12, 1.0], [16, 14, 1.25], [-8, 18, 1.1], [9, 17, 1.3],
-      [-13, -25, 1.4], [5, -28, 1.2], [20, -24, 1.1], [-23, -19, 1.3]
-    ].forEach(([x, z, s]) => addTree(x, z, s));
+    // Coastal Parasol Umbrella
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.6, 8), bronzeMat);
+    pole.position.set(-4.85, 1.44, -14.5); pole.castShadow = true;
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.55, 8), whiteCushionMat);
+    canopy.position.set(-4.85, 2.68, -14.5); canopy.castShadow = true;
+    scene.add(pole, canopy);
 
-    // --- House Interior Floor, Rug, Large Glass Windows, Skylight & Open Doorway ---
-    const indoorFloorMat = new THREE.MeshStandardMaterial({ color: 0x8f6642, roughness: 0.78 });
+    // --- Architectural Glass Pavilion / Villa ---
+    const indoorFloorMat = new THREE.MeshStandardMaterial({ color: 0xc2986b, roughness: 0.7 });
     const indoorFloor = new THREE.Mesh(new THREE.PlaneGeometry(HOUSE_HALF * 2, HOUSE_HALF * 2), indoorFloorMat);
     indoorFloor.rotation.x = -Math.PI / 2;
     indoorFloor.position.y = 0.005;
     indoorFloor.receiveShadow = true;
     scene.add(indoorFloor);
 
-    // Cozy Woven Rug under the central table
-    const rugMat = new THREE.MeshStandardMaterial({ color: 0x7d362d, roughness: 0.95 });
-    const rug = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 0.02, 32), rugMat);
-    rug.position.y = 0.015;
-    rug.receiveShadow = true;
-    scene.add(rug);
+    // Inset Architectural Floor Border & Concentric Woven Rug
+    const rugOuterMat = new THREE.MeshStandardMaterial({ color: 0xdccbb4, roughness: 0.96 });
+    const rugInnerMat = new THREE.MeshStandardMaterial({ color: 0x326b73, roughness: 0.96 });
+    const rugOuter = new THREE.Mesh(new THREE.CylinderGeometry(4.7, 4.7, 0.018, 40), rugOuterMat);
+    rugOuter.position.y = 0.012; rugOuter.receiveShadow = true;
+    const rugInner = new THREE.Mesh(new THREE.CylinderGeometry(3.85, 3.85, 0.022, 40), rugInnerMat);
+    rugInner.position.y = 0.014; rugInner.receiveShadow = true;
+    scene.add(rugOuter, rugInner);
 
-    // Wall / Frame / Glass Materials
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6dac8, roughness: 0.88 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x4b3321, roughness: 0.75 });
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xdff4ff,
-      transparent: true,
-      opacity: 0.16,
-      roughness: 0.08,
-      metalness: 0.1
-    });
-
+    // Architectural Walls with Full Panoramic Curtain Glass & Wide Seaside Opening
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4ede2, roughness: 0.88 });
     function addWindowWall(x, z, rotY, width = 22.4, hasDoor = false) {
       const wg = new THREE.Group();
       wg.position.set(x, 0, z);
       wg.rotation.y = rotY;
-
       if (hasDoor) {
-        // Left & Right side walls with wide open central doorway (opening width = 5.4m)
-        const sideW = (width - 5.4) / 2;
+        const sideW = (width - 5.8) / 2;
         [-1, 1].forEach((dir) => {
-          // Low knee wall + large side window
-          const low = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.9, 0.36), wallMat);
-          low.position.set(dir * (2.7 + sideW / 2), 0.45, 0);
-          low.castShadow = true; low.receiveShadow = true;
-          const top = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.9, 0.36), wallMat);
-          top.position.set(dir * (2.7 + sideW / 2), 5.35, 0);
-          top.castShadow = true;
-          const glass = new THREE.Mesh(new THREE.PlaneGeometry(sideW - 0.6, 4.0), glassMat);
-          glass.position.set(dir * (2.7 + sideW / 2), 2.9, 0);
-          const sill = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.12, 0.46), trimMat);
-          sill.position.set(dir * (2.7 + sideW / 2), 0.92, 0);
+          const low = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.55, 0.32), wallMat);
+          low.position.set(dir * (2.9 + sideW / 2), 0.275, 0); low.castShadow = true; low.receiveShadow = true;
+          const top = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.72, 0.32), wallMat);
+          top.position.set(dir * (2.9 + sideW / 2), 5.44, 0); top.castShadow = true;
+          const glass = new THREE.Mesh(new THREE.PlaneGeometry(sideW - 0.5, 4.5), glassMat);
+          glass.position.set(dir * (2.9 + sideW / 2), 2.85, 0);
+          const sill = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.1, 0.42), bronzeMat);
+          sill.position.set(dir * (2.9 + sideW / 2), 0.56, 0);
           wg.add(low, top, glass, sill);
         });
-        // Doorway arch header & wooden side jambs
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.4, 0.42), trimMat);
-        lintel.position.set(0, 5.1, 0);
-        lintel.castShadow = true;
-        [-2.75, 2.75].forEach((jx) => {
-          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.6, 0.42), trimMat);
-          jamb.position.set(jx, 2.3, 0);
-          jamb.castShadow = true;
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.85, 0.38), bronzeMat);
+        lintel.position.set(0, 5.38, 0); lintel.castShadow = true;
+        [-2.95, 2.95].forEach((jx) => {
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.0, 0.38), bronzeMat);
+          jamb.position.set(jx, 2.5, 0); jamb.castShadow = true;
           wg.add(jamb);
         });
         wg.add(lintel);
       } else {
-        // Panoramic floor-to-ceiling bay window wall!
-        const low = new THREE.Mesh(new THREE.BoxGeometry(width, 0.85, 0.36), wallMat);
-        low.position.set(0, 0.425, 0);
-        low.castShadow = true; low.receiveShadow = true;
-        const header = new THREE.Mesh(new THREE.BoxGeometry(width, 0.85, 0.36), wallMat);
-        header.position.set(0, 5.38, 0);
-        header.castShadow = true;
-        const sill = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, 0.48), trimMat);
-        sill.position.set(0, 0.88, 0);
-        const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - 1.2, 4.1), glassMat);
-        glass.position.set(0, 2.95, 0);
+        const low = new THREE.Mesh(new THREE.BoxGeometry(width, 0.6, 0.32), wallMat);
+        low.position.set(0, 0.3, 0); low.castShadow = true; low.receiveShadow = true;
+        const header = new THREE.Mesh(new THREE.BoxGeometry(width, 0.75, 0.32), wallMat);
+        header.position.set(0, 5.42, 0); header.castShadow = true;
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(width, 0.1, 0.42), bronzeMat);
+        sill.position.set(0, 0.62, 0);
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - 1.0, 4.45), glassMat);
+        glass.position.set(0, 2.85, 0);
         wg.add(low, header, sill, glass);
-
-        // Window Mullions
-        [-7.2, -2.4, 2.4, 7.2].forEach((mx) => {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.2, 0.38), trimMat);
-          post.position.set(mx, 2.95, 0);
-          post.castShadow = true;
+        [-7.4, -2.5, 2.5, 7.4].forEach((mx) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.5, 0.34), bronzeMat);
+          post.position.set(mx, 2.85, 0); post.castShadow = true;
           wg.add(post);
         });
       }
       scene.add(wg);
     }
 
-    addWindowWall(0, -HOUSE_HALF, 0, HOUSE_HALF * 2, true);        // North wall (OPEN DOORWAY to terrace!)
-    addWindowWall(0, HOUSE_HALF, Math.PI, HOUSE_HALF * 2, false); // South panoramic window
-    addWindowWall(HOUSE_HALF, 0, Math.PI / 2, HOUSE_HALF * 2, false); // East panoramic window
-    addWindowWall(-HOUSE_HALF, 0, -Math.PI / 2, HOUSE_HALF * 2, false); // West panoramic window
+    addWindowWall(0, -HOUSE_HALF, 0, HOUSE_HALF * 2, true);        // Open Oceanfront Doorway!
+    addWindowWall(0, HOUSE_HALF, Math.PI, HOUSE_HALF * 2, false);
+    addWindowWall(HOUSE_HALF, 0, Math.PI / 2, HOUSE_HALF * 2, false);
+    addWindowWall(-HOUSE_HALF, 0, -Math.PI / 2, HOUSE_HALF * 2, false);
 
-    // Corner Structural Columns
+    // Corner Architectural Columns
     [[-11.1, -11.1], [11.1, -11.1], [-11.1, 11.1], [11.1, 11.1]].forEach(([cx, cz]) => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.75, 5.9, 0.75), trimMat);
-      col.position.set(cx, 2.95, cz);
-      col.castShadow = true;
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.9, 0.65), bronzeMat);
+      col.position.set(cx, 2.95, cz); col.castShadow = true;
       scene.add(col);
     });
 
-    // Ceiling Frame with Giant Central Glass Skylight (8m x 8m)!
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0xd8c8b4, roughness: 0.9 });
-    // 4 ceiling border strips leaving center [-4.5..4.5] open to the sky!
+    // Architectural Ceiling with Rhythmic Timber Pergola Skylight
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xf4ede2, roughness: 0.9 });
     [
-      [0, 5.8, -7.9, 22.8, 0.28, 7.0],
-      [0, 5.8, 7.9, 22.8, 0.28, 7.0],
-      [-7.9, 5.8, 0, 7.0, 0.28, 9.2],
-      [7.9, 5.8, 0, 7.0, 0.28, 9.2]
+      [0, 5.82, -8.0, 22.8, 0.26, 6.8],
+      [0, 5.82, 8.0, 22.8, 0.26, 6.8],
+      [-8.0, 5.82, 0, 6.8, 0.26, 9.4],
+      [8.0, 5.82, 0, 6.8, 0.26, 9.4]
     ].forEach(([rx, ry, rz, rw, rh, rd]) => {
       const slab = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, rd), roofMat);
-      slab.position.set(rx, ry, rz);
-      slab.castShadow = true;
-      slab.receiveShadow = true;
+      slab.position.set(rx, ry, rz); slab.castShadow = true; slab.receiveShadow = true;
       scene.add(slab);
     });
-    // Skylight glass pane & slim skylight crossbeams
-    const skyGlass = new THREE.Mesh(new THREE.PlaneGeometry(9.0, 9.0), glassMat);
-    skyGlass.rotation.x = Math.PI / 2;
-    skyGlass.position.y = 5.85;
+
+    // Skylight glass + warm cedar louver beams overhead casting rhythmic shadows!
+    const skyGlass = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 9.4), glassMat);
+    skyGlass.rotation.x = Math.PI / 2; skyGlass.position.y = 5.88;
     scene.add(skyGlass);
-    [-1.5, 1.5].forEach((bx) => {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 9.0), trimMat);
-      beam.position.set(bx, 5.76, 0);
-      beam.castShadow = true;
-      scene.add(beam);
-    });
+    const cedarMat = new THREE.MeshStandardMaterial({ color: 0x7a4e2c, roughness: 0.7 });
+    for (let bx = -3.6; bx <= 3.6; bx += 1.8) {
+      const louver = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 9.4), cedarMat);
+      louver.position.set(bx, 5.74, 0); louver.castShadow = true;
+      scene.add(louver);
+    }
 
-    // --- Rich Interior Furnishings (Table, Chairs, Bookshelves, Fireplace, Plants, Art) ---
-    // Central Octagonal Gaming Table
-    const tableRimMat = new THREE.MeshStandardMaterial({ color: 0x6b4325, roughness: 0.65 });
-    const tableSurfaceMat = new THREE.MeshStandardMaterial({ color: 0x224232, roughness: 0.92 });
-    const tableBase = new THREE.Mesh(new THREE.CylinderGeometry(TABLE_RADIUS + 0.16, TABLE_RADIUS + 0.16, 0.16, 8), tableRimMat);
-    tableBase.position.y = TABLE_TOP_Y - 0.08;
-    tableBase.castShadow = true; tableBase.receiveShadow = true;
+    // --- Exquisite / Refined Interior Furniture ---
+    // 1. Centerpiece Designer Octagonal Walnut & Brass Gaming Table
+    const walnutMat = new THREE.MeshStandardMaterial({ color: 0x4f311c, roughness: 0.55 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.35, metalness: 0.65 });
+    const tableSurfaceMat = new THREE.MeshStandardMaterial({ color: 0x1a3a35, roughness: 0.9 });
+
+    const tableBase = new THREE.Mesh(new THREE.CylinderGeometry(TABLE_RADIUS + 0.16, TABLE_RADIUS + 0.04, 0.16, 8), walnutMat);
+    tableBase.position.y = TABLE_TOP_Y - 0.08; tableBase.castShadow = true; tableBase.receiveShadow = true;
+    const brassTrim = new THREE.Mesh(new THREE.CylinderGeometry(TABLE_RADIUS + 0.18, TABLE_RADIUS + 0.18, 0.035, 8), brassMat);
+    brassTrim.position.y = TABLE_TOP_Y - 0.02;
     const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(TABLE_RADIUS - 0.14, TABLE_RADIUS - 0.14, 0.03, 8), tableSurfaceMat);
-    tableTop.position.y = TABLE_TOP_Y - 0.005;
-    tableTop.receiveShadow = true;
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.3, TABLE_TOP_Y - 0.12, 8), trimMat);
-    pedestal.position.y = (TABLE_TOP_Y - 0.12) / 2;
-    pedestal.castShadow = true;
-    scene.add(tableBase, tableTop, pedestal);
+    tableTop.position.y = TABLE_TOP_Y - 0.005; tableTop.receiveShadow = true;
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.3, TABLE_TOP_Y - 0.12, 8), walnutMat);
+    pedestal.position.y = (TABLE_TOP_Y - 0.12) / 2; pedestal.castShadow = true;
+    const pedestalRing = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.42, 0.06, 8), brassMat);
+    pedestalRing.position.y = 0.03;
+    scene.add(tableBase, brassTrim, tableTop, pedestal, pedestalRing);
 
-    // 6 Wooden Chairs around the table
-    function addChair(angle) {
+    // 2. Six Sculpted Designer Dining Chairs (Curved wrap backrest + padded cushions + tapered legs)
+    function addDesignerChair(angle) {
       const ch = new THREE.Group();
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.56), tableRimMat);
+      // Cushion seat
+      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 14), whiteCushionMat);
       seat.position.y = 0.48; seat.castShadow = true;
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.62, 0.08), tableRimMat);
-      back.position.set(0, 0.82, 0.24); back.castShadow = true;
-      [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]].forEach(([lx, lz]) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.48, 0.07), trimMat);
-        leg.position.set(lx, 0.24, lz); leg.castShadow = true;
+      const seatRim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 14), walnutMat);
+      seatRim.position.y = 0.43;
+      // Curved wrap-around backrest (3-segment arc)
+      [-0.45, 0, 0.45].forEach((rot, idx) => {
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.06), walnutMat);
+        seg.position.set(Math.sin(rot) * 0.28, 0.72, Math.cos(rot) * 0.26);
+        seg.rotation.y = rot;
+        seg.castShadow = true;
+        ch.add(seg);
+        if (idx === 1) {
+          const backPad = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.04), whiteCushionMat);
+          backPad.position.set(0, 0.72, 0.22);
+          ch.add(backPad);
+        }
+      });
+      // Tapered walnut legs
+      [[-0.2, -0.18], [0.2, -0.18], [-0.22, 0.2], [0.22, 0.2]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.44, 6), walnutMat);
+        leg.position.set(lx, 0.22, lz); leg.castShadow = true;
         ch.add(leg);
       });
-      ch.add(seat, back);
-      const r = 3.72;
+      ch.add(seat, seatRim);
+      const r = 3.75;
       ch.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
       ch.lookAt(0, 0, 0);
       ch.rotateY(Math.PI);
       scene.add(ch);
     }
-    for (let i = 0; i < 6; i++) addChair((i * Math.PI * 2) / 6 + 0.35);
+    for (let i = 0; i < 6; i++) addDesignerChair((i * Math.PI * 2) / 6 + 0.35);
 
-    // Bookshelves in corners
-    function addBookshelf(bx, bz, ry) {
+    // 3. Designer L-Shaped Linen Sofa + Travertine Coffee Table + Ceramic Tea Set
+    const sofaGroup = new THREE.Group();
+    const sBase1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.36, 0.95), whiteCushionMat);
+    sBase1.position.set(0, 0.24, 0); sBase1.castShadow = true;
+    const sBase2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 1.85), whiteCushionMat);
+    sBase2.position.set(1.12, 0.24, -1.35); sBase2.castShadow = true;
+    const sBack1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.65, 0.22), whiteCushionMat);
+    sBack1.position.set(0, 0.65, 0.37); sBack1.castShadow = true;
+    const sArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.54, 0.95), whiteCushionMat);
+    sArm.position.set(-1.5, 0.5, 0); sArm.castShadow = true;
+    // Throw Pillows
+    [[-1.0, 0.58, 0.16, 0x2f8f9d], [-0.45, 0.58, 0.16, 0xe0b86b], [1.1, 0.58, 0.16, 0x2f8f9d]].forEach(([px, py, pz, col]) => {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.14), new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 }));
+      pil.position.set(px, py, pz); pil.rotation.x = -0.25; pil.castShadow = true;
+      sofaGroup.add(pil);
+    });
+    sofaGroup.add(sBase1, sBase2, sBack1, sArm);
+    sofaGroup.position.set(-7.6, 0, 1.8);
+    sofaGroup.rotation.y = Math.PI / 2;
+    scene.add(sofaGroup);
+
+    // Sculpted Coffee Table + Ceramic Teapot
+    const coffeeTable = new THREE.Group();
+    const ctTop = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.07, 20), new THREE.MeshStandardMaterial({ color: 0xeae3d7, roughness: 0.45 }));
+    ctTop.position.y = 0.42; ctTop.castShadow = true;
+    const ctBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 0.4, 16), walnutMat);
+    ctBase.position.y = 0.2; ctBase.castShadow = true;
+    const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), tealAccentMat);
+    teapot.position.set(0.1, 0.55, 0); teapot.scale.set(1.1, 0.85, 1.1);
+    const cup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.09, 10), whiteCushionMat);
+    cup1.position.set(-0.22, 0.5, 0.15);
+    coffeeTable.add(ctTop, ctBase, teapot, cup1);
+    coffeeTable.position.set(-5.8, 0, 1.4);
+    scene.add(coffeeTable);
+
+    // 4. Designer Walnut Credenza + Framed Coastal Art + Warm Dome Lamp + Bookshelves
+    function addDesignerCredenza(cx, cz) {
+      const cg = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.72, 0.65), walnutMat);
+      body.position.y = 0.56; body.castShadow = true; body.receiveShadow = true;
+      [[-1.4, -0.22], [1.4, -0.22], [-1.4, 0.22], [1.4, 0.22]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.22, 6), brassMat);
+        leg.position.set(lx, 0.11, lz);
+        cg.add(leg);
+      });
+      // Brass Dome Table Lamp
+      const lStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.4, 8), brassMat);
+      lStem.position.set(-1.1, 1.12, 0);
+      const lShade = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), brassMat);
+      lShade.position.set(-1.1, 1.32, 0);
+      // Decorative Books & Vase
+      const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.34, 10), tealAccentMat);
+      vase.position.set(1.05, 1.09, 0);
+      for (let b = 0; b < 4; b++) {
+        const bk = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.055, 0.24), new THREE.MeshStandardMaterial({ color: [0x3b6e8c, 0xd4a345, 0xb94a3e, 0xeae3d7][b] }));
+        bk.position.set(0.2, 0.95 + b * 0.06, 0);
+        cg.add(bk);
+      }
+      cg.add(body, lStem, lShade, vase);
+      cg.position.set(cx, 0, cz);
+      scene.add(cg);
+    }
+    addDesignerCredenza(0, 9.8);
+
+    function addBookshelf(bx, bz) {
       const bg = new THREE.Group();
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.7, 0.52), trimMat);
-      frame.position.y = 1.35; frame.castShadow = true; frame.receiveShadow = true;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.75, 0.52), walnutMat);
+      frame.position.y = 1.375; frame.castShadow = true; frame.receiveShadow = true;
       bg.add(frame);
-      const bookColors = [0xb94a3e, 0x3b6e8c, 0xd4a345, 0x4b7d53, 0x845ec2];
+      const bookColors = [0xb94a3e, 0x3b6e8c, 0xd4a345, 0x2f8f9d, 0xf2e9dc];
       for (let row = 0; row < 3; row++) {
         for (let b = 0; b < 7; b++) {
           const bk = new THREE.Mesh(
             new THREE.BoxGeometry(0.18, 0.38 + (b % 3) * 0.06, 0.34),
-            new THREE.MeshStandardMaterial({ color: bookColors[(row + b) % bookColors.length], roughness: 0.75 })
+            new THREE.MeshStandardMaterial({ color: bookColors[(row + b) % bookColors.length], roughness: 0.72 })
           );
-          bk.position.set(-0.75 + b * 0.24, 0.58 + row * 0.74, 0.12);
+          bk.position.set(-0.75 + b * 0.24, 0.58 + row * 0.75, 0.12);
           bg.add(bk);
         }
       }
       bg.position.set(bx, 0, bz);
-      bg.rotation.y = ry;
       scene.add(bg);
     }
-    addBookshelf(-8.4, 9.6, 0);
-    addBookshelf(8.4, 9.6, 0);
+    addBookshelf(-7.8, 9.7);
+    addBookshelf(7.8, 9.7);
 
-    // Cozy Lounge Sofa + Coffee Table + Potted Plants
-    const sofaMat = new THREE.MeshStandardMaterial({ color: 0xc2986b, roughness: 0.88 });
-    const sofa = new THREE.Group();
-    const sBase = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.42, 0.95), sofaMat);
-    sBase.position.y = 0.25; sBase.castShadow = true;
-    const sBack = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.65, 0.22), sofaMat);
-    sBack.position.set(0, 0.68, 0.36); sBack.castShadow = true;
-    sofa.add(sBase, sBack);
-    sofa.position.set(-8.8, 0, -2.0);
-    sofa.rotation.y = Math.PI / 2;
-    scene.add(sofa);
-
-    // Potted Indoor Plants in corners
+    // Fluted Ceramic Planters with Lush Monstera-style Leaves
     function addPlant(px, pz) {
       const pg = new THREE.Group();
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.25, 0.52, 10), new THREE.MeshStandardMaterial({ color: 0xb66b47, roughness: 0.85 }));
-      pot.position.y = 0.26; pot.castShadow = true;
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.26, 0.58, 12), new THREE.MeshStandardMaterial({ color: 0xeee8dc, roughness: 0.75 }));
+      pot.position.y = 0.29; pot.castShadow = true;
       pg.add(pot);
-      for (let i = 0; i < 5; i++) {
-        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 7), leafMat2);
-        const a = (i * Math.PI * 2) / 5;
-        leaf.position.set(Math.cos(a) * 0.22, 0.72 + (i % 2) * 0.18, Math.sin(a) * 0.22);
-        leaf.scale.set(1.2, 0.7, 0.8);
+      for (let i = 0; i < 6; i++) {
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), palmLeafMat);
+        const a = (i * Math.PI * 2) / 6;
+        leaf.position.set(Math.cos(a) * 0.24, 0.78 + (i % 2) * 0.22, Math.sin(a) * 0.24);
+        leaf.scale.set(1.25, 0.65, 0.85);
         leaf.castShadow = true;
         pg.add(leaf);
       }
@@ -603,57 +750,46 @@
     }
     addPlant(-9.8, -9.8);
     addPlant(9.8, -9.8);
-    addPlant(9.8, 4.2);
+    addPlant(9.6, 4.2);
 
-    // Theme Switch (Sunlit Timber Villa vs Sunlit Minimalist Monochrome Pavilion)
+    // Theme Switch (Seaside Sunlight vs Minimalist Monochrome Coastal Pavilion)
     function applyTheme(theme) {
       if (theme === 'mono') {
-        scene.background.setHex(0xedf1f4);
-        scene.fog.color.setHex(0xedf1f4);
-        lawnMat.color.setHex(0xd4d9dd);
-        hillMat.color.setHex(0xbcc2c8);
-        deckMat.color.setHex(0xe2e2e2);
-        railMat.color.setHex(0x222222);
+        skyDome.visible = false;
+        scene.background.setHex(0xeef1f3);
+        scene.fog.color.setHex(0xeef1f3);
+        sandMat.color.setHex(0xdcdcdc);
+        oceanMat.color.setHex(0x2d2d2d);
+        deckMat.color.setHex(0xe4e4e4);
         indoorFloorMat.color.setHex(0xf5f5f5);
-        rugMat.color.setHex(0xd8d8d8);
+        rugOuterMat.color.setHex(0xdedede);
+        rugInnerMat.color.setHex(0x222222);
         wallMat.color.setHex(0xffffff);
-        trimMat.color.setHex(0x181818);
-        roofMat.color.setHex(0xf0f0f0);
-        tableRimMat.color.setHex(0x222222);
+        bronzeMat.color.setHex(0x141414);
+        roofMat.color.setHex(0xf2f2f2);
+        cedarMat.color.setHex(0x222222);
+        walnutMat.color.setHex(0x1d1d1d);
         tableSurfaceMat.color.setHex(0x111111);
       } else {
-        scene.background.setHex(0x9fd0ee);
-        scene.fog.color.setHex(0xb9dcf2);
-        lawnMat.color.setHex(0x6ca354);
-        hillMat.color.setHex(0x568d4a);
-        deckMat.color.setHex(0x9c6e44);
-        railMat.color.setHex(0x5c3c22);
-        indoorFloorMat.color.setHex(0x8f6642);
-        rugMat.color.setHex(0x7d362d);
-        wallMat.color.setHex(0xe6dac8);
-        trimMat.color.setHex(0x4b3321);
-        roofMat.color.setHex(0xd8c8b4);
-        tableRimMat.color.setHex(0x6b4325);
-        tableSurfaceMat.color.setHex(0x224232);
+        skyDome.visible = true;
+        scene.background.setHex(0x88c8ea);
+        scene.fog.color.setHex(0xb5dff4);
+        sandMat.color.setHex(0xe6cfa2);
+        oceanMat.color.setHex(0x1e8eb0);
+        deckMat.color.setHex(0xb98d61);
+        indoorFloorMat.color.setHex(0xc2986b);
+        rugOuterMat.color.setHex(0xdccbb4);
+        rugInnerMat.color.setHex(0x326b73);
+        wallMat.color.setHex(0xf4ede2);
+        bronzeMat.color.setHex(0x2b2520);
+        roofMat.color.setHex(0xf4ede2);
+        cedarMat.color.setHex(0x7a4e2c);
+        walnutMat.color.setHex(0x4f311c);
+        tableSurfaceMat.color.setHex(0x1a3a35);
       }
     }
 
-    // --- 3D Avatar Factory (Supports CC0 RobotExpressive.glb + Stylized Fallback) ---
-    let loadedGltf = null;
-    const avatarMixers = [];
-
-    if (typeof THREE.GLTFLoader !== 'undefined') {
-      const loader = new THREE.GLTFLoader();
-      loader.load(ROBOT_GLB_URL, (gltf) => {
-        loadedGltf = gltf;
-        // Upgrade existing avatars seamlessly
-        localAvatar.upgradeWithGltf();
-        for (const p of state.peers.values()) {
-          if (p.avatar) p.avatar.upgradeWithGltf();
-        }
-      }, undefined, () => {});
-    }
-
+    // --- Stylized Voxel/Geometric Character Model (Previous Version's Clean Model + Jump & MC Crouch) ---
     function createNameTagSprite(name, color, dimmed = false) {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 64;
@@ -686,21 +822,25 @@
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.7 });
       const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0d5be, roughness: 0.65 });
 
-      const fallbackGroup = new THREE.Group();
       const legGeo = new THREE.BoxGeometry(0.18, 0.55, 0.18);
       const legL = new THREE.Mesh(legGeo, darkMat); legL.position.set(-0.12, 0.275, 0); legL.castShadow = true;
       const legR = new THREE.Mesh(legGeo, darkMat); legR.position.set(0.12, 0.275, 0); legR.castShadow = true;
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.62, 0.28), bodyMat); torso.position.y = 0.88; torso.castShadow = true;
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.62, 0.28), bodyMat);
+      torso.position.y = 0.88; torso.castShadow = true;
+
       const armGeo = new THREE.BoxGeometry(0.15, 0.52, 0.16);
       const armL = new THREE.Mesh(armGeo, bodyMat); armL.position.set(-0.34, 0.88, 0); armL.castShadow = true;
       const armR = new THREE.Mesh(armGeo, bodyMat); armR.position.set(0.34, 0.88, 0); armR.castShadow = true;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), skinMat); head.position.y = 1.46; head.castShadow = true;
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), skinMat);
+      head.position.y = 1.46; head.castShadow = true;
       const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.04), darkMat); eyeL.position.set(-0.1, 1.48, -0.21);
       const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.04), darkMat); eyeR.position.set(0.1, 1.48, -0.21);
-      fallbackGroup.add(legL, legR, torso, armL, armR, head, eyeL, eyeR);
-      bodyGroup.add(fallbackGroup);
 
-      const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.65, side: THREE.DoubleSide });
+      bodyGroup.add(legL, legR, torso, armL, armR, head, eyeL, eyeR);
+
+      const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.68, side: THREE.DoubleSide });
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 24), ringMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.025;
@@ -709,50 +849,10 @@
       const avatarObj = {
         root,
         bodyGroup,
-        fallbackGroup,
         nameSprite: null,
-        curName: name,
-        curColor: colorHex,
-        mixer: null,
-        actions: {},
-        activeClip: '',
-        tintMat: null,
-        upgradeWithGltf() {
-          if (!loadedGltf || this.mixer || typeof THREE.SkeletonUtils === 'undefined') return;
-          const clone = THREE.SkeletonUtils.clone(loadedGltf.scene);
-          clone.scale.setScalar(0.43);
-          clone.rotation.y = Math.PI; // Robot faces +Z by default, flip to face -Z
-          clone.traverse((obj) => {
-            if (obj.isMesh) {
-              obj.castShadow = true;
-              obj.receiveShadow = true;
-              if (obj.material && obj.material.name && obj.material.name.includes('Main')) {
-                obj.material = obj.material.clone();
-                obj.material.color.set(this.curColor);
-                this.tintMat = obj.material;
-              }
-            }
-          });
-          fallbackGroup.visible = false;
-          bodyGroup.add(clone);
-
-          const mixer = new THREE.AnimationMixer(clone);
-          this.mixer = mixer;
-          avatarMixers.push(mixer);
-          loadedGltf.animations.forEach((clip) => {
-            this.actions[clip.name] = mixer.clipAction(clip);
-          });
-          if (this.actions.Idle) {
-            this.actions.Idle.play();
-            this.activeClip = 'Idle';
-          }
-        },
         updateAppearance(newName, newColor, dimmed = false) {
-          this.curName = newName;
-          this.curColor = newColor;
           bodyMat.color.set(newColor);
           ringMat.color.set(newColor);
-          if (this.tintMat) this.tintMat.color.set(newColor);
           if (this.nameSprite) {
             root.remove(this.nameSprite);
             this.nameSprite.material.map.dispose();
@@ -764,37 +864,18 @@
           }
         },
         updatePose(walkPhase, moving, crouching, inAir) {
-          // Minecraft-style crouch drop & forward lean!
-          const targetY = crouching ? -0.34 : 0;
-          const targetLean = crouching ? -0.28 : 0;
+          const targetY = crouching ? -0.32 : 0;
+          const targetLean = crouching ? -0.26 : 0;
           bodyGroup.position.y += (targetY - bodyGroup.position.y) * 0.25;
           bodyGroup.rotation.x += (targetLean - bodyGroup.rotation.x) * 0.25;
-          bodyGroup.scale.y += ((crouching ? 0.82 : 1.0) - bodyGroup.scale.y) * 0.25;
-          if (this.nameSprite) {
-            this.nameSprite.position.y = crouching ? 1.75 : 2.25;
-          }
+          bodyGroup.scale.y += ((crouching ? 0.84 : 1.0) - bodyGroup.scale.y) * 0.25;
+          if (this.nameSprite) this.nameSprite.position.y = crouching ? 1.78 : 2.25;
 
-          if (this.mixer) {
-            let nextClip = 'Idle';
-            if (inAir && this.actions.Jump) nextClip = 'Jump';
-            else if (moving && this.actions.Walking) nextClip = crouching ? 'Walking' : 'Running';
-            else if (crouching && this.actions.Sitting) nextClip = 'Sitting';
-
-            if (!this.actions[nextClip]) nextClip = 'Idle';
-            if (nextClip !== this.activeClip && this.actions[nextClip]) {
-              const prev = this.actions[this.activeClip];
-              const next = this.actions[nextClip];
-              next.reset().fadeIn(0.15).play();
-              if (prev) prev.fadeOut(0.15);
-              this.activeClip = nextClip;
-            }
-          } else {
-            const swing = moving ? Math.sin(walkPhase) * (crouching ? 0.35 : 0.55) : 0;
-            legL.rotation.x = swing;
-            legR.rotation.x = -swing;
-            armL.rotation.x = -swing * 0.8;
-            armR.rotation.x = swing * 0.8;
-          }
+          const swing = inAir ? 0.42 : (moving ? Math.sin(walkPhase) * (crouching ? 0.35 : 0.58) : 0);
+          legL.rotation.x = swing;
+          legR.rotation.x = -swing;
+          armL.rotation.x = inAir ? -0.75 : -swing * 0.8;
+          armR.rotation.x = inAir ? -0.75 : swing * 0.8;
         }
       };
 
@@ -802,7 +883,6 @@
         avatarObj.nameSprite = createNameTagSprite(name, colorHex, false);
         root.add(avatarObj.nameSprite);
       }
-      if (loadedGltf) avatarObj.upgradeWithGltf();
       return avatarObj;
     }
 
@@ -1024,25 +1104,24 @@
     window.addEventListener('resize', resize);
     resize();
 
-    // --- Collision & Ground Height (Supports Walking Outdoors & Jumping onto the Table!) ---
+    // --- Collision & Ground Height (Includes Beach Shoreline!) ---
     function getGroundHeight(x, z, currentY) {
-      // Top of central gaming table if player jumped onto it
       if (Math.hypot(x, z) <= TABLE_RADIUS && currentY >= TABLE_TOP_Y - 0.22) {
         return TABLE_TOP_Y;
       }
-      // Outdoor wooden terrace
-      if (Math.abs(x) <= 7.7 && z <= -HOUSE_HALF && z >= -18.0) {
+      if (Math.abs(x) <= 8.55 && z <= -HOUSE_HALF && z >= -18.3) {
         return 0.14;
+      }
+      if (z < -18.3) {
+        return Math.max(-0.32, -0.04 - Math.max(0, -18.3 - z) * 0.048);
       }
       return 0;
     }
 
     function resolveHorizontalCollisions(nx, nz, prevX, prevZ, y) {
-      // Outer world grass bounds
-      nx = Math.max(-42, Math.min(42, nx));
-      nz = Math.max(-42, Math.min(42, nz));
+      nx = Math.max(-44, Math.min(44, nx));
+      nz = Math.max(-25.2, Math.min(40, nz)); // Walk right up to the ocean water's edge!
 
-      // Central table side collision when below table top
       if (y < TABLE_TOP_Y - 0.22) {
         const r = Math.hypot(nx, nz);
         if (r < 3.65 && r > 0.001) {
@@ -1051,26 +1130,21 @@
         }
       }
 
-      // House walls with OPEN North doorway (|x| <= DOOR_HALF_W at z = -HOUSE_HALF)
       const wallPad = 0.45;
       const wasInside = Math.abs(prevX) < HOUSE_HALF && Math.abs(prevZ) < HOUSE_HALF;
 
       if (wasInside) {
-        // East, West, South walls are solid
         nx = Math.max(-HOUSE_HALF + wallPad, Math.min(HOUSE_HALF - wallPad, nx));
         nz = Math.min(HOUSE_HALF - wallPad, nz);
-        // North wall is solid except inside doorway width!
         if (nz < -HOUSE_HALF + wallPad && Math.abs(nx) > DOOR_HALF_W - 0.35) {
           nz = -HOUSE_HALF + wallPad;
         }
       } else {
-        // Outside: prevent walking through solid outer walls except through doorway
         const inHouseX = Math.abs(nx) < HOUSE_HALF + wallPad;
         const inHouseZ = Math.abs(nz) < HOUSE_HALF + wallPad;
         if (inHouseX && inHouseZ) {
           const throughDoor = prevZ <= -HOUSE_HALF + wallPad && Math.abs(nx) <= DOOR_HALF_W - 0.35;
           if (!throughDoor) {
-            // Push back outside
             if (Math.abs(prevX) >= HOUSE_HALF + wallPad) nx = Math.sign(prevX) * (HOUSE_HALF + wallPad);
             if (Math.abs(prevZ) >= HOUSE_HALF + wallPad) nz = Math.sign(prevZ) * (HOUSE_HALF + wallPad);
           }
@@ -1079,7 +1153,7 @@
       return { x: nx, z: nz };
     }
 
-    // --- Input Handling (Keyboard + Drag + Joystick + Jump + Crouch) ---
+    // --- Input Handling ---
     const keys = new Set();
     const joyVec = { x: 0, y: 0 };
 
@@ -1090,7 +1164,6 @@
         SFX.play('jump');
       }
     }
-
     function setCrouch(next) {
       state.crouching = Boolean(next);
       el.btnCrouch.classList.toggle('active', state.crouching);
@@ -1115,10 +1188,7 @@
 
     let draggingCam = false;
     let lastCamPtr = { x: 0, y: 0 };
-    el.canvas.addEventListener('pointerdown', (e) => {
-      draggingCam = true;
-      lastCamPtr = { x: e.clientX, y: e.clientY };
-    });
+    el.canvas.addEventListener('pointerdown', (e) => { draggingCam = true; lastCamPtr = { x: e.clientX, y: e.clientY }; });
     window.addEventListener('pointermove', (e) => {
       if (!draggingCam) return;
       const dx = e.clientX - lastCamPtr.x;
@@ -1130,16 +1200,13 @@
     window.addEventListener('pointerup', () => { draggingCam = false; });
 
     el.canvas.addEventListener('wheel', (e) => {
-      if (state.viewMode === 'third') {
-        state.camDist = Math.max(2.8, Math.min(10.5, state.camDist + e.deltaY * 0.003));
-      }
+      if (state.viewMode === 'third') state.camDist = Math.max(2.8, Math.min(10.5, state.camDist + e.deltaY * 0.003));
     }, { passive: true });
 
     let joyPointerId = null;
     function updateJoystick(cx0, cy0) {
       const rect = el.joystickBase.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
+      const cx = rect.left + rect.width / 2; const cy = rect.top + rect.height / 2;
       const maxR = rect.width * 0.36;
       let dx = cx0 - cx; let dy = cy0 - cy;
       const dist = Math.hypot(dx, dy);
@@ -1162,26 +1229,43 @@
     el.joystickBase.addEventListener('pointerup', resetJoy);
     el.joystickBase.addEventListener('pointercancel', resetJoy);
 
-    // --- Main Loop ---
+    // --- Main Render & Animation Loop ---
     let lastTime = performance.now();
     let stepTimer = 0;
 
     function tick(now) {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
+      const sec = now * 0.001;
 
-      // Update GLTF animation mixers
-      avatarMixers.forEach((m) => m.update(dt));
+      // Animate Ocean Waves & Foam
+      const posAttr = oceanGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i);
+        const wave = Math.sin(vx * 0.16 + sec * 1.4) * 0.14 + Math.cos(vz * 0.22 + sec * 1.1) * 0.12;
+        posAttr.setY(i, oceanBaseY[i] + wave);
+      }
+      posAttr.needsUpdate = true;
+      oceanGeo.computeVertexNormals();
+      foamStrip.position.z = -24.7 + Math.sin(sec * 1.2) * 0.45;
+      foamMat.opacity = 0.48 + Math.sin(sec * 1.2) * 0.22;
 
-      // Gentle drifting clouds
+      // Swaying Palms, Sailboats & Drifting Clouds
+      palms.forEach((p) => { p.crown.rotation.z = Math.sin(sec * 1.3 + p.phase) * 0.045; });
+      sailboats.forEach((sb) => {
+        sb.mesh.position.x += sb.speed * dt;
+        sb.mesh.position.y = -0.22 + Math.sin(sec * 1.5 + sb.baseZ) * 0.06;
+        if (sb.mesh.position.x > 65) sb.mesh.position.x = -65;
+        if (sb.mesh.position.x < -65) sb.mesh.position.x = 65;
+      });
       clouds.forEach((c) => {
         c.position.x += dt * 0.35;
-        if (c.position.x > 55) c.position.x = -55;
+        if (c.position.x > 65) c.position.x = -65;
       });
 
       // Horizontal Movement
-      let moveFwd = -joyVec.y;
-      let moveRight = joyVec.x;
+      let moveFwd = -joyVec.y; let moveRight = joyVec.x;
       if (keys.has('w') || keys.has('arrowup')) moveFwd += 1;
       if (keys.has('s') || keys.has('arrowdown')) moveFwd -= 1;
       if (keys.has('d') || keys.has('arrowright')) moveRight += 1;
@@ -1223,13 +1307,11 @@
         state.onGround = false;
       }
 
-      // Local Avatar Transform & Pose
       localAvatar.root.position.set(state.pos.x, state.pos.y, state.pos.z);
       localAvatar.root.rotation.y = state.yaw;
       localAvatar.root.visible = state.viewMode === 'third';
       localAvatar.updatePose(state.walkPhase, state.isMoving, state.crouching, !state.onGround);
 
-      // Remote Peers Interpolation
       for (const peer of state.peers.values()) {
         if (!peer.avatar) continue;
         peer.x += (peer.targetX - peer.x) * 0.18;
@@ -1245,7 +1327,6 @@
         peer.avatar.updatePose(peer.walkPhase || 0, peer.moving, Boolean(peer.crouching), peer.y > 0.2);
       }
 
-      // Camera (1st-person lowers eye level cleanly when crouching!)
       const sinY = Math.sin(state.yaw); const cosY = Math.cos(state.yaw);
       const eyeOffset = state.crouching ? 1.24 : 1.66;
       if (state.viewMode === 'first') {
@@ -1266,7 +1347,6 @@
         camera.lookAt(state.pos.x, state.pos.y + (state.crouching ? 1.0 : 1.32), state.pos.z);
       }
 
-      // Dice on Table Animation
       if (diceAnimState) {
         const t = Math.min((now - diceAnimState.startTime) / diceAnimState.duration, 1);
         const easeOut = 1 - Math.pow(1 - t, 3);
@@ -1550,7 +1630,7 @@
 
     setConnStatus('connecting', '连接中');
     const broker = BROKER_URLS[state.brokerIndex % BROKER_URLS.length];
-    const client = mqtt.connect(broker, { clientId: 'r3d2_' + Math.random().toString(16).slice(2, 10), clean: true, connectTimeout: 8000, reconnectPeriod: 4000 });
+    const client = mqtt.connect(broker, { clientId: 'r3d3_' + Math.random().toString(16).slice(2, 10), clean: true, connectTimeout: 8000, reconnectPeriod: 4000 });
     state.mqttClient = client;
 
     client.on('connect', () => {
@@ -1582,11 +1662,26 @@
   function applyThemeUI() {
     document.body.classList.toggle('theme-mono', state.theme === 'mono');
     document.body.classList.toggle('theme-timber', state.theme !== 'mono');
-    el.themeLabel.textContent = state.theme === 'mono' ? '黑白极简' : '阳光木屋';
+    el.themeLabel.textContent = state.theme === 'mono' ? '黑白极简' : '海滨日光';
     World3D.applyTheme(state.theme);
   }
+  function applyHandModeUI() {
+    document.body.classList.remove('hand-split', 'hand-right', 'hand-left');
+    document.body.classList.add(`hand-${state.handMode}`);
+    const labels = { split: '双手', right: '全右手', left: '全左手' };
+    el.handModeLabel.textContent = labels[state.handMode] || '双手';
+  }
 
-  // --- Collapsible Top & Bottom UI Bindings ---
+  // --- UI Bindings ---
+  el.btnToggleHand.addEventListener('click', () => {
+    const order = ['split', 'right', 'left'];
+    state.handMode = order[(order.indexOf(state.handMode) + 1) % order.length];
+    localStorage.setItem('trpg3d_hand', state.handMode);
+    applyHandModeUI();
+    const hints = { split: '双手模式：左摇杆 · 右跳蹲', right: '全右手模式：摇杆与跳蹲全在右', left: '全左手模式：摇杆与跳蹲全在左' };
+    showToast(hints[state.handMode]);
+  });
+
   el.btnTopDrawer.addEventListener('click', () => {
     const open = el.topDrawer.classList.toggle('hidden');
     el.topArrow.textContent = open ? '▼' : '▲';
@@ -1674,7 +1769,7 @@
   });
 
   el.btnCopyInvite.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(window.location.href); showToast('已复制 3D 小屋邀请链接'); }
+    try { await navigator.clipboard.writeText(window.location.href); showToast('已复制海滨别墅邀请链接'); }
     catch (_) { showToast(`房间号：${state.roomId}`); }
   });
 
@@ -1688,7 +1783,6 @@
     if (next) { el.roomModal.classList.add('hidden'); connectRoom(next); showToast(`已进入房间 ${state.roomId}`); }
   });
 
-  // Throttled position broadcast
   let lastSent = { x: state.pos.x, y: 0, z: state.pos.z, yaw: state.yaw, moving: false, crouching: false, ts: 0 };
   setInterval(() => {
     const now = Date.now();
@@ -1708,6 +1802,7 @@
   }, 100);
 
   applyThemeUI();
+  applyHandModeUI();
   const params = new URLSearchParams(window.location.search);
   connectRoom(params.get('room') || generateRoomCode());
 })();

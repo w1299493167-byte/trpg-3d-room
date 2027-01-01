@@ -149,6 +149,7 @@ body {
   font-size: 0.95rem;
   font-weight: 700;
   padding: 8px 14px;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.12s ease;
 }
@@ -419,57 +420,69 @@ body.theme-mono .name-input-group input {
   font-weight: 800;
 }
 
-/* Reserved Bottom-Left Movement Controls (Joystick + Jump + Crouch) */
-.movement-dock {
+/* Movement & Action Docks: Higher up (bottom: 108px) & Larger, Supporting Split / Right-Hand / Left-Hand */
+.movement-dock,
+.action-dock {
   position: fixed;
-  left: 14px;
-  bottom: 14px;
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
+  bottom: 108px;
   z-index: 18;
+  transition: left 0.18s ease, right 0.18s ease;
 }
 
+.action-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Split Mode (Default): Joystick Left, Jump/Crouch Right */
+body.hand-split .movement-dock { left: 18px; right: auto; }
+body.hand-split .action-dock { right: 18px; left: auto; }
+
+/* Full Right-Hand Mode: Both Joystick and Jump/Crouch on Right */
+body.hand-right .movement-dock { right: 18px; left: auto; }
+body.hand-right .action-dock { right: 164px; left: auto; }
+
+/* Full Left-Hand Mode: Both Joystick and Jump/Crouch on Left */
+body.hand-left .movement-dock { left: 18px; right: auto; }
+body.hand-left .action-dock { left: 164px; right: auto; }
+
 .joystick-base {
-  width: 104px;
-  height: 104px;
+  width: 132px;
+  height: 132px;
   border-radius: 50%;
   background: var(--hud-bg);
-  border: 2px solid var(--hud-border);
+  border: 2.5px solid var(--hud-border);
   position: relative;
   touch-action: none;
   display: grid;
   place-items: center;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 .joystick-knob {
-  width: 44px;
-  height: 44px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
 
-.action-buttons-col {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .move-action-btn {
-  width: 50px;
-  height: 48px;
-  border-radius: 14px;
-  border: 1.5px solid var(--hud-border);
+  width: 60px;
+  height: 56px;
+  border-radius: 16px;
+  border: 2px solid var(--hud-border);
   background: var(--hud-bg);
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
   color: var(--hud-text);
   font-family: inherit;
-  font-size: 1.05rem;
+  font-size: 1.15rem;
   font-weight: 800;
   cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
   transition: transform 0.1s ease, background 0.15s ease;
 }
 
@@ -483,15 +496,22 @@ body.theme-mono .name-input-group input {
   border-color: var(--accent);
 }
 
-/* Bottom-Right Collapsible Dice Popup */
+/* Bottom-Center Collapsible Dice Popup */
 .dice-dock-wrap {
   position: fixed;
-  right: 14px;
+  left: 0;
+  right: 0;
   bottom: 14px;
   z-index: 19;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
+  pointer-events: none;
+}
+
+.dice-toggle-fab,
+.dice-popup {
+  pointer-events: auto;
 }
 
 .dice-toggle-fab {
@@ -499,7 +519,7 @@ body.theme-mono .name-input-group input {
   color: var(--accent-ink);
   border: none;
   border-radius: 999px;
-  padding: 12px 20px;
+  padding: 12px 22px;
   font-family: inherit;
   font-size: 1.05rem;
   font-weight: 800;
@@ -516,7 +536,7 @@ body.theme-mono .name-input-group input {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: min(560px, calc(100vw - 210px));
+  width: min(540px, calc(100vw - 440px));
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
 }
 
@@ -702,28 +722,55 @@ body.theme-mono .formula-inline input {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
 }
 
-/* Mobile Layout: Popup floats cleanly ABOVE the reserved movement dock so joystick/jump/crouch are NEVER covered */
-@media (max-width: 780px) {
+/* Mobile Layout: Compact single-row topbar buttons, banner below topbar, dice popup cleanly above raised movement docks */
+@media (max-width: 900px) {
+  .hud-topbar {
+    gap: 6px;
+  }
+  .topbar-right {
+    gap: 6px;
+  }
+  .hud-topbar .hud-btn {
+    padding: 6px 9px;
+    font-size: 0.82rem;
+    border-radius: 10px;
+  }
   .result-banner,
   .top-drawer,
   .log-drawer,
   .toast {
-    top: 116px;
+    top: 100px;
   }
+  .movement-dock,
+  .action-dock {
+    bottom: 104px;
+  }
+  body.hand-split .movement-dock { left: 14px; }
+  body.hand-split .action-dock { right: 14px; }
+  body.hand-right .movement-dock { right: 14px; }
+  body.hand-right .action-dock { right: 148px; }
+  body.hand-left .movement-dock { left: 14px; }
+  body.hand-left .action-dock { left: 148px; }
+
   .joystick-base {
-    width: 92px;
-    height: 92px;
+    width: 122px;
+    height: 122px;
+  }
+  .joystick-knob {
+    width: 52px;
+    height: 52px;
   }
   .move-action-btn {
-    width: 46px;
-    height: 43px;
-    font-size: 1rem;
+    width: 56px;
+    height: 54px;
+    font-size: 1.1rem;
   }
   .dice-popup {
     position: fixed;
     left: 12px;
     right: 12px;
-    bottom: 128px;
+    bottom: 242px;
+    top: auto;
     width: auto;
   }
   .dice-buttons {
