@@ -54,6 +54,9 @@
     localVolume: Number(localStorage.getItem('trpg3d_volume') ?? 70),
     ncmWorkerUrl: localStorage.getItem('trpg3d_ncm_worker') || 'https://trpg-3d-ncm-proxy-1054353031014.asia-east1.run.app',
     ncmCookie: localStorage.getItem('trpg3d_ncm_cookie') || '',
+    ncmPlaylists: [],
+    ncmCurrentPlaylistTitle: '',
+    ncmCurrentTracks: [],
     lyrics3dEnabled: true,
     music: { playing: false, title: '', artist: '', url: '', lrc: '', lines: [], offsetSec: 0, playAtMs: 0 },
     allowGuestScreen: false,
@@ -132,6 +135,8 @@
     ncmSearchInput: document.getElementById('ncm-search-input'),
     btnNcmSearch: document.getElementById('btn-ncm-search'),
     btnNcmPlaylists: document.getElementById('btn-ncm-playlists'),
+    btnScreenPlaylist: document.getElementById('btn-screen-playlist'),
+    ncmPlaylistBar: document.getElementById('ncm-playlist-bar'),
     ncmTrackList: document.getElementById('ncm-track-list'),
     directAudioTitle: document.getElementById('direct-audio-title'),
     directAudioUrl: document.getElementById('direct-audio-url'),
@@ -2405,6 +2410,82 @@
       img.src = dataUrl;
     }
 
+    function setBigScreenPlaylist(title, tracks, activeTitle) {
+      const grad = scCtx.createLinearGradient(0, 0, 1280, 720);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(1, '#1e293b');
+      scCtx.fillStyle = grad;
+      scCtx.fillRect(0, 0, 1280, 720);
+
+      scCtx.strokeStyle = 'rgba(255,255,255,0.18)';
+      scCtx.lineWidth = 4;
+      scCtx.strokeRect(22, 22, 1236, 676);
+
+      // Header
+      scCtx.fillStyle = '#fbbf24';
+      scCtx.font = '700 32px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      scCtx.textAlign = 'left';
+      scCtx.textBaseline = 'top';
+      const headTitle = `♪ 房间歌单 · ${String(title || '网易云歌单').slice(0, 26)}`;
+      scCtx.fillText(headTitle, 58, 48);
+
+      if (activeTitle) {
+        scCtx.fillStyle = '#38bdf8';
+        scCtx.textAlign = 'right';
+        scCtx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        scCtx.fillText(`▶ 正在播放：${String(activeTitle).slice(0, 22)}`, 1222, 54);
+        scCtx.textAlign = 'left';
+      }
+
+      // Divider
+      scCtx.fillStyle = 'rgba(255,255,255,0.14)';
+      scCtx.fillRect(58, 102, 1164, 2);
+
+      const list = Array.isArray(tracks) ? tracks.slice(0, 12) : [];
+      if (list.length === 0) {
+        scCtx.fillStyle = 'rgba(255,255,255,0.65)';
+        scCtx.font = '600 28px -apple-system, sans-serif';
+        scCtx.fillText('歌单暂无歌曲', 58, 150);
+      } else {
+        const colW = 562;
+        list.forEach((t, idx) => {
+          const col = idx < 6 ? 0 : 1;
+          const row = idx % 6;
+          const x = 58 + col * (colW + 40);
+          const y = 126 + row * 86;
+          const isCurrent = activeTitle && t.name === activeTitle;
+
+          scCtx.fillStyle = isCurrent ? 'rgba(56, 189, 248, 0.22)' : 'rgba(255, 255, 255, 0.06)';
+          scCtx.fillRect(x, y, colW, 72);
+          if (isCurrent) {
+            scCtx.strokeStyle = '#38bdf8';
+            scCtx.lineWidth = 2;
+            scCtx.strokeRect(x, y, colW, 72);
+          }
+
+          scCtx.fillStyle = isCurrent ? '#38bdf8' : 'rgba(255,255,255,0.55)';
+          scCtx.font = '700 22px -apple-system, sans-serif';
+          scCtx.fillText(`${String(idx + 1).padStart(2, '0')}`, x + 16, y + 23);
+
+          scCtx.fillStyle = isCurrent ? '#ffffff' : '#f1f5f9';
+          scCtx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+          scCtx.fillText(String(t.name || '').slice(0, 18), x + 64, y + 12);
+
+          scCtx.fillStyle = 'rgba(255,255,255,0.65)';
+          scCtx.font = '500 18px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+          scCtx.fillText(String(t.artist || '').slice(0, 24), x + 64, y + 43);
+        });
+      }
+
+      scCtx.fillStyle = 'rgba(255,255,255,0.5)';
+      scCtx.font = '500 20px -apple-system, sans-serif';
+      scCtx.fillText('打开「影音 -> 大屏幕 -> 放大查看」可高清浏览与复制歌单', 58, 654);
+
+      screenDisplayMat.map = screenCanvasTex;
+      screenCanvasTex.needsUpdate = true;
+      screenDisplayMat.needsUpdate = true;
+    }
+
     let videoTex = null;
     function setBigScreenVideo(videoEl) {
       if (videoTex) { try { videoTex.dispose(); } catch (_) {} }
@@ -2472,7 +2553,7 @@
     return {
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
       scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
-      update3DLyrics, setBigScreenText, setBigScreenImage, setBigScreenVideo, clearBigScreen
+      update3DLyrics, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen
     };
   })();
 
@@ -2781,6 +2862,7 @@
           broadcastMessage({ type: 'screen_perm', senderId: clientId, allow: state.allowGuestScreen, ts: Date.now() });
           if (state.music.url) broadcastMusicSync();
           if (state.screen.mode === 'text') broadcastMessage({ type: 'screen_text', senderId: clientId, text: state.screen.text, ts: Date.now() });
+          else if (state.screen.mode === 'playlist') broadcastMessage({ type: 'screen_playlist', senderId: clientId, title: state.screen.playlistTitle, tracks: state.screen.playlistTracks, activeTitle: state.music.title, ts: Date.now() });
           else if (state.screen.mode === 'video' && state.screen.videoUrl) broadcastVideoSync();
           else if (state.screen.mode === 'image' && state.screen.imageData) broadcastImageChunks(state.screen.imageData);
         }
@@ -2805,11 +2887,16 @@
       }
     } else if (msg.type === 'music_sync') {
       applyIncomingMusic(msg);
+      if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
+        World3D.setBigScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, state.music.title);
+      }
     } else if (msg.type === 'screen_perm') {
       state.allowGuestScreen = Boolean(msg.allow);
       applyScreenPermUI();
     } else if (msg.type === 'screen_text') {
       applyScreenText(msg.text || '', false);
+    } else if (msg.type === 'screen_playlist') {
+      applyScreenPlaylist(msg.title || '网易云歌单', msg.tracks || [], msg.activeTitle || state.music.title, false);
     } else if (msg.type === 'screen_clear') {
       applyScreenClear(false);
     } else if (msg.type === 'screen_img_chunk') {
@@ -3441,75 +3528,200 @@
     localStorage.setItem('trpg3d_ncm_worker', state.ncmWorkerUrl);
   });
 
-  async function ncmFetch(path) {
+  function cleanNcmCookie(raw) {
+    return String(raw || '')
+      .split(/,(?=[^;]+=[^;]+)/)
+      .map((part) => part.split(';')[0].trim())
+      .filter((kv) => kv && !/^(Max-Age|Expires|Path|Domain|SameSite|HTTPOnly|Secure)=?/i.test(kv))
+      .join('; ');
+  }
+
+  async function ncmFetch(path, opts = {}) {
     const base = state.ncmWorkerUrl.trim().replace(/\/$/, '');
-    if (!base) throw new Error('请先填写 Cloudflare Worker 地址');
+    if (!base) throw new Error('请先填写代理地址');
     const headers = {};
-    if (state.ncmCookie) headers['X-NCM-Cookie'] = state.ncmCookie;
-    const res = await fetch(base + path, { headers });
+    if (!opts.skipCookie && state.ncmCookie) headers['X-NCM-Cookie'] = state.ncmCookie;
+    const res = await fetch(base + path, { headers, cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
 
+  function applyScreenPlaylist(title, tracks, activeTitle, broadcast = false) {
+    screenVideoEl.pause();
+    const compactTracks = (Array.isArray(tracks) ? tracks : []).slice(0, 14).map((t) => ({
+      id: t.id,
+      name: t.name || '未知歌曲',
+      artist: t.artist || (t.ar || t.artists || []).map((a) => a.name).join('/') || '未知歌手'
+    }));
+    state.screen = {
+      mode: 'playlist',
+      text: '',
+      imageData: '',
+      videoUrl: '',
+      playlistTitle: String(title || '网易云歌单'),
+      playlistTracks: compactTracks,
+      playing: false,
+      offsetSec: 0,
+      playAtMs: 0
+    };
+    World3D.setBigScreenPlaylist(state.screen.playlistTitle, compactTracks, activeTitle || state.music.title);
+    if (broadcast) {
+      broadcastMessage({
+        type: 'screen_playlist',
+        senderId: clientId,
+        title: state.screen.playlistTitle,
+        tracks: compactTracks,
+        activeTitle: activeTitle || state.music.title,
+        ts: Date.now()
+      });
+    }
+  }
+
+  function renderNcmTracks(songs, listTitle) {
+    if (listTitle) state.ncmCurrentPlaylistTitle = listTitle;
+    if (!songs || songs.length === 0) {
+      state.ncmCurrentTracks = [];
+      el.ncmTrackList.innerHTML = '<span class="ban-empty">未找到相关歌曲</span>';
+      el.btnScreenPlaylist.classList.add('hidden');
+      return;
+    }
+    state.ncmCurrentTracks = songs.slice(0, 20).map((s) => ({
+      id: s.id,
+      name: s.name || '未知歌曲',
+      artist: (s.ar || s.artists || []).map((a) => a.name).join('/') || '未知歌手'
+    }));
+    el.ncmTrackList.innerHTML = state.ncmCurrentTracks.map((s) => {
+      return `<button type="button" class="ncm-track-item" data-song-id="${s.id}" data-song-name="${escapeHtml(s.name)}" data-song-artist="${escapeHtml(s.artist)}"><div class="ncm-track-info"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(s.artist)}</span></div><span>▶</span></button>`;
+    }).join('');
+    if (state.isHost) el.btnScreenPlaylist.classList.remove('hidden');
+  }
+
+  function renderPlaylistChips(playlists, activeId) {
+    if (!playlists || playlists.length === 0) {
+      el.ncmPlaylistBar.classList.add('hidden');
+      el.ncmPlaylistBar.innerHTML = '';
+      return;
+    }
+    el.ncmPlaylistBar.classList.remove('hidden');
+    el.ncmPlaylistBar.innerHTML = playlists.slice(0, 12).map((pl) => {
+      const act = String(pl.id) === String(activeId) ? ' active' : '';
+      return `<button type="button" class="ncm-playlist-chip${act}" data-playlist-id="${pl.id}" data-playlist-name="${escapeHtml(pl.name)}">${escapeHtml(pl.name)}</button>`;
+    }).join('');
+  }
+
+  async function selectNcmPlaylist(playlistId, playlistName, autoCast = false) {
+    renderPlaylistChips(state.ncmPlaylists, playlistId);
+    const tracksRes = await ncmFetch(`/playlist/track/all?id=${encodeURIComponent(playlistId)}&limit=20&timestamp=${Date.now()}`);
+    const songs = tracksRes?.songs || [];
+    renderNcmTracks(songs, playlistName || '网易云歌单');
+    if (autoCast || state.screen.mode === 'playlist') {
+      applyScreenPlaylist(state.ncmCurrentPlaylistTitle, state.ncmCurrentTracks, state.music.title, true);
+    }
+  }
+
+  async function loadNcmPlaylists(autoCast = false) {
+    const status = await ncmFetch(`/login/status?timestamp=${Date.now()}`);
+    const uid = status?.data?.account?.id || status?.data?.profile?.userId;
+    if (!uid) throw new Error('登录状态未生效，请重新扫码');
+    const nick = status?.data?.profile?.nickname;
+    if (nick) el.btnNcmQr.textContent = `${nick.slice(0, 6)}·重扫`;
+    const pls = await ncmFetch(`/user/playlist?uid=${uid}&limit=12&timestamp=${Date.now()}`);
+    state.ncmPlaylists = pls?.playlist || [];
+    if (state.ncmPlaylists.length === 0) {
+      renderPlaylistChips([], null);
+      renderNcmTracks([], '');
+      showToast('账号下暂无歌单');
+      return;
+    }
+    const first = state.ncmPlaylists[0];
+    await selectNcmPlaylist(first.id, first.name, autoCast);
+  }
+
+  el.ncmPlaylistBar.addEventListener('click', async (e) => {
+    const chip = e.target.closest('[data-playlist-id]');
+    if (!chip || !state.isHost) return;
+    try {
+      await selectNcmPlaylist(chip.getAttribute('data-playlist-id'), chip.getAttribute('data-playlist-name'), state.screen.mode === 'playlist');
+    } catch (err) {
+      showToast(`切换歌单失败：${err.message}`);
+    }
+  });
+
+  el.btnScreenPlaylist.addEventListener('click', () => {
+    if (!state.isHost) { showToast('仅房主可投屏歌单'); return; }
+    if (!state.ncmCurrentTracks.length) { showToast('当前没有可投屏的歌单'); return; }
+    applyScreenPlaylist(state.ncmCurrentPlaylistTitle || '网易云歌单', state.ncmCurrentTracks, state.music.title, true);
+    showToast('已将歌单投屏到房间大屏幕');
+  });
+
   let qrPollTimer = null;
+  let qrPollBusy = false;
   el.btnNcmQr.addEventListener('click', async () => {
     if (!state.isHost) { showToast('仅房主可授权网易云'); return; }
     if (qrPollTimer) { clearInterval(qrPollTimer); qrPollTimer = null; }
+    qrPollBusy = false;
     if (!state.ncmWorkerUrl.trim()) {
-      showToast('请先填入你的 Cloudflare Worker 地址');
+      showToast('请先填入代理地址');
       el.ncmWorkerUrl.focus();
       return;
     }
     try {
       el.ncmQrBox.classList.remove('hidden');
       el.ncmQrStatus.textContent = '正在生成二维码...';
-      const keyData = await ncmFetch(`/login/qr/key?ts=${Date.now()}`);
+      const keyData = await ncmFetch(`/login/qr/key?timestamp=${Date.now()}`, { skipCookie: true });
       const unikey = keyData?.data?.unikey;
       if (!unikey) throw new Error('获取 unikey 失败');
-      const qrData = await ncmFetch(`/login/qr/create?key=${encodeURIComponent(unikey)}&qrimg=true&ts=${Date.now()}`);
+      const qrData = await ncmFetch(`/login/qr/create?key=${encodeURIComponent(unikey)}&qrimg=true&timestamp=${Date.now()}`, { skipCookie: true });
       el.ncmQrImg.src = qrData?.data?.qrimg || '';
       el.ncmQrStatus.textContent = '请用网易云 App 扫码授权';
       qrPollTimer = setInterval(async () => {
+        if (qrPollBusy) return;
+        qrPollBusy = true;
         try {
-          const chk = await ncmFetch(`/login/qr/check?key=${encodeURIComponent(unikey)}&ts=${Date.now()}`);
-          if (chk.code === 800) {
+          const chk = await ncmFetch(`/login/qr/check?key=${encodeURIComponent(unikey)}&timestamp=${Date.now()}`, { skipCookie: true });
+          const code = Number(chk?.code);
+          if (code === 800) {
             clearInterval(qrPollTimer); qrPollTimer = null;
             el.ncmQrStatus.textContent = '二维码已过期，请重新点击扫码';
-          } else if (chk.code === 802) {
-            el.ncmQrStatus.textContent = '扫码成功，请在手机上确认登录';
-          } else if (chk.code === 803) {
+          } else if (code === 801) {
+            el.ncmQrStatus.textContent = '等待网易云 App 扫码...';
+          } else if (code === 802) {
+            const who = chk.nickname ? `（${chk.nickname}）` : '';
+            el.ncmQrStatus.textContent = `已扫码${who}，请在手机上点击「确认登录」`;
+          } else if (code === 803) {
             clearInterval(qrPollTimer); qrPollTimer = null;
-            state.ncmCookie = chk.cookie || '';
+            state.ncmCookie = cleanNcmCookie(chk.cookie || '');
             localStorage.setItem('trpg3d_ncm_cookie', state.ncmCookie);
-            el.ncmQrBox.classList.add('hidden');
+            el.ncmQrStatus.textContent = '授权成功！正在加载歌单并投屏...';
             showToast('网易云授权成功！');
+            try {
+              await loadNcmPlaylists(true);
+              el.ncmQrBox.classList.add('hidden');
+            } catch (plErr) {
+              el.ncmQrStatus.textContent = `授权成功，但读取歌单失败：${plErr.message}`;
+            }
+          } else {
+            el.ncmQrStatus.textContent = chk?.message || `状态码 ${code}`;
           }
-        } catch (_) {}
-      }, 2500);
+        } catch (pollErr) {
+          el.ncmQrStatus.textContent = `检测中遇到网络波动（${pollErr.message}），正在重试...`;
+        } finally {
+          qrPollBusy = false;
+        }
+      }, 2000);
     } catch (err) {
       el.ncmQrBox.classList.add('hidden');
       showToast(`连接失败：${err.message}`);
     }
   });
 
-  function renderNcmTracks(songs) {
-    if (!songs || songs.length === 0) {
-      el.ncmTrackList.innerHTML = '<span class="ban-empty">未找到相关歌曲</span>';
-      return;
-    }
-    el.ncmTrackList.innerHTML = songs.slice(0, 20).map((s) => {
-      const artist = (s.ar || s.artists || []).map((a) => a.name).join('/') || '未知歌手';
-      return `<button type="button" class="ncm-track-item" data-song-id="${s.id}" data-song-name="${escapeHtml(s.name)}" data-song-artist="${escapeHtml(artist)}"><div class="ncm-track-info"><strong>${escapeHtml(s.name)}</strong><span>${escapeHtml(artist)}</span></div><span>▶</span></button>`;
-    }).join('');
-  }
-
   el.btnNcmSearch.addEventListener('click', async () => {
     if (!state.isHost) { showToast('仅房主可搜歌'); return; }
     const q = el.ncmSearchInput.value.trim();
     if (!q) return;
     try {
-      const data = await ncmFetch(`/cloudsearch?keywords=${encodeURIComponent(q)}&limit=15`);
-      renderNcmTracks(data?.result?.songs || []);
+      const data = await ncmFetch(`/cloudsearch?keywords=${encodeURIComponent(q)}&limit=15&timestamp=${Date.now()}`);
+      renderNcmTracks(data?.result?.songs || [], `搜索：${q}`);
     } catch (err) {
       showToast(`搜歌失败：${err.message}`);
     }
@@ -3518,14 +3730,8 @@
   el.btnNcmPlaylists.addEventListener('click', async () => {
     if (!state.isHost) { showToast('仅房主可查看歌单'); return; }
     try {
-      const status = await ncmFetch(`/login/status?ts=${Date.now()}`);
-      const uid = status?.data?.account?.id || status?.data?.profile?.userId;
-      if (!uid) { showToast('请先扫码授权网易云'); return; }
-      const pls = await ncmFetch(`/user/playlist?uid=${uid}&limit=10`);
-      const firstId = pls?.playlist?.[0]?.id;
-      if (!firstId) { showToast('未找到歌单'); return; }
-      const tracks = await ncmFetch(`/playlist/track/all?id=${firstId}&limit=20`);
-      renderNcmTracks(tracks?.songs || []);
+      await loadNcmPlaylists(false);
+      showToast('已加载你的网易云歌单，点「投屏」可显示到大屏幕');
     } catch (err) {
       showToast(`读取歌单失败：${err.message}`);
     }
@@ -3543,12 +3749,15 @@
         ncmFetch(`/lyric?id=${id}`)
       ]);
       const rawUrl = uRes?.data?.[0]?.url;
-      if (!rawUrl) { showToast('该歌曲暂无可用直链'); return; }
+      if (!rawUrl) { showToast('该歌曲暂无可用直链（可能是 VIP 歌曲）'); return; }
       const base = state.ncmWorkerUrl.trim().replace(/\/$/, '');
       const playUrl = base ? `${base}/proxy?url=${encodeURIComponent(rawUrl)}` : rawUrl;
       const lrc = lRes?.lrc?.lyric || '';
       startMusicLocally({ title, artist, url: playUrl, lrc, playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
       broadcastMusicSync();
+      if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
+        applyScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, title, true);
+      }
       showToast(`全房播放：${title}`);
     } catch (err) {
       showToast(`解析歌曲失败：${err.message}`);
@@ -3696,8 +3905,19 @@
     showToast('大屏幕已清空');
   });
 
+  function formatScreenPlaylistText() {
+    if (state.screen.mode !== 'playlist') return '';
+    const title = state.screen.playlistTitle || '网易云歌单';
+    const list = (state.screen.playlistTracks || []).map((t, i) => `${String(i + 1).padStart(2, '0')}. ${t.name} - ${t.artist}`);
+    return `♪ ${title}\n${list.join('\n')}`;
+  }
+
   function copyScreenTextToClipboard() {
-    const txt = state.screen.mode === 'text' ? state.screen.text : (state.screen.videoUrl || '');
+    const txt = state.screen.mode === 'text'
+      ? state.screen.text
+      : state.screen.mode === 'playlist'
+        ? formatScreenPlaylistText()
+        : (state.screen.videoUrl || '');
     if (!txt) { showToast('大屏幕当前没有可复制的文字'); return; }
     navigator.clipboard?.writeText(txt).then(() => showToast('已复制大屏幕文字')).catch(() => showToast('请点「放大查看」手动划选复制'));
   }
@@ -3796,6 +4016,9 @@
       el.screenModalImg.classList.remove('hidden');
     } else if (state.screen.mode === 'text' && state.screen.text) {
       el.screenModalText.value = state.screen.text;
+      el.screenModalText.classList.remove('hidden');
+    } else if (state.screen.mode === 'playlist') {
+      el.screenModalText.value = formatScreenPlaylistText();
       el.screenModalText.classList.remove('hidden');
     } else {
       el.screenModalEmpty.classList.remove('hidden');

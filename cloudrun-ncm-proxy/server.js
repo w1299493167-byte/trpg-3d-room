@@ -88,18 +88,34 @@ const server = http.createServer(async (req, res) => {
 
   // Forward NetEase API endpoints
   const targetUrl = new URL(upstreamBase + reqUrl.pathname + reqUrl.search);
-  const ncmCookie = req.headers['x-ncm-cookie'] || '';
-  if (ncmCookie && !targetUrl.searchParams.has('cookie')) {
-    targetUrl.searchParams.set('cookie', String(ncmCookie));
+  if ((reqUrl.pathname.startsWith('/login/qr') || reqUrl.pathname === '/login/status') && !targetUrl.searchParams.has('timestamp')) {
+    targetUrl.searchParams.set('timestamp', String(Date.now()));
+  }
+
+  const rawNcmCookie = String(req.headers['x-ncm-cookie'] || '').trim();
+  let cleanCookie = '';
+  if (rawNcmCookie) {
+    cleanCookie = rawNcmCookie
+      .split(/,(?=[^;]+=[^;]+)/)
+      .map((part) => part.split(';')[0].trim())
+      .filter((kv) => kv && !/^(Max-Age|Expires|Path|Domain|SameSite|HTTPOnly|Secure)=?/i.test(kv))
+      .join('; ');
+    if (cleanCookie && !targetUrl.searchParams.has('cookie')) {
+      targetUrl.searchParams.set('cookie', cleanCookie);
+    }
   }
 
   try {
+    const reqHeaders = {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0'
+    };
+    if (cleanCookie) {
+      reqHeaders.Cookie = cleanCookie;
+    }
     const upstreamRes = await fetch(targetUrl.toString(), {
       method: req.method,
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'Mozilla/5.0'
-      }
+      headers: reqHeaders
     });
     const body = await upstreamRes.text();
     res.writeHead(upstreamRes.status, {
