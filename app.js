@@ -64,6 +64,7 @@
     currentTrackIdx: -1,
     music: { playing: false, title: '', artist: '', url: '', lrc: '', tlrc: '', lines: [], tlines: [], offsetSec: 0, playAtMs: 0 },
     allowGuestScreen: false,
+    allowGuestMedia: false,
     screen: { mode: 'empty', text: '', imageData: '', videoUrl: '', playing: false, offsetSec: 0, playAtMs: 0 },
     qty: 1,
     handDieSides: 20,
@@ -120,6 +121,11 @@
     topDrawer: document.getElementById('top-drawer'),
     mediaDrawer: document.getElementById('media-drawer'),
     btnCloseMedia: document.getElementById('btn-close-media'),
+    btnViewScreen: document.getElementById('btn-view-screen'),
+    btnToggleGuestMedia: document.getElementById('btn-toggle-guest-media'),
+    btnHostAllowMedia: document.getElementById('btn-host-allow-media'),
+    btnCycleHandDie: document.getElementById('btn-cycle-hand-die'),
+    guestMusicUnlock: document.getElementById('guest-music-unlock'),
     tabBtnMusic: document.getElementById('tab-btn-music'),
     tabBtnScreen: document.getElementById('tab-btn-screen'),
     paneMusic: document.getElementById('pane-music'),
@@ -1126,15 +1132,17 @@
     const localAvatar = createAvatar(state.playerName, state.playerColor, false);
     scene.add(localAvatar.root);
 
-    // --- 3D Tabletop Polyhedral Dice (6 Selectable Styles) ---
+    // --- 3D Tabletop Polyhedral Dice (6 Aesthetic Skins + Dual-Color D100 Percentile) ---
     const textureCache = new Map();
     const DICE_STYLE_SPECS = {
-      ivory:    { bg: '#f6f3eb', bg2: '#e7e0d0', ink: '#141414', rim: 'rgba(20,20,20,0.18)', edge: 0x333333, rough: 0.36, metal: 0.05 },
-      obsidian: { bg: '#151519', bg2: '#292932', ink: '#ffd87a', rim: 'rgba(255,216,122,0.34)', edge: 0xd4a948, rough: 0.22, metal: 0.35 },
-      jade:     { bg: '#166b52', bg2: '#43b38c', ink: '#f8f2d2', rim: 'rgba(248,242,210,0.32)', edge: 0x8fe3c1, rough: 0.18, metal: 0.12 },
-      bronze:   { bg: '#265c5d', bg2: '#4c887d', ink: '#f4c883', rim: 'rgba(244,200,131,0.38)', edge: 0xc99652, rough: 0.32, metal: 0.72 },
-      galaxy:   { bg: '#1d1438', bg2: '#562987', ink: '#d6f5ff', rim: 'rgba(214,245,255,0.3)', edge: 0xa278e8, rough: 0.24, metal: 0.28 },
-      walnut:   { bg: '#5c3820', bg2: '#8a5836', ink: '#fff2d8', rim: 'rgba(255,242,216,0.26)', edge: 0x3a2010, rough: 0.62, metal: 0.04 }
+      ivory:     { bg: '#f2ece0', bg2: '#ffffff', ink: '#1e1c1a', rim: 'rgba(130,110,85,0.28)', edge: 0x5c5346, rough: 0.28, metal: 0.08 },
+      obsidian:  { bg: '#101218', bg2: '#252936', ink: '#ffe08a', rim: 'rgba(255,212,110,0.48)', edge: 0xe0b44f, rough: 0.16, metal: 0.45 },
+      jade:      { bg: '#0f5c47', bg2: '#4cc49c', ink: '#fff9df', rim: 'rgba(215,255,235,0.42)', edge: 0x7be0be, rough: 0.14, metal: 0.18 },
+      bronze:    { bg: '#1f4e52', bg2: '#4c9186', ink: '#ffd996', rim: 'rgba(244,200,131,0.48)', edge: 0xd4a159, rough: 0.26, metal: 0.78 },
+      galaxy:    { bg: '#191038', bg2: '#5a2b99', ink: '#e0f7ff', rim: 'rgba(190,225,255,0.46)', edge: 0xb188f2, rough: 0.18, metal: 0.36 },
+      walnut:    { bg: '#4e2e19', bg2: '#8e5a36', ink: '#fff2d8', rim: 'rgba(255,228,185,0.34)', edge: 0x3b200f, rough: 0.48, metal: 0.06 },
+      d100_tens: { bg: '#102a5c', bg2: '#2f65b5', ink: '#ffe285', rim: 'rgba(255,226,133,0.55)', edge: 0x7cb8ff, rough: 0.18, metal: 0.42 },
+      d100_ones: { bg: '#6e162c', bg2: '#c93855', ink: '#fff6e8', rim: 'rgba(255,215,210,0.52)', edge: 0xff8fa3, rough: 0.18, metal: 0.34 }
     };
 
     function createFaceMaterial(label, darkDie, styleId = 'ivory') {
@@ -1147,58 +1155,83 @@
       c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
 
-      const grad = ctx.createRadialGradient(100, 92, 16, 128, 128, 180);
-      grad.addColorStop(0, darkDie ? '#222228' : spec.bg2);
-      grad.addColorStop(1, darkDie ? '#0f0f13' : spec.bg);
+      const grad = ctx.createRadialGradient(96, 86, 12, 128, 128, 185);
+      grad.addColorStop(0, darkDie ? '#2b2d36' : spec.bg2);
+      grad.addColorStop(1, darkDie ? '#121318' : spec.bg);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 256, 256);
 
-      // Procedural texture details per style
+      // Rich procedural surface sheen per skin
       if (!darkDie) {
-        if (sid === 'obsidian' || sid === 'jade') {
-          ctx.strokeStyle = sid === 'obsidian' ? 'rgba(255, 212, 118, 0.22)' : 'rgba(255, 255, 255, 0.20)';
-          ctx.lineWidth = 3;
+        if (sid === 'obsidian' || sid === 'jade' || sid === 'd100_tens' || sid === 'd100_ones') {
+          ctx.strokeStyle = sid === 'obsidian'
+            ? 'rgba(255, 214, 118, 0.30)'
+            : sid === 'd100_tens'
+              ? 'rgba(180, 220, 255, 0.25)'
+              : sid === 'd100_ones'
+                ? 'rgba(255, 215, 210, 0.24)'
+                : 'rgba(255, 255, 255, 0.28)';
+          ctx.lineWidth = 3.5;
           for (let i = 0; i < 4; i++) {
             ctx.beginPath();
             ctx.moveTo((i * 73) % 256, 0);
-            ctx.bezierCurveTo(90 + i * 22, 85, 165 - i * 18, 165, (i * 97 + 40) % 256, 256);
+            ctx.bezierCurveTo(85 + i * 24, 82, 168 - i * 18, 168, (i * 97 + 40) % 256, 256);
             ctx.stroke();
           }
         } else if (sid === 'galaxy') {
-          for (let i = 0; i < 24; i++) {
+          for (let i = 0; i < 32; i++) {
             const sx = (i * 67 + 23) % 236 + 10;
             const sy = (i * 113 + 41) % 236 + 10;
-            ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.75)' : 'rgba(175,230,255,0.45)';
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.88)' : (i % 3 === 1 ? 'rgba(160,225,255,0.62)' : 'rgba(255,190,255,0.5)');
             ctx.beginPath();
-            ctx.arc(sx, sy, (i % 3) + 1.2, 0, Math.PI * 2);
+            ctx.arc(sx, sy, (i % 3) * 0.9 + 1.0, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (sid === 'walnut') {
           ctx.strokeStyle = 'rgba(42, 22, 10, 0.28)';
-          ctx.lineWidth = 5;
-          for (let y = 18; y < 256; y += 26) {
+          ctx.lineWidth = 4.5;
+          for (let y = 16; y < 256; y += 22) {
             ctx.beginPath();
             ctx.moveTo(0, y);
-            ctx.quadraticCurveTo(128, y + (y % 52 === 18 ? 10 : -10), 256, y);
+            ctx.quadraticCurveTo(128, y + (y % 44 === 16 ? 9 : -9), 256, y);
             ctx.stroke();
           }
         } else if (sid === 'bronze') {
-          ctx.strokeStyle = 'rgba(244, 200, 131, 0.16)';
-          ctx.lineWidth = 4;
-          ctx.strokeRect(18, 18, 220, 220);
+          ctx.strokeStyle = 'rgba(244, 200, 131, 0.24)';
+          ctx.lineWidth = 3.5;
+          ctx.strokeRect(20, 20, 216, 216);
+        } else if (sid === 'ivory') {
+          ctx.strokeStyle = 'rgba(165, 145, 115, 0.16)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(128, 128, 92, 0, Math.PI * 2);
+          ctx.stroke();
         }
+        // Subtle glossy corner highlight
+        const sheen = ctx.createLinearGradient(0, 0, 160, 160);
+        sheen.addColorStop(0, 'rgba(255,255,255,0.18)');
+        sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(0, 0, 256, 256);
       }
 
-      ctx.strokeStyle = darkDie ? 'rgba(255,255,255,0.22)' : spec.rim;
-      ctx.lineWidth = 7;
-      ctx.strokeRect(8, 8, 240, 240);
+      ctx.strokeStyle = darkDie ? 'rgba(255,255,255,0.20)' : spec.rim;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(10, 10, 236, 236);
 
+      // Refined, well-proportioned face numeral sizing
       const text = String(label);
-      ctx.fillStyle = darkDie ? '#f0f0f0' : spec.ink;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = `800 ${text.length >= 3 ? 82 : text.length === 2 ? 104 : 124}px -apple-system, sans-serif`;
-      ctx.fillText(text, 128, 132);
-      if (text === '6' || text === '9') ctx.fillRect(98, 186, 60, 8);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${text.length >= 3 ? 58 : text.length === 2 ? 72 : 84}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.shadowColor = darkDie ? 'rgba(0,0,0,0.45)' : (sid === 'ivory' ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.45)');
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = darkDie ? '#d4d4d8' : spec.ink;
+      ctx.fillText(text, 128, 130);
+      if (text === '6' || text === '9') {
+        ctx.shadowBlur = 0;
+        ctx.fillRect(106, 170, 44, 6);
+      }
 
       const tex = new THREE.CanvasTexture(c);
       const mat = new THREE.MeshStandardMaterial({
@@ -1325,6 +1358,78 @@
     let tableDice = [];
     const diceAnims = new Map();
     let heldDie = null;
+    const critEffects = [];
+
+    function triggerCritVFX(ownerId = clientId, kind = 'success') {
+      const targetDie = tableDice.find((d) => d.ownerId === ownerId) || tableDice[tableDice.length - 1];
+      const origin = targetDie
+        ? targetDie.mesh.position.clone()
+        : new THREE.Vector3(0, TABLE_TOP_Y + 0.25, 0);
+      origin.y = Math.max(origin.y, 0.2);
+
+      const isSuccess = kind === 'success';
+      const primaryColor = isSuccess ? 0xffd700 : 0xff3b5c;
+      const secondaryColor = isSuccess ? 0xfff4b8 : 0xff8fa3;
+
+      const group = new THREE.Group();
+      group.position.copy(origin);
+
+      // Expanding shockwave ring
+      const ringGeo = new THREE.RingGeometry(0.28, 0.44, 32);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: primaryColor,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.05;
+      group.add(ring);
+
+      // Upward radiant golden pillar on crit success
+      let pillar = null;
+      if (isSuccess) {
+        const pilGeo = new THREE.CylinderGeometry(0.45, 0.72, 3.6, 20, 1, true);
+        const pilMat = new THREE.MeshBasicMaterial({
+          color: 0xffdf70,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.36,
+          depthWrite: false
+        });
+        pillar = new THREE.Mesh(pilGeo, pilMat);
+        pillar.position.y = 1.8;
+        group.add(pillar);
+      }
+
+      // 3D Confetti / Sparkle Burst
+      const particles = [];
+      const count = isSuccess ? 34 : 18;
+      const pGeo = new THREE.OctahedronGeometry(isSuccess ? 0.075 : 0.06, 0);
+      for (let i = 0; i < count; i++) {
+        const pMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? primaryColor : secondaryColor,
+          transparent: true,
+          opacity: 1
+        });
+        const mesh = new THREE.Mesh(pGeo, pMat);
+        const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const spd = (isSuccess ? 2.2 : 1.4) + Math.random() * 2.2;
+        const vel = new THREE.Vector3(
+          Math.cos(ang) * spd,
+          (isSuccess ? 3.4 : 1.9) + Math.random() * 2.8,
+          Math.sin(ang) * spd
+        );
+        mesh.position.set(0, 0.12, 0);
+        group.add(mesh);
+        particles.push({ mesh, vel });
+      }
+
+      scene.add(group);
+      critEffects.push({ group, ring, pillar, particles, age: 0, life: isSuccess ? 2.2 : 1.3 });
+    }
 
     function clearTableDice(ownerId = clientId) {
       for (let i = tableDice.length - 1; i >= 0; i--) {
@@ -1379,8 +1484,8 @@
         if (d.sides === 100) {
           const tens = d.value === 100 ? 0 : Math.floor(d.value / 10) * 10;
           const units = d.value === 100 ? 0 : d.value % 10;
-          visualDice.push({ sides: 10, label: tens === 0 ? '00' : String(tens), dark: true, isTens: true, dropped: d.dropped });
-          visualDice.push({ sides: 10, label: String(units), dark: false, dropped: d.dropped });
+          visualDice.push({ sides: 10, label: tens === 0 ? '00' : String(tens), dark: Boolean(d.dropped), styleOverride: 'd100_tens', isTens: true, dropped: d.dropped });
+          visualDice.push({ sides: 10, label: String(units), dark: Boolean(d.dropped), styleOverride: 'd100_ones', dropped: d.dropped });
         } else {
           visualDice.push({ sides: d.sides, label: String(d.value), dark: Boolean(d.dropped), dropped: d.dropped });
         }
@@ -1405,7 +1510,7 @@
         });
 
         const scale = vd.dropped ? 0.82 : 1;
-        const { mesh, radius } = createDieMesh(vd.sides, faceLabels, styleId, vd.dark, scale);
+        const { mesh, radius } = createDieMesh(vd.sides, faceLabels, vd.styleOverride || styleId, vd.dark, scale);
 
         const col = idx % cols; const row = Math.floor(idx / cols);
         const targetX = rightX * ((col - (cols - 1) / 2) * 0.65) - fwdX * ((row - (rows - 1) / 2) * 0.65) + (Math.random() - 0.5) * 0.1;
@@ -1460,44 +1565,59 @@
         heldDie = null;
       }
       state.holdingDie = false;
-      el.btnGrabDie.textContent = '拿骰';
+      el.btnGrabDie.textContent = `拿D${state.handDieSides || 20}`;
       el.btnGrabDie.classList.remove('active');
     }
 
-    function grabDieForHand() {
+    function grabDieForHand(forcedSides = null) {
       if (isLocalDiceBanned()) {
         showToast(state.banAllDice ? '房主已开启全体禁骰' : '房主已禁止你投骰子');
         return;
       }
-      // Check if standing near a physics die on table/floor to pick it up
-      let pickedIdx = -1;
-      let bestDist = 2.2;
-      for (let i = 0; i < tableDice.length; i++) {
-        const d = tableDice[i];
-        if (d.mode === 'table_roll') continue;
-        const dist = Math.hypot(d.mesh.position.x - state.pos.x, d.mesh.position.z - state.pos.z);
-        if (dist < bestDist) {
-          if (d.ownerId === clientId || pickedIdx === -1) {
-            bestDist = dist;
-            pickedIdx = i;
+      let sides = forcedSides || state.handDieSides || 20;
+      if (!forcedSides) {
+        // Check if standing near a physics die on table/floor to pick it up
+        let pickedIdx = -1;
+        let bestDist = 2.2;
+        for (let i = 0; i < tableDice.length; i++) {
+          const d = tableDice[i];
+          if (d.mode === 'table_roll') continue;
+          const dist = Math.hypot(d.mesh.position.x - state.pos.x, d.mesh.position.z - state.pos.z);
+          if (dist < bestDist) {
+            if (d.ownerId === clientId || pickedIdx === -1) {
+              bestDist = dist;
+              pickedIdx = i;
+            }
           }
         }
+        if (pickedIdx >= 0 && tableDice[pickedIdx].ownerId === clientId) {
+          sides = tableDice[pickedIdx].isD100Part ? 100 : tableDice[pickedIdx].sides;
+          clearTableDice(clientId);
+        } else if (pickedIdx >= 0) {
+          sides = tableDice[pickedIdx].isD100Part ? 100 : tableDice[pickedIdx].sides;
+        }
       }
-      let sides = state.handDieSides || 20;
-      if (pickedIdx >= 0 && tableDice[pickedIdx].ownerId === clientId) {
-        sides = tableDice[pickedIdx].sides;
-        scene.remove(tableDice[pickedIdx].mesh);
-        tableDice.splice(pickedIdx, 1);
-      } else if (pickedIdx >= 0) {
-        sides = tableDice[pickedIdx].sides;
-      }
-      if (sides === 100) sides = 20;
+      state.handDieSides = sides;
 
       clearHeldDie();
-      const tmpl = getDieTemplate(sides);
-      const { mesh, radius } = createDieMesh(sides, tmpl.labels, state.diceStyle, false, 1);
-      scene.add(mesh);
-      heldDie = { mesh, sides, labels: tmpl.labels, faceFrames: tmpl.faceFrames, radius };
+      if (sides === 100) {
+        const grp = new THREE.Group();
+        const tmpl10 = getDieTemplate(10);
+        const tensLabels = tmpl10.labels.map((_, i) => String((i * 10) % 100).padStart(2, '0'));
+        const onesLabels = tmpl10.labels.map((_, i) => String(i % 10));
+        const dTens = createDieMesh(10, tensLabels, 'd100_tens', false, 0.92);
+        const dOnes = createDieMesh(10, onesLabels, 'd100_ones', false, 0.92);
+        dTens.mesh.position.set(-0.22, 0, 0);
+        dOnes.mesh.position.set(0.22, 0, 0);
+        grp.add(dTens.mesh, dOnes.mesh);
+        scene.add(grp);
+        heldDie = { mesh: grp, sides: 100, radius: tmpl10.radius * 0.92 };
+      } else {
+        const tmpl = getDieTemplate(sides);
+        const { mesh, radius } = createDieMesh(sides, tmpl.labels, state.diceStyle, false, 1);
+        scene.add(mesh);
+        heldDie = { mesh, sides, labels: tmpl.labels, faceFrames: tmpl.faceFrames, radius };
+      }
       state.holdingDie = true;
       el.btnGrabDie.textContent = '扔出';
       el.btnGrabDie.classList.add('active');
@@ -1506,11 +1626,13 @@
 
     function spawnPhysicsDie(params) {
       const {
-        ownerId, sides, styleId, ox, oy, oz, vx, vy, vz, ax, ay, az, onSettle
+        ownerId, sides, styleId, ox, oy, oz, vx, vy, vz, ax, ay, az,
+        onSettle, clearPrev = true, labelsOverride = null, isD100Part = false
       } = params;
-      clearTableDice(ownerId);
+      if (clearPrev) clearTableDice(ownerId);
       const tmpl = getDieTemplate(sides);
-      const { mesh, radius } = createDieMesh(sides, tmpl.labels, styleId, false, 1);
+      const faceLabels = labelsOverride || tmpl.labels;
+      const { mesh, radius } = createDieMesh(sides, faceLabels, styleId, false, isD100Part ? 0.95 : 1);
       mesh.position.set(ox, oy, oz);
       mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       scene.add(mesh);
@@ -1519,10 +1641,11 @@
         ownerId,
         mesh,
         sides,
-        labels: tmpl.labels,
+        labels: faceLabels,
         faceFrames: tmpl.faceFrames,
         radius,
         mode: 'physics',
+        isD100Part,
         vel: new THREE.Vector3(vx, vy, vz),
         angVel: new THREE.Vector3(ax, ay, az),
         settled: false,
@@ -1550,6 +1673,8 @@
       const fwdX = -Math.sin(state.yaw) * cosP;
       const fwdY = sinP;
       const fwdZ = -Math.cos(state.yaw) * cosP;
+      const rightX = Math.cos(state.yaw);
+      const rightZ = -Math.sin(state.yaw);
 
       const speed = 7.6;
       const vx = fwdX * speed;
@@ -1559,26 +1684,31 @@
       const ay = (Math.random() - 0.5) * 20;
       const az = (Math.random() - 0.5) * 20;
 
-      SFX.play('roll', 1);
-      spawnPhysicsDie({
-        ownerId: clientId,
-        sides,
-        styleId: state.diceStyle,
-        ox: startPos.x, oy: startPos.y, oz: startPos.z,
-        vx, vy, vz, ax, ay, az,
-        onSettle: (val) => {
-          const numVal = Number(val);
+      SFX.play('roll', sides === 100 ? 2 : 1);
+
+      if (sides === 100) {
+        const tmpl10 = getDieTemplate(10);
+        const tensLabels = tmpl10.labels.map((_, i) => String((i * 10) % 100).padStart(2, '0'));
+        const onesLabels = tmpl10.labels.map((_, i) => String(i % 10));
+        let tensRes = null;
+        let onesRes = null;
+        const finishD100 = () => {
+          if (tensRes === null || onesRes === null) return;
+          const tVal = Number(tensRes) || 0;
+          const oVal = Number(onesRes) || 0;
+          const total = tVal === 0 && oVal === 0 ? 100 : tVal + oVal;
           let crit = null;
-          if (sides === 20) { if (numVal === 20) crit = 'success'; else if (numVal === 1) crit = 'fail'; }
+          if (total <= 5) crit = 'success';
+          else if (total >= 96) crit = 'fail';
           const payload = {
             type: 'hand_result',
             senderId: clientId,
             playerName: state.playerName.trim() || '旅人',
             playerColor: state.playerColor,
-            formula: `手抛1d${sides}`,
-            dice: [{ sides, value: numVal, sign: 1, dropped: false }],
+            formula: '手抛1d100',
+            dice: [{ sides: 100, value: total, sign: 1, dropped: false }],
             modifier: 0,
-            total: numVal,
+            total,
             crit,
             secret: false,
             diceStyle: state.diceStyle,
@@ -1587,8 +1717,53 @@
           showHandThrowResult(payload, false);
           appendLog(payload, false);
           broadcastMessage(payload);
-        }
-      });
+        };
+        spawnPhysicsDie({
+          ownerId: clientId, sides: 10, styleId: 'd100_tens',
+          ox: startPos.x - rightX * 0.24, oy: startPos.y, oz: startPos.z - rightZ * 0.24,
+          vx: vx - rightX * 0.45, vy, vz: vz - rightZ * 0.45, ax, ay, az,
+          clearPrev: true, labelsOverride: tensLabels, isD100Part: true,
+          onSettle: (val) => { tensRes = val; finishD100(); }
+        });
+        spawnPhysicsDie({
+          ownerId: clientId, sides: 10, styleId: 'd100_ones',
+          ox: startPos.x + rightX * 0.24, oy: startPos.y, oz: startPos.z + rightZ * 0.24,
+          vx: vx + rightX * 0.45, vy: vy + 0.3, vz: vz + rightZ * 0.45,
+          ax: -ax, ay: -ay, az: -az,
+          clearPrev: false, labelsOverride: onesLabels, isD100Part: true,
+          onSettle: (val) => { onesRes = val; finishD100(); }
+        });
+      } else {
+        spawnPhysicsDie({
+          ownerId: clientId,
+          sides,
+          styleId: state.diceStyle,
+          ox: startPos.x, oy: startPos.y, oz: startPos.z,
+          vx, vy, vz, ax, ay, az,
+          onSettle: (val) => {
+            const numVal = Number(val);
+            let crit = null;
+            if (sides === 20) { if (numVal === 20) crit = 'success'; else if (numVal === 1) crit = 'fail'; }
+            const payload = {
+              type: 'hand_result',
+              senderId: clientId,
+              playerName: state.playerName.trim() || '旅人',
+              playerColor: state.playerColor,
+              formula: `手抛1d${sides}`,
+              dice: [{ sides, value: numVal, sign: 1, dropped: false }],
+              modifier: 0,
+              total: numVal,
+              crit,
+              secret: false,
+              diceStyle: state.diceStyle,
+              ts: Date.now()
+            };
+            showHandThrowResult(payload, false);
+            appendLog(payload, false);
+            broadcastMessage(payload);
+          }
+        });
+      }
 
       broadcastMessage({
         type: 'hand_throw',
@@ -2202,7 +2377,12 @@
       }
 
       const sinY = Math.sin(state.yaw); const cosY = Math.cos(state.yaw);
-      if (state.viewMode === 'first') {
+      if (state.viewMode === 'screen') {
+        // Dedicated Cinema Big Screen Camera (centered in living room looking directly at South Wall screen)
+        const targetPos = new THREE.Vector3(0, 3.05, 1.35);
+        camera.position.lerp(targetPos, Math.min(1, dt * 6));
+        camera.lookAt(0, 3.25, 10.75);
+      } else if (state.viewMode === 'first') {
         const ey = state.pos.y + eyeOffset;
         camera.position.set(state.pos.x, ey, state.pos.z);
         camera.lookAt(
@@ -2218,6 +2398,31 @@
         const cy = Math.max(state.pos.y + 0.55, state.pos.y + 1.45 + vert);
         camera.position.set(cx, cy, cz);
         camera.lookAt(state.pos.x, state.pos.y + (state.sitting ? 0.96 : (state.crouching ? 1.0 : 1.32)), state.pos.z);
+      }
+
+      // Update Critical Success / Fail Particle Bursts & Shockwave Rings
+      for (let i = critEffects.length - 1; i >= 0; i--) {
+        const fx = critEffects[i];
+        fx.age += dt;
+        const p = fx.age / fx.life;
+        if (p >= 1) {
+          scene.remove(fx.group);
+          critEffects.splice(i, 1);
+          continue;
+        }
+        fx.ring.scale.setScalar(1 + p * 3.6);
+        fx.ring.material.opacity = (1 - p) * 0.9;
+        if (fx.pillar) {
+          fx.pillar.scale.set(1 + p * 0.45, 1 + p * 1.4, 1 + p * 0.45);
+          fx.pillar.material.opacity = (1 - p) * 0.34;
+        }
+        fx.particles.forEach((pt) => {
+          pt.mesh.position.addScaledVector(pt.vel, dt);
+          pt.vel.y -= 5.2 * dt;
+          pt.mesh.rotation.x += dt * 4;
+          pt.mesh.rotation.y += dt * 5;
+          pt.mesh.material.opacity = Math.max(0, 1 - p * 1.1);
+        });
       }
 
       const camUnderwater = state.currentMap === 'seaside' && (underwater || camera.position.y < -0.35);
@@ -2281,6 +2486,7 @@
       }
 
       stepDicePhysics(dt, now);
+      if (typeof stepSkyCloudLyrics === 'function') stepSkyCloudLyrics(dt, sec);
 
       renderer.render(scene, camera);
       requestAnimationFrame(tick);
@@ -2312,6 +2518,141 @@
     lyricMesh.visible = false;
     scene.add(lyricMesh);
 
+    // --- Giant 3D Fluffy Cloud Sky Lyrics (Character-by-character scrolling across the distant sky!) ---
+    const skyCloudChars = [];
+    let skyCharQueue = [];
+    let skyCharSpawnTimer = 0;
+    let skyLastLineKey = '';
+    const skyCharTexCache = new Map();
+
+    function getCloudCharMaterial(ch, mapMode) {
+      const key = `${ch}_${mapMode}`;
+      if (skyCharTexCache.has(key)) return skyCharTexCache.get(key);
+
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+
+      const isMono = mapMode === 'mono';
+      const isForest = mapMode === 'forest';
+
+      // Fluffy cloud puffs behind the giant character
+      const puffs = [
+        { x: 128, y: 132, r: 72 },
+        { x: 82,  y: 142, r: 52 },
+        { x: 174, y: 142, r: 52 },
+        { x: 100, y: 98,  r: 46 },
+        { x: 158, y: 100, r: 44 },
+        { x: 128, y: 162, r: 48 }
+      ];
+      ctx.save();
+      ctx.shadowColor = isMono ? 'rgba(255,255,255,0.45)' : (isForest ? 'rgba(255,214,128,0.55)' : 'rgba(186,238,255,0.65)');
+      ctx.shadowBlur = 24;
+      puffs.forEach((p) => {
+        const g = ctx.createRadialGradient(p.x - 10, p.y - 12, p.r * 0.15, p.x, p.y, p.r);
+        if (isMono) {
+          g.addColorStop(0, 'rgba(255,255,255,0.92)');
+          g.addColorStop(1, 'rgba(210,215,225,0.22)');
+        } else if (isForest) {
+          g.addColorStop(0, 'rgba(255,248,220,0.94)');
+          g.addColorStop(1, 'rgba(255,205,120,0.20)');
+        } else {
+          g.addColorStop(0, 'rgba(255,255,255,0.96)');
+          g.addColorStop(0.65, 'rgba(235,248,255,0.78)');
+          g.addColorStop(1, 'rgba(186,230,253,0.0)');
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+
+      // Huge crisp character carved into the cloud
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 128px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = isMono ? 'rgba(20,20,24,0.65)' : (isForest ? 'rgba(85,48,12,0.55)' : 'rgba(12,74,110,0.48)');
+      ctx.strokeText(ch, 128, 134);
+      ctx.fillStyle = isMono ? '#ffffff' : (isForest ? '#fff8df' : '#ffffff');
+      ctx.fillText(ch, 128, 134);
+
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+        fog: false
+      });
+      skyCharTexCache.set(key, mat);
+      return mat;
+    }
+
+    function clearSkyCloudLyrics() {
+      while (skyCloudChars.length > 0) {
+        scene.remove(skyCloudChars.pop().sprite);
+      }
+      skyCharQueue = [];
+      skyLastLineKey = '';
+    }
+
+    function stepSkyCloudLyrics(dt, sec) {
+      if (!state.lyrics3dEnabled || !state.music.url) {
+        if (skyCloudChars.length > 0) clearSkyCloudLyrics();
+        return;
+      }
+
+      // Spawn next character from the queue at right sky horizon
+      skyCharSpawnTimer -= dt;
+      if (skyCharQueue.length > 0 && skyCharSpawnTimer <= 0) {
+        const ch = skyCharQueue.shift();
+        if (ch && ch.trim()) {
+          const mat = getCloudCharMaterial(ch, state.currentMap);
+          const sp = new THREE.Sprite(mat.clone());
+          const size = 6.2 + Math.random() * 0.6;
+          sp.scale.set(size, size, 1);
+          const startY = 12.8 + Math.sin(sec * 1.4) * 1.1;
+          sp.position.set(36, startY, -34 + (Math.random() - 0.5) * 4);
+          scene.add(sp);
+          skyCloudChars.push({
+            sprite: sp,
+            vx: -8.6,
+            baseY: startY,
+            phase: sec + Math.random() * 2,
+            baseScale: size
+          });
+        }
+        skyCharSpawnTimer = 0.36;
+      }
+
+      // Move all giant cloud characters smoothly toward the left horizon edge
+      for (let i = skyCloudChars.length - 1; i >= 0; i--) {
+        const item = skyCloudChars[i];
+        item.sprite.position.x += item.vx * dt;
+        item.sprite.position.y = item.baseY + Math.sin(sec * 1.25 + item.phase) * 0.45 + audioBeat * 0.55;
+        const beatScale = item.baseScale * (1 + audioBeat * 0.08);
+        item.sprite.scale.set(beatScale, beatScale, 1);
+
+        // Smooth fade-in at right horizon and fade-out at left horizon
+        const x = item.sprite.position.x;
+        let alpha = 0.96;
+        if (x > 26) alpha = Math.max(0, (36 - x) / 10);
+        else if (x < -26) alpha = Math.max(0, (x + 38) / 12);
+        item.sprite.material.opacity = alpha;
+
+        if (x < -38) {
+          scene.remove(item.sprite);
+          item.sprite.material.dispose();
+          skyCloudChars.splice(i, 1);
+        }
+      }
+    }
+
+    // --- Redesigned Aesthetic Big Screen Music Player (Vinyl + Aurora Glassmorphism) ---
     function drawBigScreenMusicOverlay(sec) {
       const nowMs = performance.now();
       if (nowMs - lastBigScreenMusicDrawMs < 40) return;
@@ -2326,63 +2667,161 @@
       if (state.screen.mode === 'empty') state.screen.mode = 'lyrics';
       if (state.screen.mode !== 'lyrics') return;
 
-      const grad = scCtx.createLinearGradient(0, 0, 1280, 720);
-      grad.addColorStop(0, '#090f1d');
-      grad.addColorStop(1, '#152238');
-      scCtx.fillStyle = grad;
+      // Deep ambient aurora background
+      const bgGrad = scCtx.createLinearGradient(0, 0, 1280, 720);
+      bgGrad.addColorStop(0, '#090d16');
+      bgGrad.addColorStop(0.5, '#111827');
+      bgGrad.addColorStop(1, '#0b1426');
+      scCtx.fillStyle = bgGrad;
       scCtx.fillRect(0, 0, 1280, 720);
 
-      // Beat-reactive outer border glow
-      scCtx.strokeStyle = `rgba(56, 189, 248, ${0.28 + audioBeat * 0.55})`;
-      scCtx.lineWidth = 4 + audioBeat * 6;
-      scCtx.strokeRect(20, 20, 1240, 680);
+      // Breathing Aurora Orbs
+      const orb1 = scCtx.createRadialGradient(280 + Math.sin(sec * 0.45) * 40, 260, 20, 280, 260, 360 + audioBeat * 90);
+      orb1.addColorStop(0, `rgba(56, 189, 248, ${0.26 + audioBeat * 0.22})`);
+      orb1.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      scCtx.fillStyle = orb1;
+      scCtx.fillRect(0, 0, 1280, 720);
 
-      // Header: Now Playing
-      scCtx.textAlign = 'center';
-      scCtx.textBaseline = 'top';
-      scCtx.fillStyle = '#fbbf24';
-      scCtx.font = '700 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      const titleLine = `♪ ${state.music.title || '正在播放'}${state.music.artist ? ` — ${state.music.artist}` : ''}`;
-      scCtx.fillText(titleLine.slice(0, 44), 640, 58);
+      const orb2 = scCtx.createRadialGradient(980, 420 + Math.cos(sec * 0.4) * 35, 20, 980, 420, 380 + audioMid * 85);
+      orb2.addColorStop(0, `rgba(167, 139, 250, ${0.22 + audioMid * 0.2})`);
+      orb2.addColorStop(1, 'rgba(167, 139, 250, 0)');
+      scCtx.fillStyle = orb2;
+      scCtx.fillRect(0, 0, 1280, 720);
 
-      // Main Beat-Reactive Lyrics
+      // Frosted glass frame
+      scCtx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      scCtx.beginPath();
+      scCtx.roundRect(38, 34, 1204, 652, 28);
+      scCtx.fill();
+      scCtx.strokeStyle = `rgba(255, 255, 255, ${0.12 + audioBeat * 0.22})`;
+      scCtx.lineWidth = 2.5;
+      scCtx.stroke();
+
+      // LEFT: Spinning Vinyl Disc with Beat Glow Ring
+      const vx = 290;
+      const vy = 320;
+      const vr = 158;
       scCtx.save();
-      const pulseScale = 1 + audioBeat * 0.06;
-      scCtx.translate(640, 310);
-      scCtx.scale(pulseScale, pulseScale);
-      scCtx.textAlign = 'center';
-      scCtx.textBaseline = 'middle';
-      scCtx.shadowColor = `rgba(56, 189, 248, ${0.45 + audioBeat * 0.5})`;
-      scCtx.shadowBlur = 14 + audioBeat * 24;
-      scCtx.fillStyle = '#ffffff';
-      scCtx.font = '800 54px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      scCtx.fillText((bsCurLine || state.music.title || '♪ 音乐律动中').slice(0, 32), 0, -28);
+      scCtx.translate(vx, vy);
+      // Outer beat aura
+      scCtx.beginPath();
+      scCtx.arc(0, 0, vr + 14 + audioBeat * 18, 0, Math.PI * 2);
+      scCtx.strokeStyle = `rgba(56, 189, 248, ${0.28 + audioBeat * 0.45})`;
+      scCtx.lineWidth = 4;
+      scCtx.stroke();
 
-      if (bsNextLine) {
-        scCtx.shadowBlur = 6;
-        scCtx.fillStyle = 'rgba(203, 213, 225, 0.78)';
-        scCtx.font = '600 32px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        scCtx.fillText(bsNextLine.slice(0, 40), 0, 52);
+      scCtx.rotate(sec * (state.music.playing ? 0.65 : 0));
+      const discGrad = scCtx.createRadialGradient(0, 0, 18, 0, 0, vr);
+      discGrad.addColorStop(0, '#0f172a');
+      discGrad.addColorStop(0.55, '#1e293b');
+      discGrad.addColorStop(1, '#020617');
+      scCtx.fillStyle = discGrad;
+      scCtx.beginPath();
+      scCtx.arc(0, 0, vr, 0, Math.PI * 2);
+      scCtx.fill();
+
+      // Vinyl grooves
+      scCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+      scCtx.lineWidth = 2;
+      for (let r = 74; r < vr - 10; r += 16) {
+        scCtx.beginPath();
+        scCtx.arc(0, 0, r, 0, Math.PI * 2);
+        scCtx.stroke();
       }
+
+      // Center album emblem
+      const labelGrad = scCtx.createLinearGradient(-56, -56, 56, 56);
+      labelGrad.addColorStop(0, '#38bdf8');
+      labelGrad.addColorStop(1, '#a855f7');
+      scCtx.fillStyle = labelGrad;
+      scCtx.beginPath();
+      scCtx.arc(0, 0, 58, 0, Math.PI * 2);
+      scCtx.fill();
+
+      scCtx.fillStyle = '#090d16';
+      scCtx.beginPath();
+      scCtx.arc(0, 0, 14, 0, Math.PI * 2);
+      scCtx.fill();
       scCtx.restore();
 
-      // 16-bar Live Spectrum Equalizer at bottom
-      const barCount = 16;
-      const barW = 42;
-      const gap = 18;
+      // RIGHT: Clean Editorial Typography & Live Lyrics
+      scCtx.textAlign = 'left';
+      scCtx.textBaseline = 'top';
+      scCtx.fillStyle = 'rgba(125, 211, 252, 0.9)';
+      scCtx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      scCtx.fillText('NOW PLAYING · 全房同步音乐', 520, 96);
+
+      scCtx.fillStyle = '#ffffff';
+      scCtx.font = '900 46px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      scCtx.fillText((state.music.title || '未播放音乐').slice(0, 18), 520, 134);
+
+      scCtx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+      scCtx.font = '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      scCtx.fillText((state.music.artist || '房间同步播放').slice(0, 26), 520, 198);
+
+      // Lyric showcase card
+      scCtx.fillStyle = 'rgba(255, 255, 255, 0.055)';
+      scCtx.beginPath();
+      scCtx.roundRect(516, 264, 678, 178, 20);
+      scCtx.fill();
+
+      scCtx.save();
+      scCtx.shadowColor = `rgba(56, 189, 248, ${0.4 + audioBeat * 0.45})`;
+      scCtx.shadowBlur = 14 + audioBeat * 18;
+      scCtx.fillStyle = '#ffffff';
+      scCtx.font = `800 ${Math.round(38 + audioBeat * 4)}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+      scCtx.fillText((bsCurLine || state.music.title || '♪ 享受音乐时刻').slice(0, 20), 548, 304);
+      scCtx.restore();
+
+      if (bsNextLine) {
+        scCtx.fillStyle = '#7dd3fc';
+        scCtx.font = '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        scCtx.fillText(bsNextLine.slice(0, 26), 548, 376);
+      }
+
+      // Progress Bar
+      const dur = musicAudio?.duration || 0;
+      const cur = musicAudio?.currentTime || 0;
+      const pct = dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0;
+      scCtx.fillStyle = 'rgba(255,255,255,0.16)';
+      scCtx.beginPath();
+      scCtx.roundRect(520, 488, 670, 10, 5);
+      scCtx.fill();
+      if (pct > 0) {
+        const pGrad = scCtx.createLinearGradient(520, 0, 1190, 0);
+        pGrad.addColorStop(0, '#38bdf8');
+        pGrad.addColorStop(1, '#c084fc');
+        scCtx.fillStyle = pGrad;
+        scCtx.beginPath();
+        scCtx.roundRect(520, 488, Math.max(12, 670 * pct), 10, 5);
+        scCtx.fill();
+      }
+      scCtx.fillStyle = 'rgba(226,232,240,0.72)';
+      scCtx.font = '600 20px monospace';
+      scCtx.fillText(formatTime(cur), 520, 512);
+      scCtx.textAlign = 'right';
+      scCtx.fillText(formatTime(dur), 1190, 512);
+
+      // 24-bar Sleek Equalizer along bottom
+      const barCount = 24;
+      const barW = 28;
+      const gap = 16;
       const totalW = barCount * barW + (barCount - 1) * gap;
       const startX = (1280 - totalW) / 2;
-      const baseY = 640;
+      const baseY = 656;
       for (let i = 0; i < barCount; i++) {
-        const val = Math.max(0.08, audioBins[i] || (0.1 + Math.abs(Math.sin(sec * 3 + i * 0.5)) * 0.15));
-        const bh = Math.round(18 + val * 145);
+        const binIdx = i < 12 ? i : (23 - i);
+        const val = Math.max(0.08, audioBins[binIdx] || (0.1 + Math.abs(Math.sin(sec * 2.8 + i * 0.4)) * 0.14));
+        const bh = Math.round(10 + val * 86);
         const bx = startX + i * (barW + gap);
         const by = baseY - bh;
         const barGrad = scCtx.createLinearGradient(0, by, 0, baseY);
         barGrad.addColorStop(0, '#38bdf8');
-        barGrad.addColorStop(1, '#818cf8');
+        barGrad.addColorStop(1, '#a855f7');
         scCtx.fillStyle = barGrad;
-        scCtx.fillRect(bx, by, barW, bh);
+        scCtx.beginPath();
+        scCtx.roundRect(bx, by, barW, bh, 6);
+        scCtx.fill();
       }
 
       screenDisplayMat.map = screenCanvasTex;
@@ -2394,8 +2833,10 @@
       bsCurLine = currentLine || '';
       bsNextLine = nextLine || '';
       const show = Boolean(visible && state.lyrics3dEnabled && (currentLine || nextLine));
-      lyricMesh.visible = show;
+      lyricMesh.visible = false; // Replaced by giant scrolling 3D sky cloud characters!
+
       if (!show) {
+        clearSkyCloudLyrics();
         if (state.screen.mode === 'lyrics') {
           state.screen.mode = 'empty';
           drawIdleBigScreen();
@@ -2403,36 +2844,15 @@
         return;
       }
 
-      drawBigScreenMusicOverlay(performance.now() * 0.001);
-
-      lctx.clearRect(0, 0, 1024, 256);
-
-      const isMono = state.currentMap === 'mono';
-      const isForest = state.currentMap === 'forest';
-      lctx.fillStyle = isMono ? 'rgba(17,17,17,0.72)' : (isForest ? 'rgba(34,24,14,0.48)' : 'rgba(14,42,60,0.36)');
-      lctx.beginPath();
-      lctx.roundRect(48, 28, 928, 200, 32);
-      lctx.fill();
-
-      lctx.strokeStyle = isMono ? 'rgba(255,255,255,0.45)' : (isForest ? 'rgba(255,215,130,0.42)' : 'rgba(205,245,255,0.48)');
-      lctx.lineWidth = 3;
-      lctx.stroke();
-
-      lctx.textAlign = 'center';
-      lctx.textBaseline = 'middle';
-      lctx.shadowColor = isMono ? 'rgba(0,0,0,0.5)' : 'rgba(0,20,40,0.55)';
-      lctx.shadowBlur = 12;
-      lctx.fillStyle = isForest ? '#fff0c2' : '#ffffff';
-      lctx.font = '800 44px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      lctx.fillText((currentLine || '').slice(0, 34), 512, nextLine ? 98 : 128);
-
-      if (nextLine) {
-        lctx.shadowBlur = 6;
-        lctx.fillStyle = isForest ? 'rgba(255,232,175,0.72)' : 'rgba(225,245,255,0.75)';
-        lctx.font = '600 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        lctx.fillText(nextLine.slice(0, 42), 512, 168);
+      // Queue each character of the newly active line into the giant sky cloud scroller
+      const lineKey = String(currentLine || '').trim();
+      if (lineKey && lineKey !== skyLastLineKey) {
+        skyLastLineKey = lineKey;
+        const chars = Array.from(lineKey).slice(0, 26);
+        skyCharQueue.push(...chars);
       }
-      lyricTex.needsUpdate = true;
+
+      drawBigScreenMusicOverlay(performance.now() * 0.001);
     }
 
     // --- 3D Big Cinema Screen (South Wall z=10.75 facing North -Z) ---
@@ -2698,7 +3118,7 @@
     return {
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
       scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
-      update3DLyrics, setAudioBeat, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen
+      update3DLyrics, setAudioBeat, triggerCritVFX, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen
     };
   })();
 
@@ -2815,8 +3235,11 @@
         el.resultTotal.textContent = payload.total;
         if (payload.crit === 'success') {
           el.critBadge.textContent = '大成功'; el.critBadge.className = 'crit-tag success'; SFX.play('crit-success');
+          World3D.triggerCritVFX(ownerId, 'success');
+          showToast(`✨ ${payload.playerName} 大成功！`);
         } else if (payload.crit === 'fail') {
           el.critBadge.textContent = '大失败'; el.critBadge.className = 'crit-tag fail'; SFX.play('crit-fail');
+          World3D.triggerCritVFX(ownerId, 'fail');
         }
       },
       payload.diceStyle || state.diceStyle,
@@ -3129,7 +3552,15 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 2300);
   }
   function toggleViewMode() {
-    state.viewMode = state.viewMode === 'third' ? 'first' : 'third';
+    if (state.viewMode === 'screen') {
+      state.viewMode = 'third';
+      if (el.btnViewScreen) {
+        el.btnViewScreen.classList.remove('active');
+        el.btnViewScreen.textContent = '看大屏';
+      }
+    } else {
+      state.viewMode = state.viewMode === 'third' ? 'first' : 'third';
+    }
     el.viewModeLabel.textContent = state.viewMode === 'third' ? '第三人称' : '第一人称';
     showToast(`已切换为${el.viewModeLabel.textContent}`);
   }
@@ -3145,14 +3576,34 @@
       broadcastMessage({ type: 'map', senderId: clientId, map: valid, ts: Date.now() });
     }
   }
+  function canUseMedia() {
+    return state.isHost || state.allowGuestMedia;
+  }
+
   function applyHostUI() {
+    const mediaAllowed = canUseMedia();
     el.hostAuthRow.classList.toggle('hidden', state.isHost);
     el.hostMapsBox.classList.toggle('hidden', !state.isHost);
     document.body.classList.toggle('is-host', state.isHost);
-    if (el.musicHostControls) el.musicHostControls.classList.toggle('hidden', !state.isHost);
-    if (el.btnMusicPlayPause) el.btnMusicPlayPause.classList.toggle('hidden', !state.isHost);
+    if (el.btnToggleMedia) el.btnToggleMedia.classList.toggle('hidden', !mediaAllowed);
+    if (!mediaAllowed && el.mediaDrawer && !el.mediaDrawer.classList.contains('hidden')) {
+      el.mediaDrawer.classList.add('hidden');
+    }
+    if (el.musicHostControls) el.musicHostControls.classList.toggle('hidden', !mediaAllowed);
+    if (el.btnMusicPlayPause) el.btnMusicPlayPause.classList.toggle('hidden', !mediaAllowed);
+    if (el.btnMusicPrev) el.btnMusicPrev.classList.toggle('hidden', !mediaAllowed);
+    if (el.btnMusicNext) el.btnMusicNext.classList.toggle('hidden', !mediaAllowed);
+    if (el.btnToggleGuestMedia) {
+      el.btnToggleGuestMedia.classList.toggle('hidden', !state.isHost);
+      el.btnToggleGuestMedia.textContent = `全员影音：${state.allowGuestMedia ? '开' : '关'}`;
+      el.btnToggleGuestMedia.classList.toggle('active', state.allowGuestMedia);
+    }
+    if (el.btnHostAllowMedia) {
+      el.btnHostAllowMedia.textContent = `全员影音：${state.allowGuestMedia ? '开' : '关'}`;
+      el.btnHostAllowMedia.classList.toggle('active', state.allowGuestMedia);
+    }
     if (el.btnToggleGuestScreen) el.btnToggleGuestScreen.classList.toggle('hidden', !state.isHost);
-    if (el.screenVideoBox) el.screenVideoBox.classList.toggle('hidden', !state.isHost);
+    if (el.screenVideoBox) el.screenVideoBox.classList.toggle('hidden', !mediaAllowed);
     applyDiceBanUI();
     if (typeof applyScreenPermUI === 'function') applyScreenPermUI();
   }
@@ -3420,12 +3871,71 @@
   el.diceGrid.querySelectorAll('.die-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       const sides = Number(btn.getAttribute('data-sides')) || 20;
-      state.handDieSides = sides === 100 ? 20 : sides;
+      state.handDieSides = sides;
+      if (!state.holdingDie && el.btnGrabDie) el.btnGrabDie.textContent = `拿D${sides}`;
       const f = `${state.qty}d${sides}`;
       el.formulaInput.value = f;
       triggerRoll(f);
     });
   });
+
+  if (el.btnCycleHandDie) {
+    const HAND_DICE_ORDER = [4, 6, 8, 10, 12, 20, 100];
+    el.btnCycleHandDie.addEventListener('click', () => {
+      const curIdx = HAND_DICE_ORDER.indexOf(state.handDieSides);
+      const nextSides = HAND_DICE_ORDER[(curIdx + 1) % HAND_DICE_ORDER.length];
+      state.handDieSides = nextSides;
+      if (state.holdingDie) {
+        World3D.grabDieForHand(nextSides);
+      } else {
+        if (el.btnGrabDie) el.btnGrabDie.textContent = `拿D${nextSides}`;
+        showToast(`手抛骰子已切换为 D${nextSides}`);
+      }
+    });
+  }
+
+  function toggleGuestMediaPerm() {
+    if (!state.isHost) return;
+    state.allowGuestMedia = !state.allowGuestMedia;
+    applyHostUI();
+    broadcastMessage({ type: 'media_perm', senderId: clientId, allow: state.allowGuestMedia, ts: Date.now() });
+    showToast(state.allowGuestMedia ? '已允许全员查看并操控影音' : '已设为仅房主可操控影音');
+  }
+  if (el.btnHostAllowMedia) el.btnHostAllowMedia.addEventListener('click', toggleGuestMediaPerm);
+  if (el.btnToggleGuestMedia) el.btnToggleGuestMedia.addEventListener('click', toggleGuestMediaPerm);
+
+  if (el.btnViewScreen) {
+    el.btnViewScreen.addEventListener('click', () => {
+      if (state.viewMode === 'screen') {
+        state.viewMode = 'third';
+        el.viewModeLabel.textContent = '第三人称';
+        el.btnViewScreen.textContent = '看大屏';
+        el.btnViewScreen.classList.remove('active');
+        showToast('已返回玩家视角');
+      } else {
+        state.viewMode = 'screen';
+        el.viewModeLabel.textContent = '大屏视角';
+        el.btnViewScreen.textContent = '回视角';
+        el.btnViewScreen.classList.add('active');
+        el.mediaDrawer.classList.add('hidden');
+        showToast('已切换为大屏幕视角');
+      }
+    });
+  }
+
+  if (el.guestMusicUnlock) {
+    el.guestMusicUnlock.addEventListener('click', () => {
+      const targetTime = state.music.playing
+        ? state.music.offsetSec + Math.max(0, (Date.now() - state.music.playAtMs) / 1000)
+        : state.music.offsetSec;
+      try { musicAudio.currentTime = targetTime; } catch (_) {}
+      musicAudio.play().then(() => {
+        el.guestMusicUnlock.classList.add('hidden');
+        if (el.btnMusicUnlock) el.btnMusicUnlock.classList.add('hidden');
+        showToast('已同步收听房间音乐');
+      }).catch(() => showToast('音频加载中，请稍候再试'));
+    });
+  }
   document.querySelectorAll('[data-qty]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.qty = Number(btn.getAttribute('data-qty'));
@@ -3659,8 +4169,8 @@
       if (!isSeeking) return;
       isSeeking = false;
       const dur = musicAudio.duration || 0;
-      if (!state.isHost) {
-        showToast('仅房主可拖动全房进度');
+      if (!canUseMedia()) {
+        showToast('房主暂未开放全员影音控制');
         updateProgressUI();
         return;
       }
@@ -3731,7 +4241,7 @@
   setInterval(updateLyricsTicker, 220);
 
   function broadcastMusicSync() {
-    if (!state.isHost) return;
+    if (!canUseMedia()) return;
     broadcastMessage({
       type: 'music_sync',
       senderId: clientId,
@@ -3767,6 +4277,7 @@
 
     if (!state.music.url) {
       musicAudio.pause();
+      if (el.guestMusicUnlock) el.guestMusicUnlock.classList.add('hidden');
       World3D.update3DLyrics('', '', false);
       updateProgressUI();
       return;
@@ -3783,13 +4294,16 @@
     if (state.music.playing) {
       musicAudio.play().then(() => {
         el.btnMusicUnlock.classList.add('hidden');
+        if (el.guestMusicUnlock) el.guestMusicUnlock.classList.add('hidden');
       }).catch(() => {
         el.btnMusicUnlock.classList.remove('hidden');
-        if (isRemote) showToast('点「同步收听」解锁房间音乐');
+        if (el.guestMusicUnlock && !canUseMedia()) el.guestMusicUnlock.classList.remove('hidden');
+        if (isRemote) showToast('点击「收听房间音乐」解锁声音');
       });
     } else {
       musicAudio.pause();
       el.btnMusicUnlock.classList.add('hidden');
+      if (el.guestMusicUnlock) el.guestMusicUnlock.classList.add('hidden');
     }
     updateLyricsTicker();
   }
@@ -3816,7 +4330,7 @@
   });
 
   el.btnMusicPlayPause.addEventListener('click', () => {
-    if (!state.isHost) { showToast('仅房主可控制播放'); return; }
+    if (!canUseMedia()) { showToast('房主暂未开放全员影音控制'); return; }
     if (!state.music.url) { showToast('请先选择歌曲或填入音频直链'); return; }
     state.music.playing = !state.music.playing;
     state.music.offsetSec = musicAudio.currentTime || 0;
@@ -3826,7 +4340,7 @@
   });
 
   function stepTrack(delta) {
-    if (!state.isHost) { showToast('仅房主可切歌'); return; }
+    if (!canUseMedia()) { showToast('房主暂未开放全员影音控制'); return; }
     const rows = Array.from(el.ncmTrackList.querySelectorAll('[data-song-id]'));
     if (rows.length === 0) { showToast('当前列表没有可切换的歌曲'); return; }
     const nextIdx = (state.currentTrackIdx + delta + rows.length) % rows.length;
@@ -3837,7 +4351,7 @@
   if (el.btnMusicPrev) el.btnMusicPrev.addEventListener('click', () => stepTrack(-1));
   if (el.btnMusicNext) el.btnMusicNext.addEventListener('click', () => stepTrack(1));
   musicAudio.addEventListener('ended', () => {
-    if (state.isHost && el.ncmTrackList.querySelectorAll('[data-song-id]').length > 0) {
+    if (canUseMedia() && el.ncmTrackList.querySelectorAll('[data-song-id]').length > 0) {
       stepTrack(1);
     }
   });
@@ -4033,7 +4547,7 @@
         </div>
       </div>`;
     }).join('');
-    if (state.isHost) el.btnScreenPlaylist.classList.remove('hidden');
+    if (canUseMedia()) el.btnScreenPlaylist.classList.remove('hidden');
   }
 
   function renderPlaylistChips(playlists, activeId) {
@@ -4200,7 +4714,7 @@
 
   el.ncmPlaylistBar.addEventListener('click', async (e) => {
     const chip = e.target.closest('[data-playlist-id]');
-    if (!chip || !state.isHost) return;
+    if (!chip || !canUseMedia()) return;
     try {
       await selectNcmPlaylist(chip.getAttribute('data-playlist-id'), chip.getAttribute('data-playlist-name'), state.screen.mode === 'playlist');
     } catch (err) {
@@ -4209,7 +4723,7 @@
   });
 
   el.btnScreenPlaylist.addEventListener('click', () => {
-    if (!state.isHost) { showToast('仅房主可投屏歌单'); return; }
+    if (!canUseMedia()) { showToast('房主暂未开放全员影音控制'); return; }
     if (!state.ncmCurrentTracks.length) { showToast('当前没有可投屏的歌单'); return; }
     applyScreenPlaylist(state.ncmCurrentPlaylistTitle || '房间歌单', state.ncmCurrentTracks, state.music.title, true);
     showToast('已将歌单投屏到房间大屏幕');
@@ -4282,7 +4796,7 @@
   });
 
   el.btnNcmSearch.addEventListener('click', async () => {
-    if (!state.isHost) { showToast('仅房主可搜歌'); return; }
+    if (!canUseMedia()) { showToast('房主暂未开放全员影音控制'); return; }
     const q = el.ncmSearchInput.value.trim();
     if (!q) return;
     try {
@@ -4308,7 +4822,7 @@
   });
 
   el.btnNcmPlaylists.addEventListener('click', async () => {
-    if (!state.isHost) { showToast('仅房主可查看歌单'); return; }
+    if (!canUseMedia()) { showToast('房主暂未开放全员影音控制'); return; }
     try {
       if (state.musicSource === 'bili') {
         await loadBiliTracks(el.ncmSearchInput.value.trim() || '热门歌曲 完整版 无损');
@@ -4350,7 +4864,7 @@
       return;
     }
 
-    if (!state.isHost) { showToast('仅房主可切歌播放'); return; }
+    if (!canUseMedia()) { showToast('房主暂未开放全员影音控制'); return; }
     const allRows = Array.from(el.ncmTrackList.querySelectorAll('[data-song-id]'));
     state.currentTrackIdx = allRows.indexOf(row);
 
@@ -4455,13 +4969,13 @@
 
   // Auto-load default Bilibili audio source once when media drawer opens with empty list
   el.btnToggleMedia.addEventListener('click', () => {
-    if (!el.mediaDrawer.classList.contains('hidden') && state.isHost && !state.ncmCurrentTracks.length) {
+    if (!el.mediaDrawer.classList.contains('hidden') && canUseMedia() && !state.ncmCurrentTracks.length) {
       loadBiliTracks('周杰伦 晴天 完整版').catch(() => loadFreeNcmCharts(false).catch(() => {}));
     }
   });
 
   el.btnPlayDirectAudio.addEventListener('click', () => {
-    if (!state.isHost) { showToast('仅房主可点播'); return; }
+    if (!canUseMedia()) { showToast('房主暂未开放全员影音控制'); return; }
     const url = el.directAudioUrl.value.trim();
     if (!url) { showToast('请输入音频直链'); return; }
     const title = el.directAudioTitle.value.trim() || '房间直链音乐';
@@ -4641,7 +5155,7 @@
   });
 
   function broadcastVideoSync() {
-    if (!state.isHost) return;
+    if (!canUseMedia()) return;
     broadcastMessage({
       type: 'screen_video',
       senderId: clientId,
@@ -4683,7 +5197,7 @@
   }
 
   el.btnScreenPlayVideo.addEventListener('click', () => {
-    if (!state.isHost) { showToast('仅房主可播直链视频'); return; }
+    if (!canUseMedia()) { showToast('房主暂未开放全员影音控制'); return; }
     const url = el.screenVideoUrl.value.trim();
     if (!url) { showToast('请先输入视频直链'); return; }
     applyIncomingVideo({ url, playing: true, offsetSec: 0, playAtMs: Date.now() });
@@ -4692,7 +5206,7 @@
   });
 
   el.btnScreenPauseVideo.addEventListener('click', () => {
-    if (!state.isHost || state.screen.mode !== 'video') return;
+    if (!canUseMedia() || state.screen.mode !== 'video') return;
     applyIncomingVideo({ url: state.screen.videoUrl, playing: !state.screen.playing, offsetSec: screenVideoEl.currentTime || 0, playAtMs: Date.now() });
     broadcastVideoSync();
   });

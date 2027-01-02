@@ -8,7 +8,7 @@
   <title>3D 在线骰子空间 · 自由漫步与桌游</title>
   <meta name="description" content="黑白极简 UI 的 3D 多人联机空间：海滨别墅/森林木屋/极简空间三地图切换、可坐椅子、跑跳蹲、桌面 3D 投骰。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 29,9.5 29,22.5 16,30 3,22.5 3,9.5' fill='%23111111' stroke='%23ffffff' stroke-width='2.2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=16" />
 </head>
 <body class="hand-split">
   <!-- Fullscreen 3D Canvas -->
@@ -132,8 +132,11 @@
           </div>
           <div class="host-ban-box">
             <div class="host-ban-head">
-              <span>投骰权限管理</span>
-              <button type="button" class="mini-pill" id="btn-ban-all-dice">全体禁骰：关</button>
+              <span>投骰与影音权限管理</span>
+              <div class="pill-group">
+                <button type="button" class="mini-pill" id="btn-host-allow-media">全员影音：关</button>
+                <button type="button" class="mini-pill" id="btn-ban-all-dice">全体禁骰：关</button>
+              </div>
             </div>
             <div class="host-ban-list" id="host-ban-list">
               <span class="ban-empty">暂无其他玩家在线</span>
@@ -184,6 +187,8 @@
           <button type="button" class="media-tab" id="tab-btn-screen">📺 大屏幕</button>
         </div>
         <div class="media-head-right">
+          <button type="button" class="mini-pill" id="btn-view-screen" title="切换视角直接观看客厅大屏幕">看大屏</button>
+          <button type="button" class="mini-pill hidden" id="btn-toggle-guest-media" title="允许普通玩家看到并操控影音面板">全员影音：关</button>
           <div class="volume-inline" title="仅调整你自己听到的音量">
             <span>🔊</span>
             <input type="range" id="local-volume-slider" min="0" max="100" value="70" />
@@ -318,10 +323,13 @@
 
     <div class="action-dock draggable-ui" id="action-dock" data-drag-label="动作键">
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-sit" aria-label="坐下">坐下</button>
-      <button type="button" class="move-action-btn grab-btn" id="btn-grab-die" aria-label="拿骰子或扔出">拿骰</button>
+      <button type="button" class="move-action-btn hand-die-cycle-btn" id="btn-cycle-hand-die" title="切换手抛骰子种类 (D4-D100)">换骰</button>
+      <button type="button" class="move-action-btn grab-btn" id="btn-grab-die" aria-label="拿骰子或扔出">拿D20</button>
       <button type="button" class="move-action-btn" id="btn-jump" aria-label="跳跃">跳</button>
       <button type="button" class="move-action-btn" id="btn-crouch" aria-label="下蹲">蹲</button>
     </div>
+
+    <button type="button" class="guest-music-fab hidden" id="guest-music-unlock">♪ 点击收听房间音乐</button>
 
     <!-- Bottom-Edge Collapsible Dice Console (Draggable + Compact at very bottom, NEVER blocks center!) -->
     <div class="dice-dock-wrap draggable-ui" id="dice-dock-wrap" data-drag-label="骰盘">
@@ -405,6 +413,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
