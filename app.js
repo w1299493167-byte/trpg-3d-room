@@ -64,18 +64,6 @@
     lyricColor: localStorage.getItem('trpg3d_lyric_color') || '#ffffff',
     barTheme: localStorage.getItem('trpg3d_bar_theme') || 'aqua',
     lyrics3dEnabled: true,
-    biliParts: [],
-    biliPartIdx: 0,
-    biliCurrentBvid: '',
-    biliCurrentBaseTitle: '',
-    biliCurrentArtist: '',
-    biliAutoNextP: true,
-    lightsOn: localStorage.getItem('trpg3d_lights') !== 'false',
-    dayTime: 0.90, // 0..1 (0.25=dawn, 0.50=noon, 0.76=dusk, 0.90=starry night)
-    dayNightCycle: true, // 10-minute full cycle (600s)
-    fishBag: (() => { try { return JSON.parse(localStorage.getItem('trpg3d_fish_bag') || '[]'); } catch (_) { return []; } })(),
-    holdingFish: null,
-    fishingMode: false,
     currentTrackIdx: -1,
     music: { playing: false, title: '', artist: '', url: '', lrc: '', tlrc: '', lines: [], tlines: [], offsetSec: 0, playAtMs: 0 },
     allowGuestScreen: false,
@@ -243,6 +231,7 @@
     btnPoolPowerToggle: document.getElementById('btn-pool-power-toggle'),
     btnPoolMatch: document.getElementById('btn-pool-match'),
     poolTurnDot: document.getElementById('pool-turn-dot'),
+    poolTimerArc: document.getElementById('pool-timer-arc'),
     btnPoolSpinPop: document.getElementById('btn-pool-spin-pop'),
     poolSpinMiniDot: document.getElementById('pool-spin-mini-dot'),
     btnPoolCam: document.getElementById('btn-pool-cam'),
@@ -266,6 +255,7 @@
     poolP1Balls: document.getElementById('pool-p1-balls'),
     poolP2Balls: document.getElementById('pool-p2-balls'),
     poolTurnText: document.getElementById('pool-turn-text'),
+    poolTimerText: document.getElementById('pool-timer-text'),
     poolScoreText: document.getElementById('pool-score-text'),
     poolFoulText: document.getElementById('pool-foul-text'),
     poolSpinPad: document.getElementById('pool-spin-pad'),
@@ -275,32 +265,6 @@
     btnPoolBih: document.getElementById('btn-pool-bih'),
     btnPoolReset: document.getElementById('btn-pool-reset'),
     btnPoolZoomReset: document.getElementById('btn-pool-zoom-reset'),
-    btnPoolSfxTest: document.getElementById('btn-pool-sfx-test'),
-    worldQuickBar: document.getElementById('world-quick-bar'),
-    btnRoomLights: document.getElementById('btn-room-lights'),
-    btnOpenBag: document.getElementById('btn-open-bag'),
-    bagCountBadge: document.getElementById('bag-count-badge'),
-    btnFishToggle: document.getElementById('btn-fish-toggle'),
-    btnTpPier: document.getElementById('btn-tp-pier'),
-    btnDaynightPop: document.getElementById('btn-daynight-pop'),
-    daynightPop: document.getElementById('daynight-pop'),
-    btnCloseDaynight: document.getElementById('btn-close-daynight'),
-    btnDnCycleToggle: document.getElementById('btn-dn-cycle-toggle'),
-    btnHostDnCycle: document.getElementById('btn-host-dn-cycle'),
-    bagDrawer: document.getElementById('bag-drawer'),
-    bagTotalLabel: document.getElementById('bag-total-label'),
-    btnBagClearSmall: document.getElementById('btn-bag-clear-small'),
-    btnCloseBag: document.getElementById('btn-close-bag'),
-    bagFishList: document.getElementById('bag-fish-list'),
-    biliPartsBox: document.getElementById('bili-parts-box'),
-    biliPartsTitle: document.getElementById('bili-parts-title'),
-    btnBiliAutoNextP: document.getElementById('btn-bili-auto-nextp'),
-    biliPartsList: document.getElementById('bili-parts-list'),
-    btnThrowFish: document.getElementById('btn-throw-fish'),
-    fishHud: document.getElementById('fish-hud'),
-    fishStatus: document.getElementById('fish-status'),
-    btnFishCast: document.getElementById('btn-fish-cast'),
-    btnFishExit: document.getElementById('btn-fish-exit'),
     btnPoolExit: document.getElementById('btn-pool-exit'),
     poolBihBar: document.getElementById('pool-bih-bar'),
     btnPoolBihDone: document.getElementById('btn-pool-bih-done'),
@@ -471,283 +435,127 @@
 
     let lastBallClackMs = 0;
     let lastRailThumpMs = 0;
-    let poolBus = null;
-
-    function getPoolBus(c) {
-      if (poolBus && poolBus.ctx === c) return poolBus.input;
-      const input = c.createGain();
-      // Warm low-shelf body boost for weighty tactile billiards feel
-      const bodyBoost = c.createBiquadFilter();
-      bodyBoost.type = 'lowshelf';
-      bodyBoost.frequency.value = 210;
-      bodyBoost.gain.value = 5.5;
-
-      const dry = c.createGain();
-      dry.gain.value = 0.92;
-
-      // Subtle wood-hall early reflections (11ms & 24ms)
-      const d1 = c.createDelay(0.1); d1.delayTime.value = 0.011;
-      const g1 = c.createGain(); g1.gain.value = 0.24;
-      const d2 = c.createDelay(0.1); d2.delayTime.value = 0.024;
-      const g2 = c.createGain(); g2.gain.value = 0.14;
-      const lpf = c.createBiquadFilter();
-      lpf.type = 'lowpass';
-      lpf.frequency.value = 1850;
-
-      const comp = c.createDynamicsCompressor();
-      comp.threshold.value = -10;
-      comp.ratio.value = 3.5;
-      comp.attack.value = 0.002;
-      comp.release.value = 0.09;
-
-      input.connect(bodyBoost);
-      bodyBoost.connect(dry); dry.connect(comp);
-      bodyBoost.connect(d1); d1.connect(g1); g1.connect(lpf);
-      bodyBoost.connect(d2); d2.connect(g2); g2.connect(lpf);
-      lpf.connect(comp);
-      comp.connect(c.destination);
-      poolBus = { ctx: c, input };
-      return input;
-    }
-
-    function playPool(kind, intensity = 0.85) {
+    function playPool(kind, intensity = 0.8) {
       if (!state.soundEnabled) return;
       const c = getCtx();
       if (!c) return;
-      const out = getPoolBus(c);
       const now = c.currentTime + 0.002;
-      const amp = Math.max(0.14, Math.min(1.0, Number(intensity) || 0.78));
+      const amp = Math.max(0.12, Math.min(1.0, Number(intensity) || 0.7));
 
       if (kind === 'cue') {
-        // Heavy maple cue shaft + chalked leather tip thump (deep, grounded, tactile)
-        const sub = c.createOscillator();
-        const subG = c.createGain();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(118 + amp * 36, now);
-        sub.frequency.exponentialRampToValueAtTime(38, now + 0.075);
-        subG.gain.setValueAtTime(0.55 * amp, now);
-        subG.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-        sub.connect(subG); subG.connect(out);
-        sub.start(now); sub.stop(now + 0.09);
-
-        const wood = c.createOscillator();
-        const woodG = c.createGain();
-        wood.type = 'triangle';
-        wood.frequency.setValueAtTime(295 + amp * 95, now);
-        wood.frequency.exponentialRampToValueAtTime(88, now + 0.055);
-        woodG.gain.setValueAtTime(0.36 * amp, now);
-        woodG.gain.exponentialRampToValueAtTime(0.001, now + 0.062);
-        wood.connect(woodG); woodG.connect(out);
-        wood.start(now); wood.stop(now + 0.066);
-
+        // Classic leather cue tip impact + maple shaft resonance
         if (noiseBuf) {
           const ns = c.createBufferSource();
           ns.buffer = noiseBuf;
           const bp = c.createBiquadFilter();
           bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(980 + amp * 680, now);
-          bp.Q.value = 1.6;
+          bp.frequency.setValueAtTime(1450 + amp * 900, now);
+          bp.Q.value = 2.2;
           const ng = c.createGain();
-          ng.gain.setValueAtTime(0.42 * amp, now);
-          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.024);
-          ns.connect(bp); bp.connect(ng); ng.connect(out);
-          ns.start(now); ns.stop(now + 0.03);
+          ng.gain.setValueAtTime(0.45 * amp, now);
+          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+          ns.connect(bp); bp.connect(ng); ng.connect(c.destination);
+          ns.start(now); ns.stop(now + 0.028);
         }
+        const osc = c.createOscillator();
+        const og = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420 + amp * 160, now);
+        osc.frequency.exponentialRampToValueAtTime(125, now + 0.055);
+        og.gain.setValueAtTime(0.32 * amp, now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.062);
+        osc.connect(og); og.connect(c.destination);
+        osc.start(now); osc.stop(now + 0.065);
       } else if (kind === 'ball') {
-        // Heavy phenolic resin ball-to-ball clack (solid weighty body + crisp dense ceramic-resin snap)
+        // Authentic phenolic resin billiard ball clack (high crisp harmonics + impulse)
         const nowMs = performance.now();
-        if (nowMs - lastBallClackMs < 18) return;
+        if (nowMs - lastBallClackMs < 20) return;
         lastBallClackMs = nowMs;
-        const jitter = 0.95 + Math.random() * 0.1;
-
-        const punch = c.createOscillator();
-        const punchG = c.createGain();
-        punch.type = 'sine';
-        punch.frequency.setValueAtTime(240 * jitter, now);
-        punch.frequency.exponentialRampToValueAtTime(76, now + 0.028);
-        punchG.gain.setValueAtTime(0.42 * amp, now);
-        punchG.gain.exponentialRampToValueAtTime(0.001, now + 0.034);
-        punch.connect(punchG); punchG.connect(out);
-        punch.start(now); punch.stop(now + 0.038);
-
-        const mid = c.createOscillator();
-        const midG = c.createGain();
-        mid.type = 'triangle';
-        mid.frequency.setValueAtTime(1180 * jitter, now);
-        mid.frequency.exponentialRampToValueAtTime(640, now + 0.014);
-        midG.gain.setValueAtTime(0.28 * amp, now);
-        midG.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
-        mid.connect(midG); midG.connect(out);
-        mid.start(now); mid.stop(now + 0.022);
-
-        const modes = [2320, 3680, 4950];
-        const mGains = [0.22, 0.14, 0.07];
-        modes.forEach((f, idx) => {
+        const freqs = [2850, 4620, 6550];
+        const gains = [0.24, 0.16, 0.09];
+        const pitchJitter = 0.96 + Math.random() * 0.08;
+        freqs.forEach((f, idx) => {
           const o = c.createOscillator();
           const g = c.createGain();
           o.type = 'sine';
-          o.frequency.setValueAtTime(f * jitter, now);
-          g.gain.setValueAtTime(mGains[idx] * amp, now);
-          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.021 - idx * 0.003);
-          o.connect(g); g.connect(out);
-          o.start(now); o.stop(now + 0.024);
+          o.frequency.setValueAtTime(f * pitchJitter, now);
+          g.gain.setValueAtTime(gains[idx] * amp, now);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.026 - idx * 0.004);
+          o.connect(g); g.connect(c.destination);
+          o.start(now); o.stop(now + 0.03);
         });
-
         if (noiseBuf) {
           const ns = c.createBufferSource();
           ns.buffer = noiseBuf;
-          const bp = c.createBiquadFilter();
-          bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(2150 * jitter, now);
-          bp.Q.value = 1.2;
+          const hp = c.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(2400, now);
           const ng = c.createGain();
-          ng.gain.setValueAtTime(0.36 * amp, now);
-          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.011);
-          ns.connect(bp); bp.connect(ng); ng.connect(out);
-          ns.start(now); ns.stop(now + 0.014);
+          ng.gain.setValueAtTime(0.28 * amp, now);
+          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
+          ns.connect(hp); hp.connect(ng); ng.connect(c.destination);
+          ns.start(now); ns.stop(now + 0.015);
         }
       } else if (kind === 'rail') {
+        // Rubber cushion muffled elastic thump
         const nowMs = performance.now();
         if (nowMs - lastRailThumpMs < 35) return;
         lastRailThumpMs = nowMs;
         const o = c.createOscillator();
         const g = c.createGain();
         o.type = 'sine';
-        o.frequency.setValueAtTime(112 + amp * 28, now);
-        o.frequency.exponentialRampToValueAtTime(34, now + 0.095);
-        g.gain.setValueAtTime(0.52 * amp, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-        o.connect(g); g.connect(out);
-        o.start(now); o.stop(now + 0.115);
-
-        if (noiseBuf) {
-          const ns = c.createBufferSource();
-          ns.buffer = noiseBuf;
-          const lp = c.createBiquadFilter();
-          lp.type = 'lowpass';
-          lp.frequency.setValueAtTime(340, now);
-          const ng = c.createGain();
-          ng.gain.setValueAtTime(0.34 * amp, now);
-          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
-          ns.connect(lp); lp.connect(ng); ng.connect(out);
-          ns.start(now); ns.stop(now + 0.055);
-        }
+        o.frequency.setValueAtTime(145 + amp * 35, now);
+        o.frequency.exponentialRampToValueAtTime(48, now + 0.075);
+        g.gain.setValueAtTime(0.32 * amp, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        o.connect(g); g.connect(c.destination);
+        o.start(now); o.stop(now + 0.09);
       } else if (kind === 'pocket') {
-        const hits = [
-          { t: 0.00, f0: 215, f1: 68, g: 0.34, d: 0.055 },
-          { t: 0.07, f0: 132, f1: 38, g: 0.46, d: 0.105 },
-          { t: 0.18, f0: 105, f1: 34, g: 0.28, d: 0.090 }
-        ];
-        hits.forEach((h) => {
-          const t = now + h.t;
+        // Classic leather pocket drop double thud + rattle
+        [0, 0.085].forEach((delay, idx) => {
+          const t = now + delay;
           const o = c.createOscillator();
           const g = c.createGain();
           o.type = 'triangle';
-          o.frequency.setValueAtTime(h.f0, t);
-          o.frequency.exponentialRampToValueAtTime(h.f1, t + h.d);
-          g.gain.setValueAtTime(h.g * amp, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + h.d + 0.015);
-          o.connect(g); g.connect(out);
-          o.start(t); o.stop(t + h.d + 0.02);
+          o.frequency.setValueAtTime(idx === 0 ? 185 : 130, t);
+          o.frequency.exponentialRampToValueAtTime(52, t + 0.08);
+          g.gain.setValueAtTime(idx === 0 ? 0.30 : 0.20, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+          o.connect(g); g.connect(c.destination);
+          o.start(t); o.stop(t + 0.1);
         });
       } else if (kind === 'rack') {
-        [0, 0.028, 0.062, 0.095, 0.135].forEach((delay, i) => {
-          setTimeout(() => playPool('ball', Math.max(0.28, 0.72 - i * 0.1)), delay * 1000);
+        [0, 0.032, 0.068, 0.11].forEach((delay, i) => {
+          setTimeout(() => playPool('ball', 0.55 - i * 0.09), delay * 1000);
         });
       } else if (kind === 'foul') {
-        [195, 145].forEach((freq, idx) => {
-          const t = now + idx * 0.13;
+        [240, 175].forEach((freq, idx) => {
+          const t = now + idx * 0.11;
           const o = c.createOscillator();
           const g = c.createGain();
-          o.type = 'triangle';
+          o.type = 'sawtooth';
           o.frequency.setValueAtTime(freq, t);
-          g.gain.setValueAtTime(0.22, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-          o.connect(g); g.connect(out);
-          o.start(t); o.stop(t + 0.16);
+          g.gain.setValueAtTime(0.11, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+          o.connect(g); g.connect(c.destination);
+          o.start(t); o.stop(t + 0.13);
         });
       } else if (kind === 'win') {
-        [392.0, 523.25, 659.25, 783.99].forEach((freq, idx) => {
-          const t = now + idx * 0.1;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const t = now + idx * 0.095;
           const o = c.createOscillator();
           const g = c.createGain();
           o.type = 'triangle';
           o.frequency.setValueAtTime(freq, t);
-          g.gain.setValueAtTime(0.18, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-          o.connect(g); g.connect(out);
-          o.start(t); o.stop(t + 0.38);
+          g.gain.setValueAtTime(0.16, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+          o.connect(g); g.connect(c.destination);
+          o.start(t); o.stop(t + 0.34);
         });
       }
     }
 
-    function playWorld(kind) {
-      if (!state.soundEnabled) return;
-      const c = getCtx();
-      if (!c) return;
-      const now = c.currentTime + 0.003;
-      if (kind === 'cast') {
-        const o = c.createOscillator();
-        const g = c.createGain();
-        o.type = 'sine';
-        o.frequency.setValueAtTime(360, now);
-        o.frequency.exponentialRampToValueAtTime(140, now + 0.16);
-        g.gain.setValueAtTime(0.14, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-        o.connect(g); g.connect(c.destination);
-        o.start(now); o.stop(now + 0.19);
-      } else if (kind === 'splash') {
-        if (noiseBuf) {
-          const ns = c.createBufferSource();
-          ns.buffer = noiseBuf;
-          const bp = c.createBiquadFilter();
-          bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(920, now);
-          bp.frequency.exponentialRampToValueAtTime(320, now + 0.16);
-          const g = c.createGain();
-          g.gain.setValueAtTime(0.32, now);
-          g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-          ns.connect(bp); bp.connect(g); g.connect(c.destination);
-          ns.start(now); ns.stop(now + 0.2);
-        }
-      } else if (kind === 'bite') {
-        [620, 880].forEach((f, idx) => {
-          const t = now + idx * 0.07;
-          const o = c.createOscillator();
-          const g = c.createGain();
-          o.type = 'sine';
-          o.frequency.setValueAtTime(f, t);
-          g.gain.setValueAtTime(0.22, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
-          o.connect(g); g.connect(c.destination);
-          o.start(t); o.stop(t + 0.12);
-        });
-      } else if (kind === 'catch') {
-        [523.25, 659.25, 1046.5].forEach((f, idx) => {
-          const t = now + idx * 0.075;
-          const o = c.createOscillator();
-          const g = c.createGain();
-          o.type = 'triangle';
-          o.frequency.setValueAtTime(f, t);
-          g.gain.setValueAtTime(0.18, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-          o.connect(g); g.connect(c.destination);
-          o.start(t); o.stop(t + 0.26);
-        });
-      } else if (kind === 'trash' || kind === 'switch') {
-        const o = c.createOscillator();
-        const g = c.createGain();
-        o.type = 'triangle';
-        o.frequency.setValueAtTime(kind === 'trash' ? 190 : 520, now);
-        o.frequency.exponentialRampToValueAtTime(kind === 'trash' ? 68 : 340, now + 0.06);
-        g.gain.setValueAtTime(0.2, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-        o.connect(g); g.connect(c.destination);
-        o.start(now); o.stop(now + 0.08);
-      }
-    }
-
-    return { play, playPool, playWorld };
+    return { play, playPool };
   })();
 
   // --- 3D Seaside Architectural Villa, Ocean, Refined Furniture & Stylized Avatars ---
@@ -775,51 +583,18 @@
     skyCanvas.width = 8; skyCanvas.height = 256;
     const sctx = skyCanvas.getContext('2d');
     const skyTex = new THREE.CanvasTexture(skyCanvas);
-    let lastSkyPaletteKey = '';
-    function lerpHexColor(c1, c2, t) {
-      const a = new THREE.Color(c1);
-      const b = new THREE.Color(c2);
-      return '#' + a.lerp(b, Math.max(0, Math.min(1, t))).getHexString();
-    }
-    function drawSkyGradient(force = false) {
-      const phase = ((state.dayTime % 1) + 1) % 1;
-      const bucket = Math.round(phase * 180);
-      const key = `${state.currentMap}_${bucket}`;
-      if (!force && key === lastSkyPaletteKey) return;
-      lastSkyPaletteKey = key;
-
-      let topCol, midCol, horCol, botCol;
-      if (phase < 0.22) {
-        topCol = '#030817'; midCol = '#091532'; horCol = '#14264f'; botCol = '#071426';
-      } else if (phase < 0.34) {
-        const t = (phase - 0.22) / 0.12;
-        topCol = lerpHexColor('#030817', '#1e76d6', t);
-        midCol = lerpHexColor('#091532', '#59b5f2', t);
-        horCol = lerpHexColor('#14264f', '#ffb88c', Math.sin(t * Math.PI) * 0.7 + t * 0.3);
-        botCol = lerpHexColor('#071426', '#2a779e', t);
-      } else if (phase < 0.68) {
-        topCol = '#1e76d6'; midCol = '#59b5f2'; horCol = '#d8f1ff'; botCol = '#2a779e';
-      } else if (phase < 0.82) {
-        const t = (phase - 0.68) / 0.14;
-        const glow = Math.sin(t * Math.PI);
-        topCol = lerpHexColor('#1e76d6', '#050b1f', t);
-        midCol = lerpHexColor('#59b5f2', glow > 0.3 ? '#8c3b6b' : '#0b1838', t);
-        horCol = lerpHexColor('#d8f1ff', glow > 0.25 ? '#ff7b54' : '#152752', t);
-        botCol = lerpHexColor('#2a779e', '#081529', t);
-      } else {
-        topCol = '#030817'; midCol = '#091532'; horCol = '#14264f'; botCol = '#071426';
-      }
+    function drawSkyGradient() {
       const skyGrad = sctx.createLinearGradient(0, 0, 0, 256);
-      skyGrad.addColorStop(0.0, topCol);
-      skyGrad.addColorStop(0.36, midCol);
-      skyGrad.addColorStop(0.51, horCol);
-      skyGrad.addColorStop(0.66, horCol);
-      skyGrad.addColorStop(1.0, botCol);
+      skyGrad.addColorStop(0.0, '#1e76d6');
+      skyGrad.addColorStop(0.36, '#59b5f2');
+      skyGrad.addColorStop(0.51, '#d8f1ff');
+      skyGrad.addColorStop(0.64, '#fff2d6');
+      skyGrad.addColorStop(1.0, '#2a779e');
       sctx.fillStyle = skyGrad;
       sctx.fillRect(0, 0, 8, 256);
       skyTex.needsUpdate = true;
     }
-    drawSkyGradient(true);
+    drawSkyGradient();
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(220, 24, 16),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
@@ -893,466 +668,6 @@
       clouds.push(cg);
     }
 
-    // --- Ultra-HD Starry Sky (2048px Milky Way + 4200 Twinkling Stars + 1024px Moon + Aurora + Meteors + 85 Fireflies) ---
-    const nightGroup = new THREE.Group();
-    scene.add(nightGroup);
-
-    function createMilkyWayTexture() {
-      const c = document.createElement('canvas');
-      c.width = 2048; c.height = 1024;
-      const ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, 2048, 1024);
-
-      ctx.save();
-      ctx.translate(1024, 340);
-      ctx.rotate(-0.34);
-      const bandGrad = ctx.createLinearGradient(0, -190, 0, 190);
-      bandGrad.addColorStop(0.0, 'rgba(30, 58, 138, 0)');
-      bandGrad.addColorStop(0.28, 'rgba(56, 102, 200, 0.22)');
-      bandGrad.addColorStop(0.50, 'rgba(196, 181, 253, 0.34)');
-      bandGrad.addColorStop(0.72, 'rgba(56, 130, 210, 0.20)');
-      bandGrad.addColorStop(1.0, 'rgba(30, 58, 138, 0)');
-      ctx.fillStyle = bandGrad;
-      ctx.fillRect(-1300, -190, 2600, 380);
-
-      const corePuffs = [
-        [-420, 12, 240, 'rgba(125,211,252,0.18)'],
-        [-120, -18, 290, 'rgba(192,132,252,0.22)'],
-        [180, 14, 260, 'rgba(253,224,171,0.20)'],
-        [480, -10, 230, 'rgba(147,197,253,0.18)'],
-        [-740, -14, 210, 'rgba(167,139,250,0.14)'],
-        [760, 18, 210, 'rgba(96,165,250,0.14)']
-      ];
-      corePuffs.forEach(([px, py, r, col]) => {
-        const g = ctx.createRadialGradient(px, py, 12, px, py, r);
-        g.addColorStop(0, col);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
-      });
-
-      ctx.strokeStyle = 'rgba(4, 8, 22, 0.32)';
-      ctx.lineWidth = 34;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-980, 8);
-      ctx.bezierCurveTo(-320, -32, 280, 42, 980, -10);
-      ctx.stroke();
-
-      let seed = 1337;
-      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-      for (let i = 0; i < 4200; i++) {
-        const x = (rand() - 0.5) * 2300;
-        const y = (rand() - 0.5) * (rand() < 0.72 ? 210 : 540);
-        const sz = rand() < 0.88 ? 1.1 : 2.1;
-        const tint = rand();
-        ctx.fillStyle = tint < 0.55 ? 'rgba(255,255,255,0.85)' : (tint < 0.80 ? 'rgba(186,230,253,0.82)' : 'rgba(254,240,138,0.80)');
-        ctx.beginPath(); ctx.arc(x, y, sz, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
-
-      for (let i = 0; i < 26; i++) {
-        const sx = 80 + ((i * 317) % 1880);
-        const sy = 50 + ((i * 151) % 420);
-        const r = 6 + (i % 4) * 3;
-        const g = ctx.createRadialGradient(sx, sy, 1, sx, sy, r * 1.9);
-        g.addColorStop(0, 'rgba(255,255,255,0.95)');
-        g.addColorStop(0.4, i % 2 === 0 ? 'rgba(186,230,253,0.45)' : 'rgba(254,240,138,0.45)');
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(sx, sy, r * 1.9, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(sx - r * 1.6, sy); ctx.lineTo(sx + r * 1.6, sy);
-        ctx.moveTo(sx, sy - r * 1.6); ctx.lineTo(sx, sy + r * 1.6);
-        ctx.stroke();
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.needsUpdate = true;
-      return tex;
-    }
-
-    const starDomeTex = createMilkyWayTexture();
-    const starDomeMat = new THREE.MeshBasicMaterial({
-      map: starDomeTex,
-      side: THREE.BackSide,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: false
-    });
-    const starDome = new THREE.Mesh(new THREE.SphereGeometry(208, 32, 20), starDomeMat);
-    nightGroup.add(starDome);
-
-    function createStarPoints(count, size, seedOffset) {
-      const pos = new Float32Array(count * 3);
-      const col = new Float32Array(count * 3);
-      const palette = [
-        new THREE.Color('#ffffff'),
-        new THREE.Color('#dbeafe'),
-        new THREE.Color('#fef3c7'),
-        new THREE.Color('#c7d2fe'),
-        new THREE.Color('#fbcfe8')
-      ];
-      let s = 4921 + seedOffset * 97;
-      const rnd = () => { s = (s * 48271) % 2147483647; return (s - 1) / 2147483646; };
-      for (let i = 0; i < count; i++) {
-        const theta = rnd() * Math.PI * 2;
-        const phi = Math.acos(0.05 + rnd() * 0.95);
-        const r = 192 + rnd() * 10;
-        pos[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
-        pos[i * 3 + 1] = r * Math.cos(phi);
-        pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-        const c = palette[Math.floor(rnd() * palette.length)];
-        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      const mat = new THREE.PointsMaterial({
-        size,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: false,
-        fog: false,
-        sizeAttenuation: true
-      });
-      return { points: new THREE.Points(geo, mat), mat };
-    }
-    const starLayerA = createStarPoints(2600, 1.15, 1);
-    const starLayerB = createStarPoints(1600, 1.75, 2);
-    nightGroup.add(starLayerA.points, starLayerB.points);
-
-    function createHDMoonTexture() {
-      const c = document.createElement('canvas');
-      c.width = 1024; c.height = 1024;
-      const ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, 1024, 1024);
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(512, 512, 468, 0, Math.PI * 2);
-      ctx.clip();
-
-      const baseG = ctx.createRadialGradient(430, 410, 40, 512, 512, 475);
-      baseG.addColorStop(0.0, '#fffdf5');
-      baseG.addColorStop(0.55, '#ede9db');
-      baseG.addColorStop(0.86, '#cfc9b8');
-      baseG.addColorStop(1.0, '#9e9788');
-      ctx.fillStyle = baseG;
-      ctx.fillRect(0, 0, 1024, 1024);
-
-      const maria = [
-        [370, 380, 155, 120, -0.3, 0.24],
-        [540, 340, 130, 105, 0.2, 0.22],
-        [635, 455, 118, 92, 0.5, 0.24],
-        [435, 535, 145, 95, -0.2, 0.18],
-        [605, 610, 110, 82, 0.3, 0.19],
-        [315, 520, 95, 78, -0.5, 0.16]
-      ];
-      maria.forEach(([mx, my, rx, ry, rot, al]) => {
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(rot);
-        const mg = ctx.createRadialGradient(0, 0, 10, 0, 0, rx);
-        mg.addColorStop(0, `rgba(76, 82, 98, ${al})`);
-        mg.addColorStop(0.68, `rgba(92, 98, 112, ${al * 0.6})`);
-        mg.addColorStop(1, 'rgba(92, 98, 112, 0)');
-        ctx.fillStyle = mg;
-        ctx.scale(1, ry / rx);
-        ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      });
-
-      let ms = 777;
-      const mr = () => { ms = (ms * 16807) % 2147483647; return (ms - 1) / 2147483646; };
-      for (let i = 0; i < 160; i++) {
-        const ang = mr() * Math.PI * 2;
-        const dist = Math.sqrt(mr()) * 435;
-        const cx = 512 + Math.cos(ang) * dist;
-        const cy = 512 + Math.sin(ang) * dist;
-        const cr = 4 + Math.pow(mr(), 2.4) * 34;
-        ctx.fillStyle = 'rgba(72, 76, 88, 0.18)';
-        ctx.beginPath(); ctx.arc(cx + cr * 0.12, cy + cr * 0.12, cr, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 254, 245, 0.34)';
-        ctx.lineWidth = Math.max(1, cr * 0.1);
-        ctx.beginPath(); ctx.arc(cx - cr * 0.08, cy - cr * 0.08, cr * 0.94, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.restore();
-      const tex = new THREE.CanvasTexture(c);
-      tex.needsUpdate = true;
-      return tex;
-    }
-
-    const moonTex = createHDMoonTexture();
-    const moonMat = new THREE.SpriteMaterial({ map: moonTex, transparent: true, fog: false, depthWrite: false });
-    const moonSprite = new THREE.Sprite(moonMat);
-    moonSprite.scale.set(22, 22, 1);
-    moonSprite.position.set(-46, 54, -158);
-    nightGroup.add(moonSprite);
-
-    const moonHaloCanvas = document.createElement('canvas');
-    moonHaloCanvas.width = 256; moonHaloCanvas.height = 256;
-    const mhCtx = moonHaloCanvas.getContext('2d');
-    const mhG = mhCtx.createRadialGradient(128, 128, 18, 128, 128, 126);
-    mhG.addColorStop(0, 'rgba(224, 242, 254, 0.45)');
-    mhG.addColorStop(0.45, 'rgba(147, 197, 253, 0.16)');
-    mhG.addColorStop(1, 'rgba(147, 197, 253, 0)');
-    mhCtx.fillStyle = mhG;
-    mhCtx.fillRect(0, 0, 256, 256);
-    const moonHaloTex = new THREE.CanvasTexture(moonHaloCanvas);
-    const moonHaloMat = new THREE.SpriteMaterial({ map: moonHaloTex, transparent: true, blending: THREE.AdditiveBlending, fog: false, depthWrite: false });
-    const moonHalo = new THREE.Sprite(moonHaloMat);
-    moonHalo.scale.set(58, 58, 1);
-    moonHalo.position.copy(moonSprite.position);
-    nightGroup.add(moonHalo);
-
-    const moonShimmerMat = new THREE.MeshBasicMaterial({
-      color: 0xdbeafe,
-      transparent: true,
-      opacity: 0.24,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-    const moonShimmer = new THREE.Mesh(new THREE.PlaneGeometry(14, 96), moonShimmerMat);
-    moonShimmer.rotation.x = -Math.PI / 2;
-    moonShimmer.position.set(-22, -0.22, -78);
-    nightGroup.add(moonShimmer);
-
-    const auroraCanvas = document.createElement('canvas');
-    auroraCanvas.width = 512; auroraCanvas.height = 256;
-    const auCtx = auroraCanvas.getContext('2d');
-    const auG = auCtx.createLinearGradient(0, 256, 0, 0);
-    auG.addColorStop(0.0, 'rgba(16, 185, 129, 0)');
-    auG.addColorStop(0.25, 'rgba(52, 211, 153, 0.42)');
-    auG.addColorStop(0.55, 'rgba(56, 189, 248, 0.30)');
-    auG.addColorStop(0.82, 'rgba(167, 139, 250, 0.20)');
-    auG.addColorStop(1.0, 'rgba(167, 139, 250, 0)');
-    auCtx.fillStyle = auG;
-    auCtx.fillRect(0, 0, 512, 256);
-    const auroraTex = new THREE.CanvasTexture(auroraCanvas);
-    const auroraGeo = new THREE.PlaneGeometry(140, 28, 36, 4);
-    const auroraBaseZ = new Float32Array(auroraGeo.attributes.position.count);
-    for (let i = 0; i < auroraBaseZ.length; i++) auroraBaseZ[i] = auroraGeo.attributes.position.getZ(i);
-    const auroraMat = new THREE.MeshBasicMaterial({
-      map: auroraTex,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      fog: false
-    });
-    const auroraMesh = new THREE.Mesh(auroraGeo, auroraMat);
-    auroraMesh.position.set(14, 34, -148);
-    nightGroup.add(auroraMesh);
-
-    const meteors = [];
-    const meteorGeo = new THREE.CylinderGeometry(0.05, 0.28, 9.5, 6);
-    meteorGeo.rotateZ(Math.PI / 2);
-    let nextMeteorSec = 2.5;
-    function spawnMeteor() {
-      const mMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-      const mesh = new THREE.Mesh(meteorGeo, mMat);
-      const sx = -85 + Math.random() * 170;
-      const sy = 45 + Math.random() * 35;
-      const sz = -135 - Math.random() * 35;
-      mesh.position.set(sx, sy, sz);
-      mesh.rotation.z = -0.35 - Math.random() * 0.25;
-      nightGroup.add(mesh);
-      meteors.push({ mesh, vx: (Math.random() > 0.5 ? 1 : -1) * (65 + Math.random() * 35), vy: -28 - Math.random() * 14, age: 0, life: 1.15 });
-    }
-
-    const fireflyCanvas = document.createElement('canvas');
-    fireflyCanvas.width = 64; fireflyCanvas.height = 64;
-    const ffCtx = fireflyCanvas.getContext('2d');
-    const ffG = ffCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    ffG.addColorStop(0, 'rgba(254, 249, 195, 1)');
-    ffG.addColorStop(0.35, 'rgba(190, 242, 100, 0.72)');
-    ffG.addColorStop(1, 'rgba(190, 242, 100, 0)');
-    ffCtx.fillStyle = ffG;
-    ffCtx.fillRect(0, 0, 64, 64);
-    const fireflyTex = new THREE.CanvasTexture(fireflyCanvas);
-    const fireflyMat = new THREE.SpriteMaterial({ map: fireflyTex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-    const fireflies = [];
-    const fireflyGroup = new THREE.Group();
-    scene.add(fireflyGroup);
-    for (let i = 0; i < 85; i++) {
-      const sp = new THREE.Sprite(fireflyMat.clone());
-      const bx = -18 + Math.random() * 36;
-      const bz = -32 + Math.random() * 44;
-      const by = 0.6 + Math.random() * 2.8;
-      sp.position.set(bx, by, bz);
-      const sc = 0.18 + Math.random() * 0.16;
-      sp.scale.set(sc, sc, 1);
-      fireflyGroup.add(sp);
-      fireflies.push({ sp, bx, by, bz, phase: Math.random() * Math.PI * 2, speed: 0.6 + Math.random() * 0.9, baseScale: sc });
-    }
-
-    const moonLight = new THREE.DirectionalLight(0x93c5fd, 0.42);
-    moonLight.position.set(-16, 26, -32);
-    scene.add(moonLight);
-
-    // Controllable Interior Villa Lamps + Pier Lanterns
-    const roomLightsGroup = new THREE.Group();
-    scene.add(roomLightsGroup);
-    const lampBulbMats = [];
-    const lampPointLights = [];
-
-    function addCeilingPendant(px, pz) {
-      const pg = new THREE.Group();
-      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.95, 6), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-      cord.position.y = 5.32;
-      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.24, 14, 1, true), new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.35, metalness: 0.65, side: THREE.DoubleSide }));
-      shade.position.y = 4.82;
-      const bMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
-      lampBulbMats.push(bMat);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), bMat);
-      bulb.position.y = 4.74;
-      const pt = new THREE.PointLight(0xffd79a, 1.15, 16, 1.5);
-      pt.position.set(0, 4.45, 0);
-      lampPointLights.push({ light: pt, baseIntensity: 1.15 });
-      pg.add(cord, shade, bulb, pt);
-      pg.position.set(px, 0, pz);
-      roomLightsGroup.add(pg);
-    }
-    addCeilingPendant(0, 0);
-    addCeilingPendant(-6.6, -4.5);
-    addCeilingPendant(-6.6, 5.2);
-    addCeilingPendant(2.8, 6.2);
-
-    (function addSofaFloorLamp() {
-      const fg = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.05, 14), new THREE.MeshStandardMaterial({ color: 0x2b2520, roughness: 0.4, metalness: 0.5 }));
-      base.position.y = 0.025;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.95, 8), new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.7 }));
-      pole.position.y = 1.0;
-      const bMat = new THREE.MeshBasicMaterial({ color: 0xffe8b6 });
-      lampBulbMats.push(bMat);
-      const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 0.34, 14), bMat);
-      shade.position.y = 1.98;
-      const pt = new THREE.PointLight(0xffcf87, 0.85, 10, 1.6);
-      pt.position.set(0, 1.92, 0);
-      lampPointLights.push({ light: pt, baseIntensity: 0.85 });
-      fg.add(base, pole, shade, pt);
-      fg.position.set(-8.6, 0, -0.5);
-      roomLightsGroup.add(fg);
-    })();
-
-    function applyLightsState(on, broadcast = false) {
-      state.lightsOn = Boolean(on);
-      localStorage.setItem('trpg3d_lights', String(state.lightsOn));
-      lampPointLights.forEach((it) => { it.light.intensity = state.lightsOn ? it.baseIntensity : 0; });
-      lampBulbMats.forEach((m) => { m.color.setHex(state.lightsOn ? 0xfff3c4 : 0x4b5563); });
-      interiorFill.intensity = state.lightsOn ? 0.72 : 0.14;
-      if (el.btnRoomLights) {
-        el.btnRoomLights.classList.toggle('active', state.lightsOn);
-        el.btnRoomLights.textContent = state.lightsOn ? '💡 灯光' : '🔌 关灯';
-      }
-      if (broadcast) {
-        broadcastMessage({ type: 'lights_sync', senderId: clientId, on: state.lightsOn, ts: Date.now() });
-      }
-    }
-
-    function updateDayNightVisuals(sec) {
-      if (state.currentMap === 'mono') {
-        nightGroup.visible = false;
-        fireflyGroup.visible = false;
-        moonLight.intensity = 0;
-        return;
-      }
-      const p = ((state.dayTime % 1) + 1) % 1;
-      const sunAngle = (p - 0.25) * Math.PI * 2;
-      const elev = Math.sin(sunAngle);
-      const dayFactor = Math.max(0, Math.min(1, (elev + 0.16) / 0.65));
-      const nightFactor = Math.max(0, Math.min(1, (-elev + 0.18) / 0.55));
-      const duskFactor = Math.max(0, 1 - Math.abs(elev) * 3.8);
-
-      drawSkyGradient(false);
-      const bgDay = new THREE.Color(state.currentMap === 'forest' ? 0x7bc6f2 : 0x6ec3f4);
-      const bgNight = new THREE.Color(0x050c1f);
-      scene.background.copy(bgNight).lerp(bgDay, dayFactor);
-
-      const sunVis = dayFactor > 0.04;
-      sunDisc.visible = sunVis;
-      sunHalo.visible = sunVis;
-      sunOuterHalo.visible = sunVis;
-      sunCorona.visible = sunVis;
-      const sx = Math.cos(sunAngle) * 110;
-      const sy = Math.max(-18, Math.sin(sunAngle) * 76);
-      sunDisc.position.set(sx, sy, -162);
-      sunHalo.position.copy(sunDisc.position);
-      sunOuterHalo.position.copy(sunDisc.position);
-      sunCorona.position.copy(sunDisc.position);
-
-      const baseSun = state.currentMap === 'forest' ? 1.55 : 1.75;
-      sunLight.intensity = Math.max(0.05, baseSun * dayFactor + audioBeat * 0.45 * dayFactor);
-      sunLight.color.setHex(duskFactor > 0.35 ? 0xffb37a : 0xffe9bf);
-      hemiLight.intensity = 0.24 + 0.68 * dayFactor;
-      hemiLight.color.setHex(nightFactor > 0.5 ? 0x4c6b9e : 0xfff7e2);
-      hemiLight.groundColor.setHex(nightFactor > 0.5 ? 0x162238 : 0x8ea6a8);
-      moonLight.intensity = 0.48 * nightFactor;
-
-      cloudMat.opacity = 0.14 + 0.66 * dayFactor;
-      cloudMat.color.setHex(duskFactor > 0.35 ? 0xffcfb3 : (nightFactor > 0.5 ? 0x3b4d70 : 0xffffff));
-
-      oceanMat.color.copy(new THREE.Color(0x0a2942)).lerp(new THREE.Color(0x1e8eb0), dayFactor);
-
-      nightGroup.visible = nightFactor > 0.02;
-      if (nightGroup.visible) {
-        starDomeMat.opacity = 0.96 * nightFactor;
-        starLayerA.mat.opacity = (0.72 + Math.sin(sec * 2.1) * 0.24) * nightFactor;
-        starLayerB.mat.opacity = (0.68 + Math.cos(sec * 1.6 + 1.1) * 0.28) * nightFactor;
-        moonMat.opacity = nightFactor;
-        moonHaloMat.opacity = 0.72 * nightFactor;
-        moonShimmerMat.opacity = (0.18 + Math.sin(sec * 1.8) * 0.05) * nightFactor;
-        auroraMat.opacity = (0.34 + Math.sin(sec * 0.7) * 0.10) * nightFactor;
-
-        const aPos = auroraGeo.attributes.position;
-        for (let i = 0; i < aPos.count; i++) {
-          const ax = aPos.getX(i);
-          aPos.setZ(i, auroraBaseZ[i] + Math.sin(ax * 0.055 + sec * 0.65) * 6.5);
-        }
-        aPos.needsUpdate = true;
-
-        if (sec >= nextMeteorSec && nightFactor > 0.55) {
-          spawnMeteor();
-          nextMeteorSec = sec + 4.5 + Math.random() * 6.5;
-        }
-        for (let i = meteors.length - 1; i >= 0; i--) {
-          const m = meteors[i];
-          m.age += 0.016;
-          m.mesh.position.x += m.vx * 0.016;
-          m.mesh.position.y += m.vy * 0.016;
-          m.mesh.material.opacity = Math.max(0, (1 - m.age / m.life) * nightFactor);
-          if (m.age >= m.life) {
-            nightGroup.remove(m.mesh);
-            m.mesh.material.dispose();
-            meteors.splice(i, 1);
-          }
-        }
-      }
-
-      const ffAlpha = Math.max(nightFactor, duskFactor * 0.75);
-      fireflyGroup.visible = ffAlpha > 0.05 && state.currentMap !== 'mono';
-      if (fireflyGroup.visible) {
-        fireflies.forEach((f) => {
-          const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(sec * f.speed * 2.4 + f.phase), 2);
-          f.sp.position.set(
-            f.bx + Math.sin(sec * f.speed * 0.7 + f.phase) * 0.85,
-            f.by + Math.cos(sec * f.speed * 0.9 + f.phase) * 0.42,
-            f.bz + Math.cos(sec * f.speed * 0.6 + f.phase) * 0.85
-          );
-          f.sp.material.opacity = pulse * ffAlpha;
-          const sc = f.baseScale * (0.75 + pulse * 0.45);
-          f.sp.scale.set(sc, sc, 1);
-        });
-      }
-    }
-
     // --- Map Groups: 1) Seaside Scenery  2) Forest Meadow Scenery ---
     const seasideGroup = new THREE.Group();
     const forestGroup = new THREE.Group();
@@ -1366,15 +681,15 @@
     sandBeach.receiveShadow = true;
     seasideGroup.add(sandBeach);
 
-    const shoreSlope = new THREE.Mesh(new THREE.PlaneGeometry(180, 26), sandMat);
-    shoreSlope.rotation.x = -Math.PI / 2 + 0.165;
-    shoreSlope.position.set(0, -2.05, -29.5);
+    const shoreSlope = new THREE.Mesh(new THREE.PlaneGeometry(180, 22), sandMat);
+    shoreSlope.rotation.x = -Math.PI / 2 + 0.11;
+    shoreSlope.position.set(0, -1.12, -28.0);
     shoreSlope.receiveShadow = true;
     seasideGroup.add(shoreSlope);
 
-    const seabed = new THREE.Mesh(new THREE.PlaneGeometry(240, 130), new THREE.MeshStandardMaterial({ color: 0x9b8c6c, roughness: 0.98 }));
+    const seabed = new THREE.Mesh(new THREE.PlaneGeometry(240, 120), new THREE.MeshStandardMaterial({ color: 0xcab384, roughness: 0.98 }));
     seabed.rotation.x = -Math.PI / 2;
-    seabed.position.set(0, -4.25, -94);
+    seabed.position.set(0, -2.22, -88);
     seabed.receiveShadow = true;
     seasideGroup.add(seabed);
 
@@ -1522,69 +837,6 @@
     step1.position.set(0, -0.01, -18.7);
     step1.receiveShadow = true;
     scene.add(step1);
-
-    // --- Seamless Deep-Sea Fishing Pier (extends directly from terrace steps to deep ocean z=-33.6) ---
-    const pierGroup = new THREE.Group();
-    const pierWoodMat = new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.82 });
-    const pierPostMat = new THREE.MeshStandardMaterial({ color: 0x5c3e24, roughness: 0.88 });
-    const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 13.4), pierWoodMat);
-    pierDeck.position.set(0, 0.15, -25.1);
-    pierDeck.castShadow = true; pierDeck.receiveShadow = true;
-    pierGroup.add(pierDeck);
-
-    const pierTip = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.18, 2.2), pierWoodMat);
-    pierTip.position.set(0, 0.15, -32.7);
-    pierTip.castShadow = true; pierTip.receiveShadow = true;
-    pierGroup.add(pierTip);
-
-    [-20.0, -23.5, -27.0, -30.5, -33.3].forEach((pz, idx) => {
-      const xOff = idx === 4 ? 2.45 : 1.52;
-      [-xOff, xOff].forEach((px) => {
-        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 5.2, 8), pierPostMat);
-        piling.position.set(px, -1.75, pz);
-        piling.castShadow = true;
-        pierGroup.add(piling);
-      });
-    });
-
-    [-2.45, 2.45].forEach((lx) => {
-      const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.45, 8), pierPostMat);
-      lPost.position.set(lx, 0.96, -33.3);
-      const bMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
-      lampBulbMats.push(bMat);
-      const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.22), bMat);
-      lantern.position.set(lx, 1.72, -33.3);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.14, 4), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-      cap.position.set(lx, 1.92, -33.3); cap.rotation.y = Math.PI / 4;
-      const pt = new THREE.PointLight(0xffcf87, 0.95, 13, 1.5);
-      pt.position.set(lx, 1.72, -33.3);
-      lampPointLights.push({ light: pt, baseIntensity: 0.95 });
-      pierGroup.add(lPost, lantern, cap, pt);
-    });
-    seasideGroup.add(pierGroup);
-
-    // --- Two 3D Flip-Lid Trash Bins (Indoor Villa + Fishing Pier) ---
-    const trashBins = [];
-    function createTrashBin(tx, ty, tz, parentGroup) {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.35 });
-      const rimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.6 });
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.21, 0.62, 14), bodyMat);
-      body.position.y = 0.31; body.castShadow = true;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 8, 18), rimMat);
-      rim.rotation.x = Math.PI / 2; rim.position.y = 0.62;
-      const lidPivot = new THREE.Group();
-      lidPivot.position.set(0, 0.63, -0.24);
-      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.04, 14), rimMat);
-      lid.position.set(0, 0.02, 0.24);
-      lidPivot.add(lid);
-      g.add(body, rim, lidPivot);
-      g.position.set(tx, ty, tz);
-      parentGroup.add(g);
-      trashBins.push({ x: tx, y: ty, z: tz, lidPivot, openAnim: 0 });
-    }
-    createTrashBin(9.8, 0, 2.2, scene);
-    createTrashBin(-2.0, 0.24, -32.2, seasideGroup);
 
     const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x2b2520, roughness: 0.45, metalness: 0.45 });
     const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff5ff, transparent: true, opacity: 0.16, roughness: 0.06, metalness: 0.1, depthWrite: false });
@@ -2292,15 +1544,7 @@
     bihHaloMesh.rotation.x = -Math.PI / 2;
     bihHaloMesh.visible = false;
     bihHaloMesh.renderOrder = 6;
-    const poolLockRing = new THREE.Mesh(
-      new THREE.RingGeometry(POOL.ballR * 1.25, POOL.ballR * 1.72, 28),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false })
-    );
-    poolLockRing.rotation.x = -Math.PI / 2;
-    poolLockRing.visible = false;
-    poolLockRing.renderOrder = 6;
-    let poolLockTimer = 0;
-    poolGroup.add(aimVisualGroup, bihHaloMesh, poolLockRing);
+    poolGroup.add(aimVisualGroup, bihHaloMesh);
 
     // --- Pool State, Adjustable Zoom (Cue + Top-Down), Spin, & Complete 8-Ball Match Engine ---
     let poolAimAngle = 0; // 0 => pointing towards -Z (rack direction!)
@@ -2627,7 +1871,7 @@
     function setPoolMode(mode, broadcast = true) {
       poolMatch.mode = mode === '8ball' ? '8ball' : 'free';
       resetPoolRack(broadcast, false);
-      showToast(poolMatch.mode === '8ball' ? '已开启标准双人 8 球对局' : '已切换为自由练习模式');
+      showToast(poolMatch.mode === '8ball' ? '已开启标准双人 8 球对局（45秒出杆计时）' : '已切换为自由练习模式');
     }
 
     function getPoolSnapshot() {
@@ -2964,13 +2208,34 @@
           const opp = poolMatch.turn === 1 ? 2 : 1;
           declarePoolWinner(opp, '暂离超过 60 秒未返回，系统判对手获胜');
         }
-      }
-      if (poolLockTimer > 0) {
-        poolLockTimer = Math.max(0, poolLockTimer - dt);
-        poolLockRing.visible = state.viewMode === 'pool' && poolLockTimer > 0;
-        poolLockRing.scale.setScalar(1 + Math.sin(performance.now() * 0.012) * 0.08);
-      } else {
-        poolLockRing.visible = false;
+      } else if (state.viewMode === 'pool' && poolMatch.mode === '8ball' && !poolBallsMoving && !poolMatch.winner) {
+        const elapsed = (nowMs - poolMatch.turnStartMs) / 1000;
+        const rem = Math.max(0, poolMatch.turnLimitSec - elapsed);
+        if (el.poolTimerText) el.poolTimerText.textContent = `⏱ ${Math.ceil(rem)}s`;
+        if (el.poolTimerArc) {
+          el.poolTimerArc.setAttribute('opacity', '1');
+          el.poolTimerArc.setAttribute('stroke-dashoffset', String((1 - rem / poolMatch.turnLimitSec) * 132));
+          el.poolTimerArc.setAttribute('stroke', rem <= 10 ? '#f87171' : '#f5c96b');
+        }
+        if (rem <= 0) {
+          // Automatic shot-clock timeout foul!
+          const cur = poolMatch.turn;
+          const opp = cur === 1 ? 2 : 1;
+          const curName = cur === 1 ? poolMatch.p1Name : poolMatch.p2Name;
+          const oppName = opp === 1 ? poolMatch.p1Name : poolMatch.p2Name;
+          SFX.playPool('foul', 0.9);
+          poolMatch.fouls[cur] = (poolMatch.fouls[cur] || 0) + 1;
+          if (poolMatch.fouls[cur] >= 3) {
+            declarePoolWinner(opp, `${curName} 超时且累计连续 3 次犯规，判负！`);
+          } else {
+            poolMatch.turn = opp;
+            poolMatch.turnStartMs = Date.now();
+            showToast(`⏱ ${curName} 出杆超时犯规！换 ${oppName} 获自由球`);
+            startBallInHand(false);
+          }
+        }
+      } else if (el.poolTimerArc) {
+        el.poolTimerArc.setAttribute('opacity', '0');
       }
 
       if (poolBallsMoving) {
@@ -3130,11 +2395,7 @@
       }
       el.viewModeLabel.textContent = '台球视角';
       syncPoolSafeTop();
-      if (state.fishingMode) exitFishingMode();
       if (el.poolUi) el.poolUi.classList.remove('hidden');
-      if (el.worldQuickBar) el.worldQuickBar.classList.add('hidden');
-      if (el.bagDrawer) el.bagDrawer.classList.add('hidden');
-      if (el.daynightPop) el.daynightPop.classList.add('hidden');
       if (el.diceDockWrap) el.diceDockWrap.classList.add('hidden');
       if (el.joystickDock) el.joystickDock.classList.add('hidden');
       if (el.actionDock) el.actionDock.classList.add('hidden');
@@ -3186,7 +2447,6 @@
       closeAllPoolPops();
       if (el.poolUi) el.poolUi.classList.add('hidden');
       if (el.poolModal) el.poolModal.classList.add('hidden');
-      if (el.worldQuickBar) el.worldQuickBar.classList.remove('hidden');
       if (el.diceDockWrap) el.diceDockWrap.classList.remove('hidden');
       if (el.joystickDock) el.joystickDock.classList.remove('hidden');
       if (el.actionDock) el.actionDock.classList.remove('hidden');
@@ -3217,32 +2477,29 @@
       }
     }
 
-    // Bind Left Power Rail (High-sensitivity 56px full-box zero-deadzone drag!)
-    const powerTouchSurface = document.getElementById('pool-power-box') || el.poolPowerTrack;
-    if (powerTouchSurface) {
+    // Bind Left Power Rail (drag down to pull cue back, release to shoot)
+    if (el.poolPowerTrack) {
       let powerPtrId = null;
       let powerStartY = 0;
       const setPowerVisual = (pct) => {
         poolPowerPct = Math.max(0, Math.min(100, pct));
         if (el.poolPowerPct) el.poolPowerPct.textContent = `${Math.round(poolPowerPct)}%`;
         if (el.poolPowerFill) el.poolPowerFill.style.height = `${poolPowerPct}%`;
-        if (el.poolPowerCue) el.poolPowerCue.style.top = `${4 + (poolPowerPct / 100) * 152}px`;
+        if (el.poolPowerCue) el.poolPowerCue.style.top = `${4 + (poolPowerPct / 100) * 140}px`;
       };
-      powerTouchSurface.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
+      el.poolPowerTrack.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         if (poolBallsMoving || poolMatch.bihActive || poolMatch.winner) return;
         powerPtrId = e.pointerId;
         powerStartY = e.clientY;
-        try { powerTouchSurface.setPointerCapture(e.pointerId); } catch (_) {}
-        setPowerVisual(4);
+        try { el.poolPowerTrack.setPointerCapture(e.pointerId); } catch (_) {}
+        setPowerVisual(0);
       });
-      powerTouchSurface.addEventListener('pointermove', (e) => {
+      el.poolPowerTrack.addEventListener('pointermove', (e) => {
         if (e.pointerId !== powerPtrId) return;
-        e.preventDefault();
         e.stopPropagation();
         const dy = Math.max(0, e.clientY - powerStartY);
-        const trackH = Math.max(125, (el.poolPowerTrack?.clientHeight || 190) - 24);
+        const trackH = Math.max(120, el.poolPowerTrack.clientHeight - 24);
         setPowerVisual((dy / trackH) * 100);
       });
       const finishPowerDrag = (e) => {
@@ -3250,25 +2507,12 @@
         powerPtrId = null;
         const firedPct = poolPowerPct;
         setPowerVisual(0);
-        if (firedPct >= 6) {
+        if (firedPct >= 8) {
           shootPoolBall(poolAimAngle, firedPct, true);
         }
       };
-      powerTouchSurface.addEventListener('pointerup', finishPowerDrag);
-      powerTouchSurface.addEventListener('pointercancel', finishPowerDrag);
-    }
-
-    if (el.btnPoolSfxTest) {
-      el.btnPoolSfxTest.addEventListener('click', (e) => {
-        e.stopPropagation();
-        SFX.playPool('cue', 0.92);
-        setTimeout(() => SFX.playPool('ball', 0.95), 140);
-        setTimeout(() => SFX.playPool('ball', 0.72), 205);
-        setTimeout(() => SFX.playPool('ball', 0.55), 255);
-        setTimeout(() => SFX.playPool('rail', 0.78), 440);
-        setTimeout(() => SFX.playPool('pocket', 0.88), 670);
-        showToast('🔊 正在试听：击球 → 撞球 → 碰库 → 落袋');
-      });
+      el.poolPowerTrack.addEventListener('pointerup', finishPowerDrag);
+      el.poolPowerTrack.addEventListener('pointercancel', finishPowerDrag);
     }
 
     if (el.btnPoolPowerToggle && el.poolPowerWrap) {
@@ -3332,538 +2576,6 @@
     if (el.btnPoolBih) el.btnPoolBih.addEventListener('click', (e) => { e.stopPropagation(); if (!poolBallsMoving) startBallInHand(false); });
     if (el.btnPoolBihDone) el.btnPoolBihDone.addEventListener('click', (e) => { e.stopPropagation(); finishBallInHand(true); });
     if (el.btnPoolResume) el.btnPoolResume.addEventListener('click', (e) => { e.stopPropagation(); enterPoolMode(); });
-
-    // --- 6. MC 玩法 3D 钓鱼系统 + 13种多体型3D鱼 + 手持/抛掷物理 + 垃圾桶销毁/入海放生 ---
-    const FISH_SPECIES = [
-      { id: 'sardine',    name: '银鳞沙丁鱼', rarity: 'common', color: '#cbd5e1', belly: '#f8fafc', fin: '#64748b', baseW: 0.35, len: 0.42, fat: 0.45, weight: 22 },
-      { id: 'clownfish',  name: '珊瑚小丑鱼', rarity: 'common', color: '#f97316', belly: '#ffffff', fin: '#1e293b', baseW: 0.42, len: 0.38, fat: 0.62, stripe: true, weight: 18 },
-      { id: 'seabass',    name: '深海花鲈鱼', rarity: 'common', color: '#64748b', belly: '#e2e8f0', fin: '#475569', baseW: 2.2,  len: 0.62, fat: 0.56, weight: 20 },
-      { id: 'snapper',    name: '赤红海鲷',   rarity: 'common', color: '#ef4444', belly: '#fecaca', fin: '#f87171', baseW: 2.8,  len: 0.58, fat: 0.68, weight: 16 },
-      { id: 'puffer',     name: '圆鼓鼓河豚', rarity: 'rare',   color: '#eab308', belly: '#fef9c3', fin: '#ca8a04', baseW: 1.5,  len: 0.44, fat: 1.05, weight: 12 },
-      { id: 'goldkoi',    name: '御赐黄金鲤', rarity: 'rare',   color: '#f59e0b', belly: '#fef08a', fin: '#fbbf24', baseW: 3.4,  len: 0.66, fat: 0.62, weight: 10 },
-      { id: 'rainbow',    name: '霓虹彩虹鱼', rarity: 'rare',   color: '#38bdf8', belly: '#f472b6', fin: '#a78bfa', baseW: 1.1,  len: 0.48, fat: 0.58, stripe: true, weight: 10 },
-      { id: 'lantern',    name: '星海荧光灯笼鱼', rarity: 'epic', color: '#3b82f6', belly: '#67e8f9', fin: '#22d3ee', baseW: 1.8, len: 0.52, fat: 0.68, glow: true, weight: 8 },
-      { id: 'tuna',       name: '蓝鳍金枪鱼', rarity: 'epic',   color: '#1d4ed8', belly: '#e2e8f0', fin: '#facc15', baseW: 18.5, len: 0.96, fat: 0.72, weight: 7 },
-      { id: 'marlin',     name: '疾风剑旗鱼', rarity: 'epic',   color: '#0284c7', belly: '#bae6fd', fin: '#38bdf8', baseW: 24.0, len: 1.18, fat: 0.46, sword: true, weight: 6 },
-      { id: 'oarfish',    name: '深海皇带鱼', rarity: 'legend', color: '#e2e8f0', belly: '#ffffff', fin: '#ef4444', baseW: 36.0, len: 1.48, fat: 0.34, weight: 4 },
-      { id: 'shark',      name: '深海大白鲨', rarity: 'legend', color: '#475569', belly: '#f8fafc', fin: '#334155', baseW: 68.0, len: 1.38, fat: 0.78, weight: 3 },
-      { id: 'coelacanth', name: '远古腔棘鱼', rarity: 'legend', color: '#312e81', belly: '#818cf8', fin: '#38bdf8', baseW: 42.0, len: 1.12, fat: 0.75, glow: true, weight: 2 }
-    ];
-    const FISH_SIZES = [
-      { id: 'small',  label: '小型', scale: 0.62, wMul: 0.55, prob: 0.34 },
-      { id: 'medium', label: '中型', scale: 0.92, wMul: 1.00, prob: 0.38 },
-      { id: 'large',  label: '大型', scale: 1.28, wMul: 1.75, prob: 0.20 },
-      { id: 'giant',  label: '巨型', scale: 1.65, wMul: 2.90, prob: 0.08 }
-    ];
-    const RARITY_LABELS = { common: '普通', rare: '稀有', epic: '史诗', legend: '传说' };
-
-    function createFishMesh(speciesId, sizeScale = 1.0) {
-      const sp = FISH_SPECIES.find((f) => f.id === speciesId) || FISH_SPECIES[0];
-      const g = new THREE.Group();
-      const bodyMat = sp.glow
-        ? new THREE.MeshStandardMaterial({ color: sp.color, emissive: sp.belly, emissiveIntensity: 0.65, roughness: 0.25 })
-        : new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.32, metalness: 0.14 });
-      const bellyMat = new THREE.MeshStandardMaterial({ color: sp.belly, roughness: 0.38 });
-      const finMat = new THREE.MeshStandardMaterial({ color: sp.fin, roughness: 0.45, side: THREE.DoubleSide });
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
-
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), bodyMat);
-      body.scale.set(sp.fat * 0.75, sp.fat * 0.95, sp.len * 2.1);
-      body.castShadow = true;
-      g.add(body);
-
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), bellyMat);
-      belly.position.set(0, -0.045 * sp.fat, 0);
-      belly.scale.set(sp.fat * 0.62, sp.fat * 0.52, sp.len * 1.75);
-      g.add(belly);
-
-      if (sp.stripe) {
-        [-0.08, 0.08].forEach((sz) => {
-          const st = new THREE.Mesh(new THREE.TorusGeometry(0.11 * sp.fat, 0.022, 8, 14), bellyMat);
-          st.position.z = sz * sp.len;
-          g.add(st);
-        });
-      }
-
-      const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.09 * sp.fat, 0.18 * sp.fat, 4), finMat);
-      dorsal.position.set(0, 0.15 * sp.fat, 0.02);
-      dorsal.rotation.x = -0.45;
-      dorsal.scale.set(0.22, 1, 1.45);
-      g.add(dorsal);
-
-      [-1, 1].forEach((side) => {
-        const pf = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 3), finMat);
-        pf.position.set(side * 0.11 * sp.fat, -0.02, -0.06 * sp.len);
-        pf.rotation.z = side * 1.15;
-        pf.scale.set(0.3, 1, 0.7);
-        g.add(pf);
-      });
-
-      if (sp.sword) {
-        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.34, 8), finMat);
-        beak.rotation.x = -Math.PI / 2;
-        beak.position.set(0, 0, -sp.len * 0.42);
-        g.add(beak);
-      }
-
-      const tailPivot = new THREE.Group();
-      tailPivot.position.set(0, 0, sp.len * 0.30);
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12 * sp.fat, 0.22, 4), finMat);
-      tail.rotation.x = -Math.PI / 2;
-      tail.position.z = 0.09;
-      tail.scale.set(0.18, 1, 1.15);
-      tailPivot.add(tail);
-      g.add(tailPivot);
-
-      [-1, 1].forEach((side) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), eyeMat);
-        eye.position.set(side * 0.075 * sp.fat, 0.04 * sp.fat, -sp.len * 0.22);
-        g.add(eye);
-      });
-
-      const finalS = Math.max(0.45, Math.min(2.0, Number(sizeScale) || 1.0));
-      g.scale.setScalar(finalS);
-      return { group: g, tailPivot, radius: 0.16 * finalS };
-    }
-
-    function rollRandomFish() {
-      const totalW = FISH_SPECIES.reduce((acc, f) => acc + f.weight, 0);
-      let r = Math.random() * totalW;
-      let sp = FISH_SPECIES[0];
-      for (const f of FISH_SPECIES) {
-        r -= f.weight;
-        if (r <= 0) { sp = f; break; }
-      }
-      let sr = Math.random();
-      let sz = FISH_SIZES[1];
-      for (const s of FISH_SIZES) {
-        sr -= s.prob;
-        if (sr <= 0) { sz = s; break; }
-      }
-      const kg = Number((sp.baseW * sz.wMul * (0.85 + Math.random() * 0.32)).toFixed(2));
-      return {
-        uid: 'f_' + Math.random().toString(36).slice(2, 9),
-        speciesId: sp.id,
-        name: sp.name,
-        rarity: sp.rarity,
-        sizeId: sz.id,
-        sizeLabel: sz.label,
-        scale: sz.scale,
-        kg
-      };
-    }
-
-    function saveFishBag() {
-      try { localStorage.setItem('trpg3d_fish_bag', JSON.stringify(state.fishBag.slice(0, 80))); } catch (_) {}
-      if (el.bagCountBadge) el.bagCountBadge.textContent = String(state.fishBag.length);
-      if (el.bagTotalLabel) el.bagTotalLabel.textContent = String(state.fishBag.length);
-    }
-
-    function renderFishBagUI() {
-      saveFishBag();
-      if (!el.bagFishList) return;
-      if (!state.fishBag.length) {
-        el.bagFishList.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:18px 0;">背包空空的，去深海码头钓几条鱼吧！</div>';
-        return;
-      }
-      el.bagFishList.innerHTML = state.fishBag.map((f) => {
-        const rCls = `bag-tag-${f.rarity || 'common'}`;
-        const rTxt = RARITY_LABELS[f.rarity] || '普通';
-        return `<div class="bag-item" data-fish-uid="${escapeHtml(f.uid)}">
-          <div class="bag-item-meta">
-            <strong><span class="bag-tag ${rCls}">${rTxt}</span>${escapeHtml(f.name)}</strong>
-            <span>体型：${escapeHtml(f.sizeLabel)} · 重量：${f.kg} kg</span>
-          </div>
-          <div class="bag-item-actions">
-            <button type="button" class="pui-btn pui-btn-gold" data-fish-hold="${escapeHtml(f.uid)}" style="padding:4px 8px;">拿出</button>
-            <button type="button" class="pui-btn pui-btn-danger" data-fish-drop="${escapeHtml(f.uid)}" style="padding:4px 7px;">丢弃</button>
-          </div>
-        </div>`;
-      }).join('');
-    }
-
-    const fishRodGroup = new THREE.Group();
-    const rodShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.011, 0.024, 2.35, 8),
-      new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.65 })
-    );
-    rodShaft.rotation.x = -Math.PI / 2.6;
-    rodShaft.position.set(0, 0.42, -1.0);
-    const rodReel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.07, 10), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 }));
-    rodReel.rotation.z = Math.PI / 2;
-    rodReel.position.set(0.04, 0.05, -0.22);
-    fishRodGroup.add(rodShaft, rodReel);
-    fishRodGroup.visible = false;
-    scene.add(fishRodGroup);
-
-    const bobberGroup = new THREE.Group();
-    const bobTop = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3 }));
-    bobTop.position.y = 0.04;
-    const bobBot = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
-    bobBot.position.y = -0.02;
-    bobberGroup.add(bobTop, bobBot);
-    bobberGroup.visible = false;
-    scene.add(bobberGroup);
-
-    const fishLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-    const fishLineMesh = new THREE.Line(fishLineGeo, new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.75 }));
-    fishLineMesh.visible = false;
-    scene.add(fishLineMesh);
-
-    const bubbleParticles = [];
-    const bubbleGeo = new THREE.SphereGeometry(0.07, 8, 6);
-    const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.85 });
-
-    const fishState = {
-      phase: 'idle',
-      bobPos: new THREE.Vector3(),
-      timer: 0,
-      trailStart: new THREE.Vector3(),
-      trailProgress: 0,
-      biteWindow: 0,
-      leapingFish: null
-    };
-
-    let heldFishObj = null;
-    const thrownFishes = [];
-
-    function clearHeldFish() {
-      if (heldFishObj) {
-        scene.remove(heldFishObj.group);
-        heldFishObj = null;
-      }
-      state.holdingFish = null;
-      if (el.btnThrowFish) el.btnThrowFish.classList.add('hidden');
-    }
-
-    function holdFishFromBag(uid) {
-      const idx = state.fishBag.findIndex((f) => f.uid === uid);
-      if (idx < 0) return;
-      if (state.holdingDie) clearHeldDie();
-      if (state.fishingMode) exitFishingMode();
-      clearHeldFish();
-      const fish = state.fishBag[idx];
-      const built = createFishMesh(fish.speciesId, fish.scale);
-      scene.add(built.group);
-      heldFishObj = { ...built, data: fish };
-      state.holdingFish = fish;
-      if (el.btnThrowFish) {
-        el.btnThrowFish.classList.remove('hidden');
-        el.btnThrowFish.textContent = `🐟 扔${fish.name.slice(0, 3)}`;
-      }
-      if (el.bagDrawer) el.bagDrawer.classList.add('hidden');
-      showToast(`已拿出【${fish.sizeLabel}】${fish.name}，点「扔鱼」或按 F 扔出`);
-    }
-
-    function spawnThrownFish(params) {
-      const built = createFishMesh(params.speciesId, params.scale);
-      built.group.position.set(params.ox, params.oy, params.oz);
-      built.group.rotation.y = Math.atan2(-params.vx, -params.vz);
-      scene.add(built.group);
-      thrownFishes.push({
-        ...built,
-        name: params.name || '鱼',
-        vel: new THREE.Vector3(params.vx, params.vy, params.vz),
-        age: 0,
-        swimming: false,
-        swimDir: new THREE.Vector3(0, 0, -1),
-        isLocal: Boolean(params.isLocal)
-      });
-    }
-
-    function throwHeldFish() {
-      if (!heldFishObj) return;
-      const fish = heldFishObj.data;
-      const startPos = heldFishObj.group.position.clone();
-      const idx = state.fishBag.findIndex((f) => f.uid === fish.uid);
-      if (idx >= 0) state.fishBag.splice(idx, 1);
-      clearHeldFish();
-      renderFishBagUI();
-
-      const cosP = Math.cos(Math.max(-0.35, Math.min(0.65, state.pitch + 0.14)));
-      const sinP = Math.sin(Math.max(-0.35, Math.min(0.65, state.pitch + 0.14)));
-      const spd = 7.2;
-      const vx = -Math.sin(state.yaw) * cosP * spd;
-      const vy = sinP * spd + 3.0;
-      const vz = -Math.cos(state.yaw) * cosP * spd;
-      SFX.playWorld('cast');
-      spawnThrownFish({
-        speciesId: fish.speciesId,
-        scale: fish.scale,
-        name: fish.name,
-        ox: startPos.x, oy: startPos.y, oz: startPos.z,
-        vx, vy, vz,
-        isLocal: true
-      });
-      broadcastMessage({
-        type: 'fish_throw',
-        senderId: clientId,
-        speciesId: fish.speciesId,
-        scale: fish.scale,
-        name: fish.name,
-        ox: Number(startPos.x.toFixed(2)),
-        oy: Number(startPos.y.toFixed(2)),
-        oz: Number(startPos.z.toFixed(2)),
-        vx: Number(vx.toFixed(2)),
-        vy: Number(vy.toFixed(2)),
-        vz: Number(vz.toFixed(2)),
-        ts: Date.now()
-      });
-    }
-
-    function resetFishingCast() {
-      fishState.phase = 'idle';
-      bobberGroup.visible = false;
-      fishLineMesh.visible = false;
-      if (el.btnFishCast) {
-        el.btnFishCast.textContent = '抛竿';
-        el.btnFishCast.classList.remove('biting');
-      }
-      if (el.fishStatus) el.fishStatus.textContent = '🎣 面向海面点击抛竿';
-    }
-
-    function enterFishingMode() {
-      if (state.viewMode === 'pool') exitPoolMode(true);
-      if (state.holdingDie) clearHeldDie();
-      clearHeldFish();
-      state.fishingMode = true;
-      fishRodGroup.visible = true;
-      resetFishingCast();
-      if (el.fishHud) el.fishHud.classList.remove('hidden');
-      if (el.btnFishToggle) el.btnFishToggle.classList.add('active');
-      showToast('已拿起钓鱼竿！走到海边或码头面向大海点击「抛竿」');
-    }
-
-    function exitFishingMode() {
-      state.fishingMode = false;
-      fishRodGroup.visible = false;
-      resetFishingCast();
-      if (el.fishHud) el.fishHud.classList.add('hidden');
-      if (el.btnFishToggle) el.btnFishToggle.classList.remove('active');
-    }
-
-    function handleFishCastOrReel() {
-      if (!state.fishingMode) return;
-      if (fishState.phase === 'idle') {
-        if (state.currentMap !== 'seaside') {
-          showToast('请先切换至「海滨别墅」地图再海钓');
-          return;
-        }
-        const fwdX = -Math.sin(state.yaw);
-        const fwdZ = -Math.cos(state.yaw);
-        const tx = state.pos.x + fwdX * 6.5;
-        const tz = state.pos.z + fwdZ * 6.5;
-        if (tz > -22.2) {
-          showToast('请走到深海码头或沙滩边，面朝大海再抛竿！');
-          return;
-        }
-        fishState.bobPos.set(tx, -0.34, tz);
-        bobberGroup.position.copy(fishState.bobPos);
-        bobberGroup.visible = true;
-        fishLineMesh.visible = true;
-        fishState.phase = 'waiting';
-        fishState.timer = 2.6 + Math.random() * 4.2;
-        SFX.playWorld('cast');
-        setTimeout(() => SFX.playWorld('splash'), 260);
-        if (el.btnFishCast) el.btnFishCast.textContent = '收竿';
-        if (el.fishStatus) el.fishStatus.textContent = '🌊 等待鱼儿靠近（留意气泡轨迹）...';
-      } else if (fishState.phase === 'biting') {
-        const caught = rollRandomFish();
-        state.fishBag.unshift(caught);
-        renderFishBagUI();
-        SFX.playWorld('catch');
-        if (fishState.leapingFish) scene.remove(fishState.leapingFish.group);
-        const leap = createFishMesh(caught.speciesId, caught.scale);
-        leap.group.position.copy(fishState.bobPos);
-        scene.add(leap.group);
-        fishState.leapingFish = { ...leap, start: fishState.bobPos.clone(), age: 0, dur: 0.72 };
-        const rTxt = RARITY_LABELS[caught.rarity] || '普通';
-        showToast(`🎣 钓到【${rTxt}·${caught.sizeLabel}】${caught.name} (${caught.kg}kg)！已存入背包`);
-        resetFishingCast();
-      } else {
-        SFX.playWorld('cast');
-        showToast('已收竿（还没咬钩）');
-        resetFishingCast();
-      }
-    }
-
-    function stepFishingAndTrash(dt, sec) {
-      trashBins.forEach((bin) => {
-        if (bin.openAnim > 0) bin.openAnim = Math.max(0, bin.openAnim - dt * 1.4);
-        const targetRot = bin.openAnim > 0 ? -1.35 : 0;
-        bin.lidPivot.rotation.x += (targetRot - bin.lidPivot.rotation.x) * Math.min(1, dt * 12);
-      });
-
-      if (heldFishObj) {
-        const sinY = Math.sin(state.yaw); const cosY = Math.cos(state.yaw);
-        const fwdX = -sinY; const fwdZ = -cosY;
-        const rightX = cosY; const rightZ = -sinY;
-        const eyeY = state.pos.y + (state.crouching ? 1.12 : 1.56);
-        if (state.viewMode === 'first') {
-          heldFishObj.group.position.set(state.pos.x + fwdX * 0.78 + rightX * 0.34, eyeY - 0.22, state.pos.z + fwdZ * 0.78 + rightZ * 0.34);
-        } else {
-          heldFishObj.group.position.set(state.pos.x + fwdX * 0.48 + rightX * 0.42, state.pos.y + 1.05, state.pos.z + fwdZ * 0.48 + rightZ * 0.42);
-        }
-        heldFishObj.group.rotation.y = state.yaw + 0.35;
-        heldFishObj.tailPivot.rotation.y = Math.sin(sec * 14) * 0.48;
-      }
-
-      if (state.fishingMode && state.viewMode !== 'pool') {
-        const sinY = Math.sin(state.yaw); const cosY = Math.cos(state.yaw);
-        const fwdX = -sinY; const fwdZ = -cosY;
-        const rightX = cosY; const rightZ = -sinY;
-        const eyeY = state.pos.y + (state.crouching ? 1.12 : 1.56);
-        if (state.viewMode === 'first') {
-          fishRodGroup.position.set(state.pos.x + fwdX * 0.35 + rightX * 0.32, eyeY - 0.28, state.pos.z + fwdZ * 0.35 + rightZ * 0.32);
-        } else {
-          fishRodGroup.position.set(state.pos.x + rightX * 0.34, state.pos.y + 0.96, state.pos.z + rightZ * 0.34);
-        }
-        fishRodGroup.rotation.y = state.yaw;
-        fishRodGroup.rotation.x = fishState.phase === 'biting' ? Math.sin(sec * 26) * 0.09 : 0;
-
-        if (fishState.phase !== 'idle') {
-          const tipLocal = new THREE.Vector3(0, 1.48, -1.92).applyEuler(fishRodGroup.rotation).add(fishRodGroup.position);
-          const bobY = fishState.phase === 'biting'
-            ? -0.58 + Math.sin(sec * 28) * 0.06
-            : -0.32 + Math.sin(sec * 2.8) * 0.04;
-          bobberGroup.position.set(fishState.bobPos.x, bobY, fishState.bobPos.z);
-          const lp = fishLineGeo.attributes.position;
-          lp.setXYZ(0, tipLocal.x, tipLocal.y, tipLocal.z);
-          lp.setXYZ(1, bobberGroup.position.x, bobberGroup.position.y + 0.06, bobberGroup.position.z);
-          lp.needsUpdate = true;
-        }
-      }
-
-      if (fishState.phase === 'waiting') {
-        fishState.timer -= dt;
-        if (fishState.timer <= 0) {
-          fishState.phase = 'approaching';
-          fishState.trailProgress = 0;
-          const ang = Math.random() * Math.PI * 2;
-          fishState.trailStart.set(fishState.bobPos.x + Math.cos(ang) * 3.8, -0.30, fishState.bobPos.z + Math.sin(ang) * 3.8);
-          if (el.fishStatus) el.fishStatus.textContent = '🫧 有鱼游过来了，准备收竿！';
-        }
-      } else if (fishState.phase === 'approaching') {
-        fishState.trailProgress += dt * 0.65;
-        if (Math.random() < 0.45) {
-          const bx = fishState.trailStart.x + (fishState.bobPos.x - fishState.trailStart.x) * fishState.trailProgress + (Math.random() - 0.5) * 0.14;
-          const bz = fishState.trailStart.z + (fishState.bobPos.z - fishState.trailStart.z) * fishState.trailProgress + (Math.random() - 0.5) * 0.14;
-          const bm = new THREE.Mesh(bubbleGeo, bubbleMat.clone());
-          bm.position.set(bx, -0.28, bz);
-          scene.add(bm);
-          bubbleParticles.push({ mesh: bm, age: 0, life: 0.75 });
-        }
-        if (fishState.trailProgress >= 1.0) {
-          fishState.phase = 'biting';
-          fishState.biteWindow = 1.9;
-          SFX.playWorld('splash');
-          SFX.playWorld('bite');
-          if (el.btnFishCast) {
-            el.btnFishCast.textContent = '⚡ 快收竿!';
-            el.btnFishCast.classList.add('biting');
-          }
-          if (el.fishStatus) el.fishStatus.textContent = '⚡ 咬钩了！立刻点「快收竿!」';
-        }
-      } else if (fishState.phase === 'biting') {
-        fishState.biteWindow -= dt;
-        if (fishState.biteWindow <= 0) {
-          fishState.phase = 'waiting';
-          fishState.timer = 2.8 + Math.random() * 3.5;
-          if (el.btnFishCast) {
-            el.btnFishCast.textContent = '收竿';
-            el.btnFishCast.classList.remove('biting');
-          }
-          if (el.fishStatus) el.fishStatus.textContent = '💨 鱼溜走了，继续等待下一条...';
-        }
-      }
-
-      for (let i = bubbleParticles.length - 1; i >= 0; i--) {
-        const bp = bubbleParticles[i];
-        bp.age += dt;
-        bp.mesh.position.y += dt * 0.35;
-        bp.mesh.scale.setScalar(1 + bp.age * 1.4);
-        bp.mesh.material.opacity = Math.max(0, 1 - bp.age / bp.life);
-        if (bp.age >= bp.life) {
-          scene.remove(bp.mesh);
-          bp.mesh.material.dispose();
-          bubbleParticles.splice(i, 1);
-        }
-      }
-
-      if (fishState.leapingFish) {
-        const lf = fishState.leapingFish;
-        lf.age += dt;
-        const t = Math.min(1, lf.age / lf.dur);
-        lf.group.position.set(
-          lf.start.x + (state.pos.x - lf.start.x) * t,
-          lf.start.y + (state.pos.y + 1.3 - lf.start.y) * t + Math.sin(t * Math.PI) * 2.4,
-          lf.start.z + (state.pos.z - lf.start.z) * t
-        );
-        lf.group.rotation.x = t * Math.PI * 2;
-        lf.tailPivot.rotation.y = Math.sin(sec * 24) * 0.6;
-        if (t >= 1) {
-          scene.remove(lf.group);
-          fishState.leapingFish = null;
-        }
-      }
-
-      for (let i = thrownFishes.length - 1; i >= 0; i--) {
-        const f = thrownFishes[i];
-        f.age += dt;
-        f.tailPivot.rotation.y = Math.sin(sec * (f.swimming ? 10 : 18)) * 0.55;
-
-        if (f.swimming) {
-          f.group.position.addScaledVector(f.swimDir, dt * 2.8);
-          f.group.position.y = Math.max(-2.6, f.group.position.y - dt * 0.45);
-          if (f.age > 6.0) {
-            scene.remove(f.group);
-            thrownFishes.splice(i, 1);
-          }
-          continue;
-        }
-
-        f.vel.y -= 18.0 * dt;
-        f.group.position.addScaledVector(f.vel, dt);
-        const p = f.group.position;
-
-        let trashed = false;
-        for (const bin of trashBins) {
-          if (Math.hypot(p.x - bin.x, p.z - bin.z) < 1.15 && Math.abs(p.y - (bin.y + 0.5)) < 1.2) {
-            bin.openAnim = 1.0;
-            SFX.playWorld('trash');
-            if (f.isLocal) showToast(`🗑 已将 ${f.name} 扔进垃圾桶销毁`);
-            scene.remove(f.group);
-            thrownFishes.splice(i, 1);
-            trashed = true;
-            break;
-          }
-        }
-        if (trashed) continue;
-
-        if (state.currentMap === 'seaside' && p.z < -23.6 && p.y <= -0.34 && !(Math.abs(p.x) <= 2.8 && p.z >= -33.8 && p.y >= 0.1)) {
-          f.swimming = true;
-          f.age = 0;
-          f.swimDir.set((Math.random() - 0.5) * 0.5, 0, -1).normalize();
-          f.group.rotation.set(0, Math.atan2(-f.swimDir.x, -f.swimDir.z), 0);
-          SFX.playWorld('splash');
-          if (f.isLocal) showToast(`🌊 ${f.name} 溅起水花游回深海了`);
-          continue;
-        }
-
-        const gY = getGroundHeight(p.x, p.z, p.y - f.radius);
-        if (p.y - f.radius <= gY) {
-          p.y = gY + f.radius;
-          f.vel.y = Math.abs(f.vel.y) > 0.8 ? -f.vel.y * 0.35 : 0;
-          f.vel.x *= 0.78;
-          f.vel.z *= 0.78;
-          f.group.rotation.z = Math.PI / 2 * 0.85;
-        }
-        if (f.age > 20) {
-          scene.remove(f.group);
-          thrownFishes.splice(i, 1);
-        }
-      }
-    }
 
     // --- 3-Map Switcher (Seaside Villa / Forest Meadow / Monochrome Pavilion) ---
     function applyMap(mapId) {
@@ -5079,14 +3791,11 @@
         return TABLE_TOP_Y;
       }
       if (state.currentMap === 'seaside') {
-        if ((Math.abs(x) <= 1.72 && z <= -18.2 && z >= -31.8) || (Math.abs(x) <= 2.75 && z < -31.8 && z >= -33.85)) {
-          if (currentY >= -0.05) return 0.24;
-        }
         if (Math.abs(x) <= 8.55 && z <= -HOUSE_HALF && z >= -18.3) {
           return 0.14;
         }
         if (z < -18.3) {
-          return Math.max(-4.2, -0.04 - Math.max(0, -18.3 - z) * 0.165);
+          return Math.max(-2.2, -0.04 - Math.max(0, -18.3 - z) * 0.115);
         }
       } else if (Math.abs(x) <= 8.55 && z <= -HOUSE_HALF && z >= -18.3) {
         return 0.08;
@@ -5233,16 +3942,7 @@
       keys.add(k);
       if (k === 'v') toggleViewMode();
       if (k === 'e') sitAtNearest();
-      if (k === 'f') {
-        if (heldFishObj) throwHeldFish();
-        else if (heldDie) throwHeldDie();
-        else grabDieForHand();
-      }
-      if (k === 'l') applyLightsState(!state.lightsOn, true);
-      if (k === 'b' && el.bagDrawer) {
-        const hidden = el.bagDrawer.classList.toggle('hidden');
-        if (!hidden) renderFishBagUI();
-      }
+      if (k === 'f') { if (heldDie) throwHeldDie(); else grabDieForHand(); }
       if (k === 'h') toggleUiHidden();
       if (k === ' ') { e.preventDefault(); triggerJump(); }
       if (k === 'c') setCrouch(!state.crouching);
@@ -5267,47 +3967,8 @@
 
     let camPointerId = null;
     let lastCamPtr = { x: 0, y: 0 };
-    let poolDownPtr = { x: 0, y: 0, moved: false };
-    let poolLastPolar = null;
     const activePoolPointers = new Map();
     let lastPinchDist = 0;
-
-    function getCueBallScreenPos() {
-      const rect = el.canvas.getBoundingClientRect();
-      const cue = poolBalls[0];
-      const v = new THREE.Vector3(POOL.x + cue.x, POOL.topY + POOL.ballR, POOL.z + cue.z).project(camera);
-      return {
-        x: rect.left + (v.x * 0.5 + 0.5) * rect.width,
-        y: rect.top + (-v.y * 0.5 + 0.5) * rect.height
-      };
-    }
-
-    function tryTopDownTapAim(clientX, clientY) {
-      if (poolCamMode !== 'top' || poolBallsMoving || poolMatch.bihActive || poolMatch.winner) return false;
-      const rect = el.canvas.getBoundingClientRect();
-      let bestBall = null;
-      let bestPx = 34;
-      for (let i = 1; i < poolBalls.length; i++) {
-        const b = poolBalls[i];
-        if (b.potted) continue;
-        const p = new THREE.Vector3(POOL.x + b.x, POOL.topY + POOL.ballR, POOL.z + b.z).project(camera);
-        const sx = rect.left + (p.x * 0.5 + 0.5) * rect.width;
-        const sy = rect.top + (-p.y * 0.5 + 0.5) * rect.height;
-        const d = Math.hypot(clientX - sx, clientY - sy);
-        if (d < bestPx) {
-          bestPx = d;
-          bestBall = b;
-        }
-      }
-      if (!bestBall) return false;
-      const cue = poolBalls[0];
-      poolAimAngle = Math.atan2(-(bestBall.x - cue.x), -(bestBall.z - cue.z));
-      poolLockRing.position.set(bestBall.x, POOL.topY + 0.007, bestBall.z);
-      poolLockRing.visible = true;
-      poolLockTimer = 1.6;
-      showToast(`🎯 已锁定瞄准 ${bestBall.num} 号球`);
-      return true;
-    }
 
     el.canvas.addEventListener('pointerdown', (e) => {
       if (state.layoutEditMode) return;
@@ -5317,20 +3978,12 @@
           const pts = Array.from(activePoolPointers.values());
           lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           camPointerId = null;
-          poolLastPolar = null;
           return;
         }
         if (poolMatch.bihActive && activePoolPointers.size === 1) {
           camPointerId = e.pointerId;
           dragCueBallByScreen(e.clientX, e.clientY);
           return;
-        }
-        poolDownPtr = { x: e.clientX, y: e.clientY, moved: false };
-        if (poolCamMode === 'top') {
-          const cs = getCueBallScreenPos();
-          poolLastPolar = Math.atan2(e.clientY - cs.y, e.clientX - cs.x);
-        } else {
-          poolLastPolar = null;
         }
       }
       if (camPointerId !== null) return;
@@ -5357,31 +4010,12 @@
         dragCueBallByScreen(e.clientX, e.clientY);
         return;
       }
-      if (state.viewMode === 'pool' && Math.hypot(e.clientX - poolDownPtr.x, e.clientY - poolDownPtr.y) > 8) {
-        poolDownPtr.moved = true;
-      }
       const dx = Math.max(-70, Math.min(70, e.clientX - lastCamPtr.x));
       const dy = Math.max(-70, Math.min(70, e.clientY - lastCamPtr.y));
       lastCamPtr = { x: e.clientX, y: e.clientY };
       if (state.viewMode === 'pool') {
-        if (poolCamMode === 'top') {
-          const cs = getCueBallScreenPos();
-          const distFromCue = Math.hypot(e.clientX - cs.x, e.clientY - cs.y);
-          if (distFromCue > 22 && poolLastPolar !== null) {
-            const curPolar = Math.atan2(e.clientY - cs.y, e.clientX - cs.x);
-            let dAng = curPolar - poolLastPolar;
-            while (dAng > Math.PI) dAng -= Math.PI * 2;
-            while (dAng < -Math.PI) dAng += Math.PI * 2;
-            const stepPx = Math.hypot(dx, dy);
-            const precisionScale = stepPx < 2.5 ? 0.55 : 0.95;
-            poolAimAngle -= dAng * precisionScale;
-            poolLastPolar = curPolar;
-          } else {
-            poolAimAngle -= dx * 0.0055;
-            poolLastPolar = Math.atan2(e.clientY - cs.y, e.clientX - cs.x);
-          }
-        } else {
-          poolAimAngle -= dx * 0.0052;
+        poolAimAngle -= dx * 0.0052;
+        if (poolCamMode === 'cue') {
           poolCuePitch = Math.max(0.16, Math.min(0.78, poolCuePitch + dy * 0.0035));
         }
       } else {
@@ -5391,15 +4025,9 @@
     });
 
     const endCamDrag = (e) => {
-      if (state.viewMode === 'pool' && e.pointerId === camPointerId && !poolDownPtr.moved) {
-        tryTopDownTapAim(e.clientX, e.clientY);
-      }
       activePoolPointers.delete(e.pointerId);
       if (activePoolPointers.size < 2) lastPinchDist = 0;
-      if (e.pointerId === camPointerId) {
-        camPointerId = null;
-        poolLastPolar = null;
-      }
+      if (e.pointerId === camPointerId) camPointerId = null;
     };
     window.addEventListener('pointerup', endCamDrag);
     window.addEventListener('pointercancel', endCamDrag);
@@ -5783,11 +4411,6 @@
 
       stepDicePhysics(dt, now);
       stepPoolPhysics(dt);
-      if (state.dayNightCycle && state.currentMap !== 'mono') {
-        state.dayTime = (state.dayTime + dt / 600) % 1;
-      }
-      updateDayNightVisuals(sec);
-      stepFishingAndTrash(dt, sec);
       if (typeof stepSkyCloudLyrics === 'function') stepSkyCloudLyrics(dt, sec);
 
       renderer.render(scene, camera);
@@ -6478,24 +5101,8 @@
         return;
       }
       lastTime = performance.now();
-      drawSkyGradient(true);
-      skyTex.needsUpdate = true;
+      drawSkyGradient();
       skyDome.material.needsUpdate = true;
-      starDomeTex.needsUpdate = true;
-      starDomeMat.needsUpdate = true;
-      moonTex.needsUpdate = true;
-      moonHaloTex.needsUpdate = true;
-      auroraTex.needsUpdate = true;
-      fireflyTex.needsUpdate = true;
-      if (poolFeltMat.map) poolFeltMat.map.needsUpdate = true;
-      poolFeltMat.needsUpdate = true;
-      if (ballShadowMat.map) ballShadowMat.map.needsUpdate = true;
-      poolBalls.forEach((b) => {
-        if (b.mesh && b.mesh.material) {
-          if (b.mesh.material.map) b.mesh.material.map.needsUpdate = true;
-          b.mesh.material.needsUpdate = true;
-        }
-      });
       lyricTex.needsUpdate = true;
       screenCanvasTex.needsUpdate = true;
       screenDisplayMat.needsUpdate = true;
@@ -6528,24 +5135,20 @@
       refreshGraphics();
       showToast('画面上下文已自动恢复');
     }, false);
-    const scheduleGraphicsRecover = () => {
-      requestAnimationFrame(() => {
-        refreshGraphics();
-        requestAnimationFrame(() => refreshGraphics());
-      });
-    };
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) scheduleGraphicsRecover();
+      if (!document.hidden) {
+        requestAnimationFrame(() => refreshGraphics());
+      }
     });
-    window.addEventListener('pageshow', scheduleGraphicsRecover);
-    window.addEventListener('focus', scheduleGraphicsRecover);
+    window.addEventListener('pageshow', () => {
+      requestAnimationFrame(() => refreshGraphics());
+    });
 
     return {
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
       scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
       update3DLyrics, setAudioBeat, triggerCritVFX, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen,
-      enterPoolMode, exitPoolMode, shootPoolBall, resetPoolRack, getPoolSnapshot, applyPoolSnapshot,
-      applyLightsState, enterFishingMode, exitFishingMode, handleFishCastOrReel, holdFishFromBag, throwHeldFish, spawnThrownFish, renderFishBagUI, teleportToPier: () => { if (state.viewMode === 'pool') exitPoolMode(true); if (state.sitting) standUp(); if (state.currentMap !== 'seaside') applyMapUI('seaside', false); state.pos.x = 0; state.pos.y = 0.28; state.pos.z = -31.6; state.vy = 0; state.yaw = 0; state.pitch = -0.18; broadcastState('move'); showToast('📍 已来到深海钓鱼码头'); }, applyPoolCuePlace: (cx, cz) => { poolBalls[0].x = cx; poolBalls[0].z = cz; poolBalls[0].potted = false; syncPoolBallMeshes(); }, applyPoolRemoteReset: (msg) => { if (msg.mode === '8ball' || msg.mode === 'free') poolMatch.mode = msg.mode; if (msg.scores) poolMatch.scores = msg.scores; if (msg.turn === 1 || msg.turn === 2) poolMatch.turn = msg.turn; resetPoolRack(false, true); }, onPoolPeerLeave: (peerName) => { if (state.viewMode === 'pool' && poolMatch.mode === '8ball' && !poolMatch.winner) { showToast(`⚠️ ${peerName} 已离开/掉线，可继续当前球局或重新开局`); } }
+      enterPoolMode, exitPoolMode, shootPoolBall, resetPoolRack, getPoolSnapshot, applyPoolSnapshot, applyPoolCuePlace: (cx, cz) => { poolBalls[0].x = cx; poolBalls[0].z = cz; poolBalls[0].potted = false; syncPoolBallMeshes(); }, applyPoolRemoteReset: (msg) => { if (msg.mode === '8ball' || msg.mode === 'free') poolMatch.mode = msg.mode; if (msg.scores) poolMatch.scores = msg.scores; if (msg.turn === 1 || msg.turn === 2) poolMatch.turn = msg.turn; resetPoolRack(false, true); }, onPoolPeerLeave: (peerName) => { if (state.viewMode === 'pool' && poolMatch.mode === '8ball' && !poolMatch.winner) { showToast(`⚠️ ${peerName} 已离开/掉线，可继续当前球局或重新开局`); } }
     };
   })();
 
@@ -6877,8 +5480,6 @@
           broadcastMessage({ type: 'map', senderId: clientId, map: state.currentMap, ts: Date.now() });
           broadcastBanState();
           broadcastMessage({ type: 'pool_state', senderId: clientId, balls: World3D.getPoolSnapshot(), ts: Date.now() });
-          broadcastMessage({ type: 'lights_sync', senderId: clientId, on: state.lightsOn, ts: Date.now() });
-          broadcastMessage({ type: 'daynight_sync', senderId: clientId, dayTime: Number(state.dayTime.toFixed(4)), cycle: state.dayNightCycle, ts: Date.now() });
           broadcastMessage({ type: 'screen_perm', senderId: clientId, allow: state.allowGuestScreen, ts: Date.now() });
           if (state.music.url) broadcastMusicSync();
           if (state.roomPlaylist.length) broadcastMessage({ type: 'room_playlist_sync', senderId: clientId, list: state.roomPlaylist, ts: Date.now() });
@@ -6986,23 +5587,6 @@
     } else if (msg.type === 'pool_away') {
       const who = msg.playerName || '对手';
       showToast(msg.forfeit ? `🎱 ${who} 已认输离场` : `🎱 ${who} 暂离台球桌（保留60秒）`);
-    } else if (msg.type === 'lights_sync') {
-      World3D.applyLightsState(Boolean(msg.on), false);
-    } else if (msg.type === 'daynight_sync') {
-      if (typeof msg.dayTime === 'number') state.dayTime = ((msg.dayTime % 1) + 1) % 1;
-      if (typeof msg.cycle === 'boolean') {
-        state.dayNightCycle = msg.cycle;
-        syncDayNightCycleUI();
-      }
-    } else if (msg.type === 'fish_throw') {
-      World3D.spawnThrownFish({
-        speciesId: msg.speciesId || 'seabass',
-        scale: Number(msg.scale) || 1,
-        name: msg.name || '鱼',
-        ox: Number(msg.ox) || 0, oy: Number(msg.oy) || 1.2, oz: Number(msg.oz) || 0,
-        vx: Number(msg.vx) || 0, vy: Number(msg.vy) || 2, vz: Number(msg.vz) || -5,
-        isLocal: false
-      });
     } else if (msg.type === 'roll') {
       if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
       displayRoll(msg, true);
@@ -7108,8 +5692,6 @@
       el.btnHostAllowMedia.classList.toggle('active', state.allowGuestMedia);
     }
     if (el.btnToggleGuestScreen) el.btnToggleGuestScreen.classList.toggle('hidden', !state.isHost);
-    if (el.btnDaynightPop) el.btnDaynightPop.classList.toggle('hidden', !state.isHost);
-    if (!state.isHost && el.daynightPop) el.daynightPop.classList.add('hidden');
     if (el.screenVideoBox) el.screenVideoBox.classList.toggle('hidden', !mediaAllowed);
     applyDiceBanUI();
     if (typeof applyScreenPermUI === 'function') applyScreenPermUI();
@@ -7129,8 +5711,6 @@
       el.topDrawer.classList.add('hidden');
       el.logDrawer.classList.add('hidden');
       el.mediaDrawer.classList.add('hidden');
-      if (el.bagDrawer) el.bagDrawer.classList.add('hidden');
-      if (el.daynightPop) el.daynightPop.classList.add('hidden');
       el.topArrow.textContent = '▼';
     }
   }
@@ -7863,86 +6443,8 @@
   }
   if (el.btnMusicPrev) el.btnMusicPrev.addEventListener('click', () => stepTrack(-1));
   if (el.btnMusicNext) el.btnMusicNext.addEventListener('click', () => stepTrack(1));
-  function renderBiliPartsUI() {
-    if (!el.biliPartsBox || !el.biliPartsList) return;
-    if (!state.biliParts || state.biliParts.length <= 1) {
-      el.biliPartsBox.classList.add('hidden');
-      el.biliPartsList.innerHTML = '';
-      return;
-    }
-    el.biliPartsBox.classList.remove('hidden');
-    if (el.biliPartsTitle) {
-      el.biliPartsTitle.textContent = `分P选集 (P${state.biliPartIdx + 1}/${state.biliParts.length})`;
-    }
-    el.biliPartsList.innerHTML = state.biliParts.map((pt, idx) => {
-      const pNum = pt.page || (idx + 1);
-      const pTitle = pt.part || pt.title || `第${pNum}P`;
-      const act = idx === state.biliPartIdx ? ' active' : '';
-      return `<button type="button" class="bili-part-chip${act}" data-bili-pidx="${idx}" title="P${pNum} ${escapeHtml(pTitle)}">P${pNum} ${escapeHtml(pTitle)}</button>`;
-    }).join('');
-  }
-
-  async function playBiliPartAt(partIdx) {
-    if (!state.biliCurrentBvid || !state.biliParts.length) return;
-    const idx = Math.max(0, Math.min(state.biliParts.length - 1, partIdx));
-    const partObj = state.biliParts[idx];
-    const pNum = partObj?.page || (idx + 1);
-    const cidParam = partObj?.cid ? `&cid=${encodeURIComponent(partObj.cid)}` : '';
-    const partLabel = partObj?.part || partObj?.title || `P${pNum}`;
-    const displayTitle = state.biliParts.length > 1
-      ? `${state.biliCurrentBaseTitle} [P${pNum} ${partLabel}]`
-      : state.biliCurrentBaseTitle;
-
-    try {
-      showToast(`正在加载 P${pNum}：${String(partLabel).slice(0, 18)}...`);
-      const [uRes, lyrObj] = await Promise.all([
-        fetchJsonWithTimeout(`${getProxyBase()}/bili/url?bvid=${encodeURIComponent(state.biliCurrentBvid)}&p=${pNum}${cidParam}`, {}, 10000),
-        fetchNcmLyricByQuery(partLabel || state.biliCurrentBaseTitle, state.biliCurrentArtist)
-      ]);
-      if (!uRes?.url) { showToast(`P${pNum} 暂无可用音频流`); return; }
-      state.biliPartIdx = idx;
-      renderBiliPartsUI();
-      const base = getProxyBase();
-      const playUrl = base ? `${base}/proxy?url=${encodeURIComponent(uRes.url)}` : uRes.url;
-      startMusicLocally({
-        title: displayTitle,
-        artist: state.biliCurrentArtist,
-        url: playUrl,
-        lrc: lyrObj.lrc || '',
-        tlrc: lyrObj.tlrc || '',
-        playing: true,
-        offsetSec: 0,
-        playAtMs: Date.now()
-      }, false);
-      broadcastMusicSync();
-      showToast(`全房播放（P${pNum}/${state.biliParts.length}）：${String(partLabel).slice(0, 18)}`);
-    } catch (err) {
-      showToast(`切换分P失败：${err.message}`);
-    }
-  }
-
-  if (el.biliPartsList) {
-    el.biliPartsList.addEventListener('click', (e) => {
-      const chip = e.target.closest('[data-bili-pidx]');
-      if (!chip || !canUseMedia()) return;
-      playBiliPartAt(Number(chip.getAttribute('data-bili-pidx')) || 0);
-    });
-  }
-  if (el.btnBiliAutoNextP) {
-    el.btnBiliAutoNextP.addEventListener('click', () => {
-      state.biliAutoNextP = !state.biliAutoNextP;
-      el.btnBiliAutoNextP.classList.toggle('active', state.biliAutoNextP);
-      el.btnBiliAutoNextP.textContent = `自动连播下一P：${state.biliAutoNextP ? '开' : '关'}`;
-    });
-  }
-
   musicAudio.addEventListener('ended', () => {
-    if (!canUseMedia()) return;
-    if (state.biliAutoNextP && state.biliCurrentBvid && state.biliParts.length > 1 && state.biliPartIdx + 1 < state.biliParts.length) {
-      playBiliPartAt(state.biliPartIdx + 1);
-      return;
-    }
-    if (el.ncmTrackList.querySelectorAll('[data-song-id]').length > 0) {
+    if (canUseMedia() && el.ncmTrackList.querySelectorAll('[data-song-id]').length > 0) {
       stepTrack(1);
     }
   });
@@ -8561,48 +7063,25 @@
 
     if (String(id).startsWith('bili_')) {
       try {
-        showToast(`正在解析 B站音频与分P：${title.slice(0, 16)}...`);
+        showToast(`正在解析 B站音频：${title.slice(0, 18)}...`);
         const bvid = String(id).slice(5);
-        const proxyBase = getProxyBase();
-        const [uRes, pagesRes, lyrObj] = await Promise.all([
-          fetchJsonWithTimeout(`${proxyBase}/bili/url?bvid=${encodeURIComponent(bvid)}`, {}, 10000),
-          fetchJsonWithTimeout(`${proxyBase}/bili/pages?bvid=${encodeURIComponent(bvid)}`, {}, 6000).catch(() => null),
+        const [uRes, lyrObj] = await Promise.all([
+          fetchJsonWithTimeout(`${getProxyBase()}/bili/url?bvid=${encodeURIComponent(bvid)}`, {}, 10000),
           fetchNcmLyricByQuery(title, artist)
         ]);
         if (!uRes?.url) { showToast('该 B站视频暂无可用音频流'); return; }
-
-        const rawPages = pagesRes?.pages || pagesRes?.data || uRes?.pages || uRes?.parts || [];
-        state.biliCurrentBvid = bvid;
-        state.biliCurrentBaseTitle = title;
-        state.biliCurrentArtist = artist;
-        state.biliPartIdx = 0;
-        state.biliParts = Array.isArray(rawPages) && rawPages.length > 1
-          ? rawPages.map((pg, i) => ({
-              page: Number(pg.page) || (i + 1),
-              cid: pg.cid || '',
-              part: pg.part || pg.title || `第${i + 1}P`
-            }))
-          : [];
-        renderBiliPartsUI();
-
-        const playUrl = proxyBase ? `${proxyBase}/proxy?url=${encodeURIComponent(uRes.url)}` : uRes.url;
-        const firstTitle = state.biliParts.length > 1 ? `${title} [P1 ${state.biliParts[0].part}]` : title;
-        startMusicLocally({ title: firstTitle, artist, url: playUrl, lrc: lyrObj.lrc || '', tlrc: lyrObj.tlrc || '', playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
+        const base = getProxyBase();
+        const playUrl = base ? `${base}/proxy?url=${encodeURIComponent(uRes.url)}` : uRes.url;
+        startMusicLocally({ title, artist, url: playUrl, lrc: lyrObj.lrc || '', tlrc: lyrObj.tlrc || '', playing: true, offsetSec: 0, playAtMs: Date.now() }, false);
         broadcastMusicSync();
         if (state.screen.mode === 'playlist' && state.screen.playlistTracks?.length) {
           applyScreenPlaylist(state.screen.playlistTitle, state.screen.playlistTracks, title, true);
         }
-        showToast(state.biliParts.length > 1
-          ? `已识别 ${state.biliParts.length} 个分P，开始播放 P1（播完自动下一P）`
-          : `全房播放（B站音源）：${title.slice(0, 20)}`);
+        showToast(`全房播放（B站音源）：${title.slice(0, 20)}`);
       } catch (err) {
         showToast(`解析 B站音频失败：${err.message}`);
       }
       return;
-    } else {
-      state.biliCurrentBvid = '';
-      state.biliParts = [];
-      renderBiliPartsUI();
     }
 
     if (String(id).startsWith('kw_')) {
@@ -8947,119 +7426,6 @@
   if (el.btnPool) el.btnPool.addEventListener('click', () => World3D.enterPoolMode());
   if (el.btnPoolExit) el.btnPoolExit.addEventListener('click', () => World3D.exitPoolMode(false));
   if (el.btnPoolReset) el.btnPoolReset.addEventListener('click', () => { World3D.resetPoolRack(true, false); if (el.poolPopTools) el.poolPopTools.classList.add('hidden'); if (el.btnPoolTools) el.btnPoolTools.classList.remove('active'); showToast('已重新摆球'); });
-
-  function syncDayNightCycleUI() {
-    const label = `10分钟昼夜循环：${state.dayNightCycle ? '开' : '关'}`;
-    if (el.btnDnCycleToggle) {
-      el.btnDnCycleToggle.textContent = label;
-      el.btnDnCycleToggle.classList.toggle('active', state.dayNightCycle);
-    }
-    if (el.btnHostDnCycle) {
-      el.btnHostDnCycle.textContent = `10分循环：${state.dayNightCycle ? '开' : '关'}`;
-      el.btnHostDnCycle.classList.toggle('active', state.dayNightCycle);
-    }
-  }
-
-  const DN_PRESETS = { dawn: 0.27, day: 0.50, dusk: 0.75, night: 0.92 };
-  const DN_NAMES = { dawn: '清晨', day: '白天', dusk: '黄昏', night: '绝美星空' };
-  function applyDayNightPreset(presetKey) {
-    if (!state.isHost) { showToast('仅房主可切换昼夜'); return; }
-    if (!(presetKey in DN_PRESETS)) return;
-    state.dayTime = DN_PRESETS[presetKey];
-    document.querySelectorAll('[data-dn-preset]').forEach((b) => {
-      b.classList.toggle('active', b.getAttribute('data-dn-preset') === presetKey);
-    });
-    broadcastMessage({ type: 'daynight_sync', senderId: clientId, dayTime: state.dayTime, cycle: state.dayNightCycle, ts: Date.now() });
-    showToast(`已切换为：${DN_NAMES[presetKey]}`);
-  }
-
-  document.querySelectorAll('[data-dn-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => applyDayNightPreset(btn.getAttribute('data-dn-preset')));
-  });
-  const toggleDnCycle = () => {
-    if (!state.isHost) { showToast('仅房主可操作'); return; }
-    state.dayNightCycle = !state.dayNightCycle;
-    syncDayNightCycleUI();
-    broadcastMessage({ type: 'daynight_sync', senderId: clientId, dayTime: Number(state.dayTime.toFixed(4)), cycle: state.dayNightCycle, ts: Date.now() });
-    showToast(state.dayNightCycle ? '已开启 10 分钟昼夜自动循环' : '已暂停昼夜循环');
-  };
-  if (el.btnDnCycleToggle) el.btnDnCycleToggle.addEventListener('click', toggleDnCycle);
-  if (el.btnHostDnCycle) el.btnHostDnCycle.addEventListener('click', toggleDnCycle);
-
-  if (el.btnDaynightPop && el.daynightPop) {
-    el.btnDaynightPop.addEventListener('click', () => {
-      const hidden = el.daynightPop.classList.toggle('hidden');
-      if (!hidden && el.bagDrawer) el.bagDrawer.classList.add('hidden');
-    });
-  }
-  if (el.btnCloseDaynight && el.daynightPop) {
-    el.btnCloseDaynight.addEventListener('click', () => el.daynightPop.classList.add('hidden'));
-  }
-
-  if (el.btnRoomLights) {
-    el.btnRoomLights.addEventListener('click', () => {
-      SFX.playWorld('switch');
-      World3D.applyLightsState(!state.lightsOn, true);
-      showToast(state.lightsOn ? '💡 已打开室内与码头灯光' : '🔌 已关闭灯光');
-    });
-  }
-  if (el.btnTpPier) el.btnTpPier.addEventListener('click', () => World3D.teleportToPier());
-
-  if (el.btnOpenBag && el.bagDrawer) {
-    el.btnOpenBag.addEventListener('click', () => {
-      const hidden = el.bagDrawer.classList.toggle('hidden');
-      if (!hidden) {
-        if (el.daynightPop) el.daynightPop.classList.add('hidden');
-        World3D.renderFishBagUI();
-      }
-    });
-  }
-  if (el.btnCloseBag && el.bagDrawer) {
-    el.btnCloseBag.addEventListener('click', () => el.bagDrawer.classList.add('hidden'));
-  }
-  if (el.btnBagClearSmall) {
-    el.btnBagClearSmall.addEventListener('click', () => {
-      const before = state.fishBag.length;
-      state.fishBag = state.fishBag.filter((f) => f.sizeId !== 'small');
-      const removed = before - state.fishBag.length;
-      World3D.renderFishBagUI();
-      showToast(removed > 0 ? `🗑 已清理 ${removed} 条小型鱼` : '背包里没有小型鱼');
-    });
-  }
-  if (el.bagFishList) {
-    el.bagFishList.addEventListener('click', (e) => {
-      const holdBtn = e.target.closest('[data-fish-hold]');
-      if (holdBtn) {
-        World3D.holdFishFromBag(holdBtn.getAttribute('data-fish-hold'));
-        return;
-      }
-      const dropBtn = e.target.closest('[data-fish-drop]');
-      if (dropBtn) {
-        const uid = dropBtn.getAttribute('data-fish-drop');
-        state.fishBag = state.fishBag.filter((f) => f.uid !== uid);
-        SFX.playWorld('trash');
-        World3D.renderFishBagUI();
-        showToast('🗑 已丢弃该鱼');
-      }
-    });
-  }
-
-  if (el.btnThrowFish) {
-    el.btnThrowFish.addEventListener('pointerdown', (e) => e.stopPropagation());
-    el.btnThrowFish.addEventListener('click', (e) => { e.stopPropagation(); World3D.throwHeldFish(); });
-  }
-  if (el.btnFishToggle) {
-    el.btnFishToggle.addEventListener('click', () => {
-      if (state.fishingMode) World3D.exitFishingMode();
-      else World3D.enterFishingMode();
-    });
-  }
-  if (el.btnFishCast) el.btnFishCast.addEventListener('click', () => World3D.handleFishCastOrReel());
-  if (el.btnFishExit) el.btnFishExit.addEventListener('click', () => World3D.exitFishingMode());
-
-  syncDayNightCycleUI();
-  World3D.applyLightsState(state.lightsOn, false);
-  World3D.renderFishBagUI();
 
   applyMapUI(state.currentMap, false);
   applyHostUI();

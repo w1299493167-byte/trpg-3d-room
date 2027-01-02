@@ -36,11 +36,11 @@
       z-index: 46;
     }
     .pui-power-wrap.collapsed {
-      transform: translate(-64px, -50%);
+      transform: translate(-50px, -50%);
     }
     .pui-power-box {
-      width: 56px;
-      height: 244px;
+      width: 44px;
+      height: 226px;
       padding: 6px 5px 8px;
       border-radius: 12px;
       background: linear-gradient(180deg, #272c35 0%, #15181e 100%);
@@ -62,7 +62,7 @@
     }
     .pui-power-track {
       position: relative;
-      width: 36px;
+      width: 26px;
       flex: 1;
       border-radius: 9px;
       background: linear-gradient(180deg, #0b0d11 0%, #141820 100%);
@@ -415,204 +415,6 @@
     .pui-modal-card h3 { margin: 0 0 8px; font-size: 16px; color: #f4d28b; }
     .pui-modal-card p { margin: 0 0 14px; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
     .pui-modal-actions { display: flex; flex-direction: column; gap: 8px; }
-
-    /* Compact World Quick Bar (Below original topbar, zero conflict, NO time display) */
-    #world-quick-bar {
-      position: fixed;
-      left: 10px;
-      top: calc(var(--pool-safe-top) + 2px);
-      z-index: 38;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      max-width: calc(100vw - 20px);
-      pointer-events: auto;
-    }
-    #world-quick-bar.hidden, body.ui-hidden #world-quick-bar { display: none !important; }
-    .wqb-btn {
-      height: 30px;
-      padding: 0 10px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      background: rgba(18, 22, 30, 0.72);
-      color: #f8fafc;
-      font-size: 12px;
-      font-weight: 700;
-      backdrop-filter: blur(8px);
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
-      white-space: nowrap;
-    }
-    .wqb-btn.active {
-      background: rgba(245, 201, 107, 0.92);
-      color: #14120c;
-      border-color: #fde68a;
-    }
-    .wqb-btn.hidden { display: none !important; }
-
-    /* Host Day/Night Popover (NO digital clock display) */
-    #daynight-pop {
-      position: fixed;
-      left: 10px;
-      top: calc(var(--pool-safe-top) + 38px);
-      width: 240px;
-      max-width: calc(100vw - 20px);
-      padding: 12px;
-      border-radius: 14px;
-      background: rgba(18, 22, 30, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: #f8fafc;
-      backdrop-filter: blur(10px);
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
-      z-index: 44;
-      font-size: 12px;
-    }
-    #daynight-pop.hidden { display: none !important; }
-    .dn-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      margin: 8px 0;
-    }
-
-    /* Fish Backpack Drawer */
-    #bag-drawer {
-      position: fixed;
-      left: 10px;
-      top: calc(var(--pool-safe-top) + 38px);
-      width: 310px;
-      max-width: calc(100vw - 20px);
-      max-height: min(64vh, 460px);
-      display: flex;
-      flex-direction: column;
-      padding: 12px;
-      border-radius: 16px;
-      background: rgba(17, 21, 28, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      color: #f8fafc;
-      backdrop-filter: blur(10px);
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
-      z-index: 52;
-      font-size: 12px;
-    }
-    #bag-drawer.hidden { display: none !important; }
-    .bag-list {
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-top: 8px;
-      padding-right: 2px;
-    }
-    .bag-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 10px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-    }
-    .bag-item-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .bag-item-meta strong { font-size: 13px; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .bag-item-meta span { font-size: 11px; color: #94a3b8; }
-    .bag-tag {
-      display: inline-block;
-      padding: 1px 5px;
-      border-radius: 4px;
-      font-size: 10px;
-      font-weight: 800;
-      margin-right: 4px;
-    }
-    .bag-tag-common { background: #334155; color: #e2e8f0; }
-    .bag-tag-rare { background: #1d4ed8; color: #dbeafe; }
-    .bag-tag-epic { background: #7e22ce; color: #f3e8ff; }
-    .bag-tag-legend { background: #b45309; color: #fef3c7; }
-    .bag-item-actions { display: flex; gap: 4px; flex-shrink: 0; }
-
-    /* MC-Style Fishing Bottom Bar */
-    #fish-hud {
-      position: fixed;
-      left: 50%;
-      bottom: 88px;
-      transform: translateX(-50%);
-      z-index: 46;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 999px;
-      background: rgba(15, 21, 30, 0.9);
-      border: 1.5px solid rgba(56, 189, 248, 0.55);
-      color: #f0f9ff;
-      backdrop-filter: blur(8px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-      font-size: 12px;
-      font-weight: 700;
-      white-space: nowrap;
-      max-width: 94vw;
-    }
-    #fish-hud.hidden, body.ui-hidden #fish-hud { display: none !important; }
-    #btn-fish-cast.biting {
-      background: linear-gradient(180deg, #facc15, #ea580c) !important;
-      color: #140c04 !important;
-      border-color: #fef08a !important;
-      animation: fishBitePulse 0.45s infinite alternate;
-    }
-    @keyframes fishBitePulse {
-      from { transform: scale(1); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7); }
-      to { transform: scale(1.08); box-shadow: 0 0 14px 4px rgba(250, 204, 21, 0.65); }
-    }
-
-    /* Bilibili Multi-P Selector inside Media Drawer */
-    #bili-parts-box {
-      margin: 6px 0 8px;
-      padding: 8px;
-      border-radius: 10px;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.32);
-    }
-    #bili-parts-box.hidden { display: none !important; }
-    .bili-parts-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
-      font-size: 12px;
-      color: #e0f2fe;
-    }
-    .bili-parts-list {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 2px;
-    }
-    .bili-part-chip {
-      flex-shrink: 0;
-      padding: 4px 8px;
-      border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(15, 23, 42, 0.72);
-      color: #e2e8f0;
-      font-size: 11px;
-      cursor: pointer;
-      max-width: 140px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .bili-part-chip.active {
-      background: #38bdf8;
-      color: #082f49;
-      border-color: #bae6fd;
-      font-weight: 800;
-    }
   </style>
 </head>
 <body class="hand-split">
@@ -670,45 +472,6 @@
         </button>
       </div>
     </header>
-
-    <!-- 快捷功能浮条（位于原顶栏下方，互不冲突，不显示时钟时间） -->
-    <div id="world-quick-bar" role="toolbar" aria-label="房间互动快捷栏">
-      <button type="button" class="wqb-btn active" id="btn-room-lights" title="开关室内与码头灯光 (L)">💡 灯光</button>
-      <button type="button" class="wqb-btn" id="btn-open-bag" title="打开渔获背包 (B)">🎒 背包 <span id="bag-count-badge">0</span></button>
-      <button type="button" class="wqb-btn" id="btn-fish-toggle" title="拿出或收起钓鱼竿">🎣 钓鱼</button>
-      <button type="button" class="wqb-btn" id="btn-tp-pier" title="前往海钓深海码头">📍 码头</button>
-      <button type="button" class="wqb-btn hidden" id="btn-daynight-pop" title="房主切换白天与星空">✨ 昼夜</button>
-    </div>
-
-    <!-- 房主昼夜切换浮窗（取消数字时间显示，10分钟自动昼夜循环） -->
-    <div id="daynight-pop" class="hidden" role="region" aria-label="昼夜控制">
-      <div class="pui-pop-head">
-        <strong>✨ 昼夜与星空（房主）</strong>
-        <button type="button" class="pui-pop-close" id="btn-close-daynight">✕</button>
-      </div>
-      <div class="dn-grid">
-        <button type="button" class="pui-btn" data-dn-preset="dawn">🌅 清晨</button>
-        <button type="button" class="pui-btn" data-dn-preset="day">☀️ 白天</button>
-        <button type="button" class="pui-btn" data-dn-preset="dusk">🌇 黄昏</button>
-        <button type="button" class="pui-btn active" data-dn-preset="night">🌌 绝美星空</button>
-      </div>
-      <button type="button" class="pui-btn active" id="btn-dn-cycle-toggle" style="width:100%;">10分钟昼夜循环：开</button>
-    </div>
-
-    <!-- 渔获背包抽屉 -->
-    <aside id="bag-drawer" class="hidden" aria-label="渔获背包">
-      <div class="pui-pop-head">
-        <strong>🎒 渔获背包（<span id="bag-total-label">0</span>条）</strong>
-        <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" class="pui-btn" id="btn-bag-clear-small" style="padding:3px 7px;font-size:11px;">清空小鱼</button>
-          <button type="button" class="pui-pop-close" id="btn-close-bag">✕</button>
-        </div>
-      </div>
-      <div style="font-size:11px;color:#94a3b8;line-height:1.4;">点击「拿出」可把活鱼拿在手上扔出；扔到垃圾桶旁会自动销毁，扔回海里会游回深海。</div>
-      <div class="bag-list" id="bag-fish-list">
-        <div style="text-align:center;color:#94a3b8;padding:18px 0;">背包空空的，去深海码头钓几条鱼吧！</div>
-      </div>
-    </aside>
 
     <!-- Collapsible Top Drawer -->
     <section class="top-drawer hidden" id="top-drawer" aria-label="房间与房主设置">
@@ -774,12 +537,6 @@
             <button type="button" class="mini-pill active" data-map="seaside">海滨别墅</button>
             <button type="button" class="mini-pill" data-map="forest">森林木屋</button>
             <button type="button" class="mini-pill" data-map="mono">黑白极简</button>
-          </div>
-          <div class="map-switch-group" role="group" aria-label="房主昼夜切换" style="margin-top:6px;">
-            <button type="button" class="mini-pill" data-dn-preset="day">白天</button>
-            <button type="button" class="mini-pill" data-dn-preset="dusk">黄昏</button>
-            <button type="button" class="mini-pill active" data-dn-preset="night">星空</button>
-            <button type="button" class="mini-pill active" id="btn-host-dn-cycle">10分循环：开</button>
           </div>
           <div class="host-ban-box">
             <div class="host-ban-head">
@@ -940,13 +697,6 @@
             <button type="button" class="hud-btn hidden" id="btn-screen-playlist" title="把当前歌单显示在房间大屏幕上">投屏</button>
           </div>
 
-          <div id="bili-parts-box" class="hidden" aria-label="B站视频分P选择">
-            <div class="bili-parts-head">
-              <strong id="bili-parts-title">分P选集</strong>
-              <button type="button" class="mini-pill active" id="btn-bili-auto-nextp">自动连播下一P：开</button>
-            </div>
-            <div class="bili-parts-list" id="bili-parts-list"></div>
-          </div>
           <div class="ncm-playlist-bar hidden" id="ncm-playlist-bar"></div>
           <div class="ncm-track-list" id="ncm-track-list"></div>
 
@@ -1021,18 +771,10 @@
     <div class="action-dock draggable-ui" id="action-dock" data-drag-label="动作键">
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-sit" aria-label="坐下">坐下</button>
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-pool" aria-label="打台球">打台球</button>
-      <button type="button" class="move-action-btn sit-btn hidden" id="btn-throw-fish" aria-label="扔出鱼">🐟 扔鱼</button>
       <button type="button" class="move-action-btn hand-die-cycle-btn" id="btn-cycle-hand-die" title="切换手抛骰子种类 (D4-D100)">换骰</button>
       <button type="button" class="move-action-btn grab-btn" id="btn-grab-die" aria-label="拿骰子或扔出">拿D20</button>
       <button type="button" class="move-action-btn" id="btn-jump" aria-label="跳跃">跳</button>
       <button type="button" class="move-action-btn" id="btn-crouch" aria-label="下蹲">蹲</button>
-    </div>
-
-    <!-- MC 玩法钓鱼操作条 -->
-    <div id="fish-hud" class="hidden" role="region" aria-label="钓鱼操作">
-      <span id="fish-status">🎣 面向海面点击抛竿</span>
-      <button type="button" class="hud-btn hud-btn-primary" id="btn-fish-cast">抛竿</button>
-      <button type="button" class="hud-btn" id="btn-fish-exit">收竿</button>
     </div>
 
     <button type="button" class="guest-music-fab hidden" id="guest-music-unlock">♪ 点击收听房间音乐</button>
@@ -1142,7 +884,9 @@
       <button type="button" class="pui-fab" id="btn-pool-match" title="对局计分与规则">
         <span>8</span>
         <span class="pui-turn-dot" id="pool-turn-dot"></span>
-
+        <svg class="pui-timer-ring" viewBox="0 0 46 46">
+          <circle id="pool-timer-arc" cx="23" cy="23" r="21" fill="none" stroke="#f5c96b" stroke-width="2.4" stroke-dasharray="132" stroke-dashoffset="0" transform="rotate(-90 23 23)" opacity="0"/>
+        </svg>
       </button>
       <button type="button" class="pui-fab" id="btn-pool-spin-pop" title="高低杆与加塞击球点">
         <span class="pui-spin-mini"><span class="pui-spin-mini-dot" id="pool-spin-mini-dot"></span></span>
@@ -1182,19 +926,20 @@
         </div>
         <div class="pui-meta-bar">
           <span id="pool-turn-text">回合：玩家 1</span>
-          <span id="pool-foul-text">连犯 0 / 0</span>
+          <span id="pool-timer-text">⏱ 45s</span>
         </div>
         <div class="pui-meta-bar">
           <span id="pool-score-text">局分 0 : 0</span>
+          <span id="pool-foul-text">连犯 0 / 0</span>
         </div>
       </div>
       <div id="pool-free-box" style="color:#cbd5e1;line-height:1.55;margin-bottom:8px;">
         <div id="pool-free-count" style="font-weight:700;color:#f4d28b;margin-bottom:4px;">已进袋：0 / 15</div>
-        <div>拖动画面绕白球瞄准；俯瞰视角可轻点目标球自动锁定、画圈丝滑转杆；左侧下拉击球，双指/±缩放视角。</div>
+        <div>拖动画面绕白球瞄准，左侧下拉球杆击球，双指或右侧 ± 可缩放视角。</div>
       </div>
       <details style="color:#94a3b8;font-size:11px;line-height:1.5;">
         <summary style="cursor:pointer;color:#e2e8f0;font-weight:700;margin-bottom:4px;">标准美式 8 球规则</summary>
-        <div>• 开球需进球或至少 4 颗目标球碰库。<br>• 首次合法进球确定全色(1-7)/花色(9-15)。<br>• 摔袋/空杆/首碰错球/无碰库均判犯规，对手获自由球。<br>• 同一玩家连续 3 次犯规直接判负；提前进黑8或打黑8摔袋直接判负。<br>• 退出时可选择暂离 60 秒保留桌面与比分。</div>
+        <div>• 开球需进球或至少 4 颗目标球碰库。<br>• 首次合法进球确定全色(1-7)/花色(9-15)。<br>• 摔袋/空杆/首碰错球/无碰库/45秒超时均判犯规，对手获自由球。<br>• 同一玩家连续 3 次犯规直接判负；提前进黑8或打黑8摔袋直接判负。<br>• 退出时可选择暂离 60 秒保留桌面与比分。</div>
       </details>
     </div>
 
@@ -1223,7 +968,6 @@
         <button type="button" class="pui-btn" id="btn-pool-bih">自由摆母球</button>
         <button type="button" class="pui-btn" id="btn-pool-reset">重新摆球 / 新局</button>
         <button type="button" class="pui-btn" id="btn-pool-zoom-reset">重置视角大小</button>
-        <button type="button" class="pui-btn" id="btn-pool-sfx-test">🔊 试听台球音效</button>
         <button type="button" class="pui-btn pui-btn-danger" id="btn-pool-exit">退出台球</button>
       </div>
     </div>
@@ -1254,6 +998,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=22"></script>
 </body>
 </html>
