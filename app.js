@@ -1018,18 +1018,22 @@
     scene.add(sunLight.target);
     const shadowFollowPos = new THREE.Vector3(0, 0, 0);
 
-    // Interior Warm PointLight + Dedicated Nighttime Pool Table Lights
-    const interiorFill = new THREE.PointLight(0xffdfb0, 0.95, 26, 1.25);
-    interiorFill.position.set(0, 4.4, 0);
+    // Layered Warm Cozy Interior Lights (v26 Cozy Warm Preset: Chandelier + Billiard Table + Lounge Corner)
+    const interiorFill = new THREE.PointLight(0xffd599, 0.95, 28, 1.35);
+    interiorFill.position.set(0, 4.35, 0);
     scene.add(interiorFill);
 
-    const poolOverheadLight = new THREE.PointLight(0xffe6b3, 0, 18, 1.15);
+    const poolOverheadLight = new THREE.PointLight(0xffdfaa, 0, 15, 1.35);
     poolOverheadLight.position.set(7.4, 2.38, -1.6);
     scene.add(poolOverheadLight);
 
-    const poolSideLight = new THREE.PointLight(0xffcf87, 0, 15, 1.2);
+    const poolSideLight = new THREE.PointLight(0xffc478, 0, 14, 1.35);
     poolSideLight.position.set(5.4, 2.7, -0.2);
     scene.add(poolSideLight);
+
+    const loungeLampLight = new THREE.PointLight(0xffbe73, 0, 13, 1.45);
+    loungeLampLight.position.set(-7.1, 2.05, 0.35);
+    scene.add(loungeLampLight);
 
     // Bright Sun Disc + Warm Golden Glow Halos + Beat Corona (high upper-right sky, NEVER blocking 3D lyrics)
     const sunDisc = new THREE.Mesh(
@@ -1125,7 +1129,6 @@
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 512, 256);
 
-      // Soft reflective sun/sky highlight patches on horizon
       const sunGlint = ctx.createRadialGradient(256, 114, 4, 256, 114, 72);
       sunGlint.addColorStop(0, 'rgba(255, 248, 214, 0.96)');
       sunGlint.addColorStop(0.35, 'rgba(255, 232, 170, 0.45)');
@@ -1140,7 +1143,7 @@
     }
     const oceanEnvTex = createWaterEnvTexture();
 
-    // Smooth undulating ocean with analytic wave normals + sky/sun reflection sheen
+    // Smooth undulating ocean with analytic wave normals + sky/sun/moon reflection sheen
     const oceanGeo = new THREE.PlaneGeometry(240, 130, 72, 40);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanBaseY = new Float32Array(oceanGeo.attributes.position.count);
@@ -1302,6 +1305,7 @@
 
     const dockLanternMats = [];
     const dockLanternHalos = [];
+    const dockLanternPools = [];
     const pilingCoords = [
       [-DOCK.walkHalfW + 0.08, -23.4, true], [DOCK.walkHalfW - 0.08, -23.4, true],
       [-DOCK.walkHalfW + 0.08, -27.5, false], [DOCK.walkHalfW - 0.08, -27.5, false],
@@ -1328,9 +1332,20 @@
         }));
         halo.position.set(DOCK.x + ox, DOCK.topY + 1.32, pz);
         halo.scale.set(2.2, 2.2, 1);
-        dockGroup.add(cap, bulb, hat, halo);
+        const dPool = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.6, 2.6),
+          new THREE.MeshBasicMaterial({
+            map: fireflyGlowTex, color: 0xffb347, transparent: true, opacity: 0,
+            depthWrite: false, blending: THREE.AdditiveBlending,
+            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+          })
+        );
+        dPool.rotation.x = -Math.PI / 2;
+        dPool.position.set(DOCK.x + ox, DOCK.topY + 0.006, pz);
+        dockGroup.add(cap, bulb, hat, halo, dPool);
         dockLanternMats.push(bulbMat);
         dockLanternHalos.push(halo);
+        dockLanternPools.push(dPool.material);
       }
     });
 
@@ -1371,15 +1386,79 @@
 
     const islandMat = new THREE.MeshStandardMaterial({ color: 0x5c7c66, roughness: 0.95 });
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x867e75, roughness: 0.92 });
+    const rockDarkMat = new THREE.MeshStandardMaterial({ color: 0x67625c, roughness: 0.94 });
     [[-46, -85, 16, 11], [38, -94, 22, 14], [72, -72, 14, 9]].forEach(([ix, iz, ir, ih]) => {
       const isl = new THREE.Mesh(new THREE.ConeGeometry(ir, ih, 10), islandMat);
       isl.position.set(ix, ih * 0.35 - 0.5, iz);
       seasideGroup.add(isl);
     });
-    [[-16, -21, 1.8], [-19, -23, 2.5], [16, -20, 2.1], [21, -24, 2.7]].forEach(([rx, rz, rs]) => {
-      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), rockMat);
-      b.position.set(rx, rs * 0.35 - 0.2, rz);
-      b.scale.set(1.3, 0.75, 1.1);
+
+    // --- Rolling Coastal Hills, Sand Dunes & Tropical Garden Turf Framing Sides & Back of Villa ---
+    const coastalHillMat1 = new THREE.MeshStandardMaterial({ color: 0x598c4a, roughness: 0.94 });
+    const coastalHillMat2 = new THREE.MeshStandardMaterial({ color: 0x48783e, roughness: 0.95 });
+    const coastalDuneMat  = new THREE.MeshStandardMaterial({ color: 0xe6d7b9, roughness: 0.96 });
+    const coastalTurfMat  = new THREE.MeshStandardMaterial({
+      color: 0x679a52, roughness: 0.94,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+    });
+
+    // Soft rolling coastal hills & dunes behind (z > 25) and flanking (|x| > 24) the villa
+    [
+      // Rear backdrop hills (makes looking out back glass wall & backyard lush and enclosed)
+      [-26, 44, 24, 9.5, coastalHillMat1], [0, 48, 28, 11.2, coastalHillMat2], [28, 43, 25, 9.8, coastalHillMat1],
+      [-48, 34, 22, 8.2, coastalHillMat2], [48, 33, 23, 8.6, coastalHillMat2],
+      // Gentle grassy foothills closer to backyard (outside walkable inner yard)
+      [-18, 32, 13, 3.6, coastalHillMat1], [17, 33, 14, 3.8, coastalHillMat1], [1, 35, 16, 4.2, coastalHillMat2],
+      // Left & right flank dunes & hills
+      [-38, 10, 18, 5.8, coastalHillMat1], [-42, -8, 17, 4.8, coastalDuneMat], [-34, -18, 12, 2.5, coastalDuneMat],
+      [38, 12, 19, 6.0, coastalHillMat1],  [42, -7, 17, 4.6, coastalDuneMat],  [34, -17, 13, 2.6, coastalDuneMat]
+    ].forEach(([hx, hz, hr, hh, mat]) => {
+      const mound = new THREE.Mesh(new THREE.SphereGeometry(hr, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), mat);
+      mound.scale.set(1.15, hh / hr, 0.92);
+      mound.position.set(hx, -0.35, hz);
+      mound.receiveShadow = true;
+      seasideGroup.add(mound);
+    });
+
+    // Organic tropical lawn turf patches around the villa's sides & backyard
+    [
+      [-15.5, 1.5, 6.2, 11.5], [15.5, 1.5, 6.2, 11.5],
+      [0, 17.5, 17.5, 7.8], [-11.5, 14.5, 7.5, 6.5], [11.5, 14.5, 7.5, 6.5],
+      [-16.5, -10.5, 4.8, 5.2], [16.5, -10.5, 4.8, 5.2]
+    ].forEach(([gx, gz, rx, rz]) => {
+      const patch = new THREE.Mesh(new THREE.CircleGeometry(1, 20), coastalTurfMat);
+      patch.rotation.x = -Math.PI / 2;
+      patch.scale.set(rx, rz, 1);
+      patch.position.set(gx, -0.025, gz);
+      patch.receiveShadow = true;
+      seasideGroup.add(patch);
+    });
+
+    // Winding natural stepping-stone garden path around the sides & back of the villa
+    const gardenStoneMat = new THREE.MeshStandardMaterial({ color: 0xc4beb2, roughness: 0.9 });
+    [
+      [-12.8, -9.5], [-13.3, -7.2], [-13.6, -4.8], [-13.5, -2.2], [-13.8, 0.4], [-13.6, 3.0], [-13.3, 5.6], [-13.0, 8.2], [-12.6, 10.8],
+      [-10.4, 12.8], [-7.8, 13.6], [-5.2, 13.9], [-2.6, 13.8], [0, 13.7], [2.6, 13.8], [5.2, 13.9], [7.8, 13.6], [10.4, 12.8],
+      [12.6, 10.8], [13.1, 8.2], [13.5, 5.6], [13.6, 3.0], [13.5, 0.4], [13.4, -2.2], [13.5, -4.8], [13.2, -7.2], [12.8, -9.5]
+    ].forEach(([sx, sz], idx) => {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.52 + (idx % 3) * 0.08, 0.58 + (idx % 3) * 0.08, 0.045, 7), gardenStoneMat);
+      st.position.set(sx, -0.012, sz);
+      st.rotation.y = idx * 0.9;
+      st.receiveShadow = true;
+      seasideGroup.add(st);
+    });
+
+    // Weathered Coastal Boulders & Backyard Garden Rock Clusters
+    [
+      [-16, -21, 1.8], [-19, -23, 2.5], [16, -20, 2.1], [21, -24, 2.7],
+      [-23, -15, 1.9], [24, -14, 2.0], [-21, 6, 1.7], [-22.5, 8.2, 1.2],
+      [21.5, 5.5, 1.8], [23, 7.8, 1.1], [-13.5, 19.5, 1.6], [-15.2, 20.8, 1.1],
+      [13.8, 19.2, 1.7], [15.5, 20.6, 1.2], [-6.5, 23.2, 1.5], [6.8, 22.8, 1.6]
+    ].forEach(([rx, rz, rs], idx) => {
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), idx % 3 === 0 ? rockDarkMat : rockMat);
+      b.position.set(rx, rs * 0.32 - 0.22, rz);
+      b.scale.set(1.25 + (idx % 3) * 0.12, 0.70, 1.08);
+      b.rotation.set(idx * 0.4, idx * 1.1, 0);
       b.castShadow = true; b.receiveShadow = true;
       seasideGroup.add(b);
     });
@@ -1403,15 +1482,20 @@
     addSailboat(-28, -56, 1.1);
     addSailboat(22, -72, -0.8);
 
+    // --- Upgraded Lush Palm Trees (With Coconuts, Layered Fronds & Natural Lean Directions) ---
     const palms = [];
     const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6443, roughness: 0.9 });
     const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x4b9345, roughness: 0.78 });
-    function addPalmTree(px, pz, scale = 1, lean = 0.12) {
+    const palmLeafLightMat = new THREE.MeshStandardMaterial({ color: 0x5ea94e, roughness: 0.76 });
+    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.85 });
+
+    function addPalmTree(px, pz, scale = 1, lean = 0.12, rotY = 0, baseY = -0.04) {
       const pg = new THREE.Group();
-      pg.position.set(px, -0.04, pz);
+      pg.position.set(px, baseY, pz);
+      pg.rotation.y = rotY;
       const trunkGroup = new THREE.Group();
       for (let i = 0; i < 6; i++) {
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry((0.26 - i * 0.025) * scale, (0.3 - i * 0.025) * scale, 0.95 * scale, 7), palmTrunkMat);
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry((0.25 - i * 0.024) * scale, (0.30 - i * 0.024) * scale, 0.96 * scale, 7), palmTrunkMat);
         seg.position.set(Math.sin(i * 0.25) * lean * i * 0.45, (i + 0.5) * 0.85 * scale, 0);
         seg.rotation.z = -lean * 0.6;
         seg.castShadow = true;
@@ -1419,22 +1503,226 @@
       }
       const crown = new THREE.Group();
       crown.position.set(Math.sin(5 * 0.25) * lean * 2.2, 5.1 * scale, 0);
-      for (let f = 0; f < 6; f++) {
-        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.45 * scale, 2.5 * scale, 4), palmLeafMat);
-        frond.rotation.z = Math.PI / 2.3;
-        frond.rotation.y = (f * Math.PI * 2) / 6;
-        frond.position.set(Math.cos((f * Math.PI * 2) / 6) * 1.1 * scale, -0.15, Math.sin((f * Math.PI * 2) / 6) * 1.1 * scale);
+      // 3 Coconuts tucked under the crown
+      for (let c = 0; c < 3; c++) {
+        const ca = (c * Math.PI * 2) / 3 + 0.4;
+        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.16 * scale, 7, 6), coconutMat);
+        nut.position.set(Math.cos(ca) * 0.22 * scale, -0.22 * scale, Math.sin(ca) * 0.22 * scale);
+        crown.add(nut);
+      }
+      // 7 Outer drooping fronds + 4 upper lush fronds
+      for (let f = 0; f < 7; f++) {
+        const a = (f * Math.PI * 2) / 7;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.46 * scale, 2.75 * scale, 4), f % 2 === 0 ? palmLeafMat : palmLeafLightMat);
+        frond.rotation.z = Math.PI / 2.22;
+        frond.rotation.y = a;
+        frond.position.set(Math.cos(a) * 1.18 * scale, -0.18 * scale, Math.sin(a) * 1.18 * scale);
         frond.castShadow = true;
         crown.add(frond);
+      }
+      for (let f = 0; f < 4; f++) {
+        const a = (f * Math.PI * 2) / 4 + 0.45;
+        const topFrond = new THREE.Mesh(new THREE.ConeGeometry(0.36 * scale, 1.95 * scale, 4), palmLeafLightMat);
+        topFrond.rotation.z = Math.PI / 3.1;
+        topFrond.rotation.y = a;
+        topFrond.position.set(Math.cos(a) * 0.78 * scale, 0.28 * scale, Math.sin(a) * 0.78 * scale);
+        crown.add(topFrond);
       }
       pg.add(trunkGroup, crown);
       seasideGroup.add(pg);
       palms.push({ crown, phase: Math.random() * 6 });
     }
+
+    // 32 Palm Trees Framing the Beach, Both Flanks, Backyard & Surrounding Coastal Hills
     [
-      [-14, -17, 1.1, 0.16], [14, -16.5, 1.2, -0.14], [-18, -8, 1.0, 0.12],
-      [17, -7, 1.15, -0.15], [-16, 10, 1.05, 0.1], [16, 12, 1.15, -0.12]
-    ].forEach(([x, z, s, l]) => addPalmTree(x, z, s, l));
+      // Beachfront flanks (clear of doorway & dock)
+      [-14, -17, 1.12, 0.16, 0.2],   [14, -16.5, 1.18, -0.14, -0.3],
+      [-21.5, -18.5, 1.25, 0.18, 0.6], [21, -18, 1.10, -0.16, -0.5],
+      [-28.5, -17.5, 1.05, 0.15, 0.1], [28.5, -18.5, 1.22, -0.15, -0.2],
+      // Left side of villa
+      [-16.2, -9.5, 1.05, 0.14, 0.8],  [-19.5, -3.5, 1.24, 0.12, -0.4],
+      [-16.0, 3.8, 1.02, 0.15, 1.2],   [-22.5, 7.5, 1.28, 0.11, 0.4],
+      [-16.5, 12.2, 1.12, 0.13, 1.7],  [-26.5, -6.5, 1.18, 0.14, 0.3],
+      [-28.5, 3.2, 1.32, 0.12, 0.9],
+      // Right side of villa
+      [16.2, -8.8, 1.15, -0.14, -0.7], [20.2, -2.0, 1.26, -0.13, 0.4],
+      [16.0, 4.8, 1.04, -0.15, -1.1],  [22.8, 8.8, 1.25, -0.12, -0.5],
+      [16.6, 13.0, 1.15, -0.12, -1.6], [27.0, -5.5, 1.20, -0.15, -0.2],
+      [28.5, 4.5, 1.30, -0.11, -0.8],
+      // Lush Backyard Grove (directly behind the villa so the south view is rich & full!)
+      [-11.2, 16.2, 1.18, 0.13, 2.4],  [-5.2, 19.8, 1.28, 0.11, 3.0],
+      [4.8, 19.5, 1.22, -0.12, -2.8],  [11.0, 16.4, 1.14, -0.14, -2.3],
+      [-15.2, 22.5, 1.32, 0.12, 2.1],  [15.4, 22.2, 1.26, -0.12, -2.0],
+      [-8.5, 25.8, 1.15, 0.14, 2.8],   [0.6, 26.8, 1.34, 0.09, 3.1],
+      [8.8, 25.5, 1.20, -0.13, -2.7],
+      // Elevated Palms on the Rear & Flank Foothills
+      [-23.5, 26.5, 1.35, 0.12, 2.2, 1.2], [23.0, 27.0, 1.32, -0.12, -2.2, 1.2],
+      [-31.5, 15.5, 1.28, 0.13, 1.4, 1.0], [32.0, 16.5, 1.30, -0.13, -1.4, 1.0]
+    ].forEach(([x, z, s, l, r, by]) => addPalmTree(x, z, s, l, r || 0, by !== undefined ? by : -0.04));
+
+    // --- Tropical Bushes, Ferns & Hibiscus Flowers Around Villa Walls, Rocks & Backyard ---
+    const bushDarkMat  = new THREE.MeshStandardMaterial({ color: 0x2f6b36, roughness: 0.88 });
+    const bushLightMat = new THREE.MeshStandardMaterial({ color: 0x458b43, roughness: 0.84 });
+    const flowerMats = [
+      new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.6 }),
+      new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.6 })
+    ];
+    function addTropicalBush(bx, bz, scale = 1, hasFlowers = true) {
+      const bg = new THREE.Group();
+      bg.position.set(bx, -0.03, bz);
+      for (let i = 0; i < 4; i++) {
+        const r = (0.42 + (i % 2) * 0.16) * scale;
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), i % 2 === 0 ? bushDarkMat : bushLightMat);
+        const a = (i * Math.PI * 2) / 4 + bx;
+        puff.position.set(Math.cos(a) * 0.34 * scale, r * 0.62, Math.sin(a) * 0.34 * scale);
+        puff.scale.set(1.15, 0.78, 1.1);
+        puff.castShadow = true; puff.receiveShadow = true;
+        bg.add(puff);
+      }
+      if (hasFlowers) {
+        const fm = flowerMats[Math.abs(Math.round(bx + bz)) % flowerMats.length];
+        for (let k = 0; k < 3; k++) {
+          const fl = new THREE.Mesh(new THREE.SphereGeometry(0.085 * scale, 6, 5), fm);
+          fl.position.set((k - 1) * 0.28 * scale, (0.52 + (k % 2) * 0.14) * scale, (k === 1 ? 0.22 : -0.15) * scale);
+          bg.add(fl);
+        }
+      }
+      seasideGroup.add(bg);
+    }
+    [
+      // Hug villa exterior walls gently (outside ±11.6)
+      [-12.1, -9.8, 1.0], [-12.2, -3.5, 1.15], [-12.1, 4.2, 1.05], [-12.0, 9.8, 1.1],
+      [12.1, -9.8, 1.05], [12.2, -3.2, 1.1],   [12.1, 4.6, 1.15],  [12.0, 9.8, 1.0],
+      [-8.5, 12.1, 1.15], [-3.2, 12.2, 0.95],  [3.4, 12.2, 0.95],  [8.6, 12.1, 1.15],
+      // Scattered around palms, boulders & backyard garden
+      [-16.8, -14.8, 1.2], [16.8, -14.5, 1.2], [-18.5, 1.5, 1.3], [18.5, 2.2, 1.25],
+      [-14.5, 16.5, 1.35], [14.5, 16.8, 1.3],  [-8.2, 20.5, 1.4], [8.5, 20.2, 1.35],
+      [-1.5, 23.8, 1.45],  [3.2, 24.0, 1.3],   [-20.5, 14.5, 1.4], [20.5, 14.8, 1.4]
+    ].forEach(([bx, bz, s], idx) => addTropicalBush(bx, bz, s, idx % 2 === 0));
+
+    // --- Backyard Cozy Stone Campfire Pit & Log Benches (Behind Villa at z = 16.6) ---
+    const campfireGroup = new THREE.Group();
+    campfireGroup.position.set(0, -0.02, 16.6);
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI * 2) / 10;
+      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), i % 2 === 0 ? rockMat : rockDarkMat);
+      stone.position.set(Math.cos(a) * 0.78, 0.12, Math.sin(a) * 0.78);
+      stone.scale.set(1.15, 0.72, 1.0);
+      stone.castShadow = true; stone.receiveShadow = true;
+      campfireGroup.add(stone);
+    }
+    for (let i = 0; i < 4; i++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.92, 6), dockPilingMat);
+      log.position.set(0, 0.14, 0);
+      log.rotation.z = Math.PI / 2.6;
+      log.rotation.y = (i * Math.PI) / 4;
+      campfireGroup.add(log);
+    }
+    const fireEmberMat = new THREE.MeshStandardMaterial({ color: 0xff8c32, emissive: 0xff6214, emissiveIntensity: 0.4, roughness: 0.5 });
+    const fireCore = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.62, 7), fireEmberMat);
+    fireCore.position.y = 0.36;
+    const fireHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: fireflyGlowTex, color: 0xff9436, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    fireHalo.position.y = 0.55; fireHalo.scale.set(3.4, 3.4, 1);
+    const firePool = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.8, 5.8),
+      new THREE.MeshBasicMaterial({
+        map: fireflyGlowTex, color: 0xff9e44, transparent: true, opacity: 0,
+        depthWrite: false, blending: THREE.AdditiveBlending,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+      })
+    );
+    firePool.rotation.x = -Math.PI / 2; firePool.position.y = 0.04;
+    campfireGroup.add(fireCore, fireHalo, firePool);
+    dockLanternMats.push(fireEmberMat);
+    dockLanternHalos.push(fireHalo);
+    dockLanternPools.push(firePool.material);
+
+    // 3 Rustic Log Benches curving around the backyard firepit
+    [[-2.4, 0.4, 0.45], [2.4, 0.4, -0.45], [0, 2.5, 0]].forEach(([bx, bz, rot]) => {
+      const bench = new THREE.Group();
+      const seatLog = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 1.85, 8), dockPlankMat);
+      seatLog.rotation.z = Math.PI / 2; seatLog.position.y = 0.34; seatLog.castShadow = true; seatLog.receiveShadow = true;
+      [-0.65, 0.65].forEach((sx) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.30, 7), dockPilingMat);
+        leg.position.set(sx, 0.15, 0); leg.castShadow = true;
+        bench.add(leg);
+      });
+      bench.add(seatLog);
+      bench.position.set(bx, 0, bz);
+      bench.rotation.y = rot;
+      campfireGroup.add(bench);
+    });
+    seasideGroup.add(campfireGroup);
+
+    // --- Side-Yard Cozy Beach Hammock (Left Yard) & Surfboards (Right Beach) ---
+    const hammockGroup = new THREE.Group();
+    hammockGroup.position.set(-16.2, -0.02, -0.8);
+    [-1.45, 1.45].forEach((hz) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 1.75, 7), dockPilingMat);
+      post.position.set(0, 0.85, hz); post.rotation.x = hz > 0 ? 0.14 : -0.14; post.castShadow = true;
+      hammockGroup.add(post);
+    });
+    const hammockCloth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.45, 2.5, 10, 1, true, 0, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: 0.88, side: THREE.DoubleSide })
+    );
+    hammockCloth.rotation.z = Math.PI / 2;
+    hammockCloth.rotation.y = Math.PI / 2;
+    hammockCloth.scale.set(1.0, 1.0, 0.52);
+    hammockCloth.position.set(0, 0.92, 0);
+    hammockGroup.add(hammockCloth);
+    seasideGroup.add(hammockGroup);
+
+    // Two Colorful Surfboards planted in the sand on the right beachfront
+    [
+      [15.4, -14.2, 0x2dd4bf, 0.16, -0.25],
+      [16.3, -13.8, 0xfb923c, -0.12, 0.18]
+    ].forEach(([sx, sz, col, rz, ry]) => {
+      const board = new THREE.Mesh(
+        new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.24, 1.5, 6, 10) : new THREE.CylinderGeometry(0.22, 0.20, 1.9, 10),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 })
+      );
+      board.scale.set(1.0, 1.0, 0.22);
+      board.position.set(sx, 0.92, sz);
+      board.rotation.set(0.08, ry, rz);
+      board.castShadow = true;
+      seasideGroup.add(board);
+    });
+
+    // --- 8 Warm Wooden Garden Path Lanterns Around Sides & Backyard (Auto-Glow at Dusk/Night!) ---
+    [
+      [-14.2, -10.5], [-14.4, 2.2], [-14.0, 12.2],
+      [-6.8, 14.8],   [6.8, 14.8],
+      [14.0, 12.2],   [14.4, 2.2],  [14.2, -10.5]
+    ].forEach(([lx, lz]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), dockTrimMat);
+      post.position.set(lx, 0.44, lz); post.castShadow = true;
+      const gBulbMat = new THREE.MeshStandardMaterial({ color: 0xffefc2, emissive: 0xffb347, emissiveIntensity: 0.15, roughness: 0.25 });
+      const gBulb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.12), gBulbMat);
+      gBulb.position.set(lx, 1.0, lz);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.11, 4), dockPilingMat);
+      cap.rotation.y = Math.PI / 4; cap.position.set(lx, 1.14, lz);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: fireflyGlowTex, color: 0xffbe55, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
+      }));
+      halo.position.set(lx, 1.0, lz); halo.scale.set(1.9, 1.9, 1);
+      const gPool = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.0, 3.0),
+        new THREE.MeshBasicMaterial({
+          map: fireflyGlowTex, color: 0xffb347, transparent: true, opacity: 0,
+          depthWrite: false, blending: THREE.AdditiveBlending,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+        })
+      );
+      gPool.rotation.x = -Math.PI / 2; gPool.position.set(lx, 0.012, lz);
+      seasideGroup.add(post, gBulb, cap, halo, gPool);
+      dockLanternMats.push(gBulbMat);
+      dockLanternHalos.push(halo);
+      dockLanternPools.push(gPool.material);
+    });
 
     // --- 2. FOREST MEADOW SCENERY (Lawn, Hills, Pond, Pine Trees, Stone Path) ---
     const forestLawn = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), new THREE.MeshStandardMaterial({ color: 0x6ca354, roughness: 0.95 }));
@@ -1880,7 +2168,21 @@
     wallSwitchGroup.add(swBezel, swPlate, swRocker, swLed, swHitbox);
     scene.add(wallSwitchGroup);
 
-    // Classic 3-Shade Brass & Emerald Billiard Table Pendant Lamp (hides automatically with ceilingGroup in top-down view)
+    // Warm Credenza Dome Lamp Inner Glow & Soft Halo (v26 Cozy Warm Lighting)
+    const credenzaBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: 0xffb85c, emissiveIntensity: 0.9, roughness: 0.25 });
+    const credenzaBulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), credenzaBulbMat);
+    credenzaBulb.position.set(-1.1, 1.30, 9.8);
+    const credenzaHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: fireflyGlowTex, color: 0xffc46e, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    credenzaHalo.position.set(-1.1, 1.32, 9.8);
+    credenzaHalo.scale.set(2.0, 2.0, 1);
+    scene.add(credenzaBulb, credenzaHalo);
+    villaLightEmissives.push(credenzaBulbMat);
+    villaLightHalos.push({ sprite: credenzaHalo, baseOp: 0.44 });
+
+    // Classic 3-Shade Brass & Emerald Billiard Table Pendant Lamp + Soft Volumetric Cones (hides with ceilingGroup in top-down view)
+    const villaWarmPools = [];
     const poolPendant = new THREE.Group();
     poolPendant.position.set(7.4, 0, -1.6);
     const ppBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.3, 8), brassMat);
@@ -1904,23 +2206,54 @@
       }));
       pHalo.position.set(0, 2.72, pz);
       pHalo.scale.set(2.5, 2.5, 1);
-      poolPendant.add(shade, rim, pBulb, pHalo);
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: 0xffd896, transparent: true, opacity: 0, depthWrite: false,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+      });
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.92, 1.82, 16, 1, true), coneMat);
+      cone.position.set(0, 1.84, pz);
+      poolPendant.add(shade, rim, pBulb, pHalo, cone);
       villaLightEmissives.push(pBulbMat);
-      villaLightHalos.push({ sprite: pHalo, baseOp: 0.66 });
+      villaLightHalos.push({ sprite: pHalo, baseOp: 0.68 });
+      villaWarmPools.push({ mat: coneMat, baseOp: 0.095 });
     });
     ceilingGroup.add(poolPendant);
 
+    // Soft Additive Warm Light Pools (v26 Cozy Warm Night Glow on Floor, Tables & Open Oceanfront Porch)
+    function addWarmGlowPool(x, y, z, w, h, colorHex, baseOp) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: fireflyGlowTex, color: colorHex, transparent: true, opacity: 0,
+        depthWrite: false, blending: THREE.AdditiveBlending,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+      });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      scene.add(m);
+      villaWarmPools.push({ mat, baseOp });
+      return m;
+    }
+    addWarmGlowPool(0, 0.025, 0, 11.5, 11.5, 0xffc675, 0.24);             // Center living room warm floor pool
+    addWarmGlowPool(0, TABLE_TOP_Y + 0.012, 0, 5.4, 5.4, 0xffd899, 0.20); // Gaming table felt warm glow
+    addWarmGlowPool(7.4, 0.865, -1.6, 2.3, 4.1, 0xffe0a3, 0.16);          // Pool table baize warm glow
+    addWarmGlowPool(-7.3, 0.025, 0.4, 6.8, 6.8, 0xffb866, 0.24);          // Lounge sofa & floor lamp cozy pool
+    addWarmGlowPool(0, 0.148, -13.1, 9.6, 6.2, 0xffbe6e, 0.22);           // Warm amber glow spilling onto terrace deck
+
     function applyVillaLightsVisual(nightFactor = 0) {
       const on = Boolean(state.villaLightsOn);
-      const boost = 1 + nightFactor * 1.55;
-      interiorFill.intensity = on ? (0.72 + nightFactor * 1.75) : 0.0;
-      poolOverheadLight.intensity = on ? (0.55 + nightFactor * 2.85) : 0.0;
-      poolSideLight.intensity = on ? (0.35 + nightFactor * 1.85) : 0.0;
+      const boost = 1 + nightFactor * 1.65;
+      interiorFill.intensity = on ? (0.68 + nightFactor * 2.15) : 0.0;
+      poolOverheadLight.intensity = on ? (0.55 + nightFactor * 2.65) : 0.0;
+      poolSideLight.intensity = on ? (0.35 + nightFactor * 1.45) : 0.0;
+      loungeLampLight.intensity = on ? (0.20 + nightFactor * 1.65) : 0.0;
       villaLightEmissives.forEach((m) => {
         m.emissiveIntensity = on ? (0.85 * boost) : 0.0;
       });
       villaLightHalos.forEach(({ sprite, baseOp }) => {
-        sprite.material.opacity = on ? Math.min(0.92, baseOp * (0.45 + nightFactor * 1.05)) : 0;
+        sprite.material.opacity = on ? Math.min(0.95, baseOp * (0.42 + nightFactor * 1.12)) : 0;
+      });
+      villaWarmPools.forEach(({ mat, baseOp }) => {
+        mat.opacity = on ? baseOp * Math.max(0, (nightFactor - 0.08) / 0.92) : 0;
       });
       swRocker.rotation.x = on ? -0.22 : 0.22;
       swLedMat.color.setHex(on ? 0xffc45e : 0x7dd3fc);
@@ -4599,12 +4932,13 @@
       { p: 1.00, zen: new THREE.Color(0x030714), mid: new THREE.Color(0x081329), hor: new THREE.Color(0x112240), nad: new THREE.Color(0x040b18), bg: new THREE.Color(0x081329), cld: new THREE.Color(0x283854) }
     ];
     const tmpSunColor = new THREE.Color();
-    const tmpMoonColor = new THREE.Color(0x9cbcff);
+    const tmpMoonColor = new THREE.Color(0x8eb4ff);
     const tmpDayHemiSky = new THREE.Color(0xfff7e2);
     const tmpDuskHemiSky = new THREE.Color(0xffb07c);
-    const tmpNightHemiSky = new THREE.Color(0x3a5d9c);
+    const tmpNightHemiSky = new THREE.Color(0x284375);
     const tmpDayHemiGnd = new THREE.Color(0x8ea6a8);
-    const tmpNightHemiGnd = new THREE.Color(0x1d2b3c);
+    const tmpNightHemiGnd = new THREE.Color(0x111a28);
+    const nightFog = new THREE.FogExp2(0x0c1830, 0.0024);
 
     function sampleSkyKeys(p) {
       let a = skyKeys[0], b = skyKeys[skyKeys.length - 1];
@@ -4628,6 +4962,7 @@
       }
       if (state.currentMap === 'mono') {
         currentNightFactor = 0;
+        scene.fog = null;
         applyVillaLightsVisual(0);
         return;
       }
@@ -4728,7 +5063,6 @@
         shadowFollowPos.z = desiredZ;
       }
 
-      // Snap target in light-space to exact shadow texel increments while keeping lightVec 100% smooth
       const lightFwd = lightVec.clone().negate();
       const worldUpRef = Math.abs(lightFwd.y) > 0.99 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
       const lightRight = new THREE.Vector3().crossVectors(worldUpRef, lightFwd).normalize();
@@ -4755,53 +5089,197 @@
         sunLight.intensity = (0.35 + dayFactor * (baseSun - 0.35)) + audioBeat * 0.45;
       } else {
         sunLight.color.copy(tmpMoonColor);
-        sunLight.intensity = 0.28 + nightFactor * 0.38;
+        sunLight.intensity = 0.24 + nightFactor * 0.34;
       }
 
+      // Cozy Warm Night Balance: deeper cool ambient so warm interior lights pop cleanly
       hemiLight.color.copy(tmpDayHemiSky).lerp(tmpDuskHemiSky, twilightFactor * 0.65).lerp(tmpNightHemiSky, nightFactor);
       hemiLight.groundColor.copy(tmpDayHemiGnd).lerp(tmpNightHemiGnd, nightFactor);
-      hemiLight.intensity = 0.48 + dayFactor * 0.44 + nightFactor * 0.08;
-      renderer.toneMappingExposure = 1.04 + nightFactor * 0.14;
+      hemiLight.intensity = 0.34 + dayFactor * 0.58 + twilightFactor * 0.08;
+      renderer.toneMappingExposure = 1.04 + nightFactor * (state.villaLightsOn ? 0.18 : 0.06);
+
+      if (nightFactor > 0.05) {
+        nightFog.color.copy(skyUniforms.uHorizon.value);
+        nightFog.density = nightFactor * 0.0024;
+        scene.fog = nightFog;
+      } else {
+        scene.fog = null;
+      }
 
       oceanMat.color.setRGB(
         1.0 - nightFactor * 0.44,
         1.0 - nightFactor * 0.36,
         1.0 - nightFactor * 0.18
       );
-      oceanMat.envMapIntensity = 1.48 - nightFactor * 0.72 + twilightFactor * 0.35;
+      oceanMat.envMapIntensity = 1.48 - nightFactor * 0.55 + twilightFactor * 0.35;
 
       const lanternOn = Math.max(nightFactor, twilightFactor * 0.75);
-      dockLight.intensity = state.currentMap === 'seaside' ? lanternOn * 1.65 : 0;
-      dockLanternMats.forEach((m) => { m.emissiveIntensity = 0.12 + lanternOn * 1.45; });
-      dockLanternHalos.forEach((h) => { h.material.opacity = lanternOn * 0.68; });
+      dockLight.intensity = state.currentMap === 'seaside' ? lanternOn * 2.2 : 0;
+      dockLanternMats.forEach((m) => { m.emissiveIntensity = 0.12 + lanternOn * 1.65; });
+      dockLanternHalos.forEach((h) => { h.material.opacity = lanternOn * 0.76; });
+      dockLanternPools.forEach((pm) => { pm.opacity = lanternOn * 0.30; });
 
       applyVillaLightsVisual(nightFactor);
     }
 
     // =========================================================================
-    // --- MC-STYLE FISHING + 11 ARTICULATED 3D FISH MODELS (MAX: GREAT WHITE SHARK) ---
+    // --- MC-STYLE FISHING + 28 REAL 3D GLB FISH MODELS (CC0 Quaternius) ---
+    //     Includes Giant Great White Shark (shark.glb), Blue Whale, Dolphin,
+    //     Manta Ray, Goblin Shark & 23 colorful reef/deep-sea species!
     // =========================================================================
     const FISH_SPECIES = [
-      { id: 'sardine',   name: '银鳞沙丁鱼', rarity: '普通', weight: 22, minCm: 18,  maxCm: 32,  kgFactor: 0.008, scale: 0.44, body: 0x8fb8d4, belly: 0xf1f5f9, fin: 0x4e7999, stripe: 0x3b6588, shape: 'slim' },
-      { id: 'clownfish', name: '热带小丑鱼', rarity: '普通', weight: 18, minCm: 12,  maxCm: 22,  kgFactor: 0.010, scale: 0.42, body: 0xf97316, belly: 0xfed7aa, fin: 0x1e1e1e, stripe: 0xffffff, shape: 'clown' },
-      { id: 'bluetang',  name: '蓝唐王鱼',   rarity: '普通', weight: 16, minCm: 20,  maxCm: 34,  kgFactor: 0.012, scale: 0.48, body: 0x1d4ed8, belly: 0x3b82f6, fin: 0xfacc15, stripe: 0x0f172a, shape: 'disc' },
-      { id: 'cod',       name: '北海银鳕鱼', rarity: '普通', weight: 15, minCm: 42,  maxCm: 76,  kgFactor: 0.032, scale: 0.66, body: 0x64748b, belly: 0xe2e8f0, fin: 0x475569, stripe: 0x94a3b8, shape: 'classic' },
-      { id: 'snapper',   name: '珊瑚红鲷鱼', rarity: '稀有', weight: 12, minCm: 35,  maxCm: 64,  kgFactor: 0.030, scale: 0.62, body: 0xdc2626, belly: 0xfecaca, fin: 0xf87171, stripe: 0x991b1b, shape: 'disc' },
-      { id: 'puffer',    name: '黄金刺河豚', rarity: '稀有', weight: 10, minCm: 24,  maxCm: 42,  kgFactor: 0.045, scale: 0.56, body: 0xeab308, belly: 0xfef9c3, fin: 0xca8a04, stripe: 0x713f12, shape: 'puffer' },
-      { id: 'grouper',   name: '深海石斑鱼', rarity: '稀有', weight: 9,  minCm: 58,  maxCm: 105, kgFactor: 0.055, scale: 0.78, body: 0x6b4f3a, belly: 0xd6c4b0, fin: 0x443122, stripe: 0x2b1e14, shape: 'classic' },
-      { id: 'tuna',      name: '蓝鳍金枪鱼', rarity: '稀有', weight: 8,  minCm: 95,  maxCm: 175, kgFactor: 0.085, scale: 0.96, body: 0x1e3a8a, belly: 0xe2e8f0, fin: 0xfacc15, stripe: 0x38bdf8, shape: 'tuna' },
-      { id: 'marlin',    name: '皇冠旗鱼',   rarity: '史诗', weight: 5,  minCm: 165, maxCm: 270, kgFactor: 0.095, scale: 1.18, body: 0x1d4e89, belly: 0xdbeafe, fin: 0x0ea5e9, stripe: 0x7dd3fc, shape: 'marlin' },
-      { id: 'manta',     name: '夜光魔鬼鱼', rarity: '史诗', weight: 4,  minCm: 180, maxCm: 310, kgFactor: 0.110, scale: 1.22, body: 0x1e293b, belly: 0xe2e8f0, fin: 0x38bdf8, stripe: 0x7dd3fc, shape: 'manta' },
-      { id: 'shark',     name: '深海大白鲨', rarity: '传说', weight: 3,  minCm: 380, maxCm: 560, kgFactor: 0.210, scale: 1.72, body: 0x5c6875, belly: 0xf1f5f9, fin: 0x3f4a56, stripe: 0x1e293b, shape: 'shark' }
+      // --- 传说 (Legendary) ---
+      { id: 'shark',          glb: 'shark.glb',          pack: 'fish', glbLen: 4.80, fpScale: 0.34, name: '巨型大白鲨',     rarity: '传说', weight: 4,  minCm: 420, maxCm: 640,  kgFactor: 0.240, scale: 1.78, body: 0x5c6875, belly: 0xf1f5f9, fin: 0x3f4a56, stripe: 0x1e293b, shape: 'shark' },
+      { id: 'whale',          glb: 'whale.glb',          pack: 'fish', glbLen: 6.20, fpScale: 0.28, name: '深海蓝鲸',       rarity: '传说', weight: 2,  minCm: 760, maxCm: 1200, kgFactor: 0.380, scale: 2.10, body: 0x3b6ea5, belly: 0xdbeafe, fin: 0x1e3a5f, stripe: 0x60a5fa, shape: 'shark' },
+      { id: 'goblin_shark',   glb: 'goblin_shark.glb',   pack: 'cute', glbLen: 3.20, fpScale: 0.42, name: '深海尖吻鲨',     rarity: '传说', weight: 3,  minCm: 280, maxCm: 420,  kgFactor: 0.165, scale: 1.42, body: 0xb99199, belly: 0xf5e8ea, fin: 0x8f626c, stripe: 0x6b444c, shape: 'shark' },
+      // --- 史诗 (Epic) ---
+      { id: 'manta',          glb: 'manta.glb',          pack: 'fish', glbLen: 3.00, fpScale: 0.42, name: '夜光魔鬼鱼',     rarity: '史诗', weight: 4,  minCm: 190, maxCm: 330,  kgFactor: 0.110, scale: 1.25, body: 0x1e293b, belly: 0xe2e8f0, fin: 0x38bdf8, stripe: 0x7dd3fc, shape: 'manta' },
+      { id: 'dolphin',        glb: 'dolphin.glb',        pack: 'fish', glbLen: 2.75, fpScale: 0.45, name: '海湾飞旋海豚',   rarity: '史诗', weight: 4,  minCm: 190, maxCm: 280,  kgFactor: 0.092, scale: 1.20, body: 0x6488a6, belly: 0xeef4f8, fin: 0x41607a, stripe: 0x94b3cc, shape: 'shark' },
+      { id: 'swordfish',      glb: 'swordfish.glb',      pack: 'cute', glbLen: 2.60, fpScale: 0.46, name: '皇冠旗鱼',       rarity: '史诗', weight: 5,  minCm: 165, maxCm: 270,  kgFactor: 0.095, scale: 1.18, body: 0x1d4e89, belly: 0xdbeafe, fin: 0x0ea5e9, stripe: 0x7dd3fc, shape: 'marlin' },
+      { id: 'sunfish',        glb: 'sunfish.glb',        pack: 'cute', glbLen: 2.05, fpScale: 0.48, name: '巨型翻车鱼',     rarity: '史诗', weight: 4,  minCm: 150, maxCm: 260,  kgFactor: 0.130, scale: 1.15, body: 0x8d99ae, belly: 0xedf2f4, fin: 0x5c677d, stripe: 0x2b2d42, shape: 'disc' },
+      { id: 'anglerfish',     glb: 'anglerfish.glb',     pack: 'cute', glbLen: 1.10, fpScale: 0.72, name: '深海灯笼鱼',     rarity: '史诗', weight: 5,  minCm: 55,  maxCm: 120,  kgFactor: 0.068, scale: 0.85, body: 0x3b2f4a, belly: 0x6b5b7b, fin: 0x22182d, stripe: 0xfef08a, shape: 'puffer' },
+      // --- 稀有 (Rare) ---
+      { id: 'tuna',           glb: 'tuna.glb',           pack: 'cute', glbLen: 1.70, fpScale: 0.62, name: '蓝鳍金枪鱼',     rarity: '稀有', weight: 8,  minCm: 95,  maxCm: 175,  kgFactor: 0.085, scale: 0.96, body: 0x1e3a8a, belly: 0xe2e8f0, fin: 0xfacc15, stripe: 0x38bdf8, shape: 'tuna' },
+      { id: 'grouper',        glb: 'grouper.glb',        pack: 'cute', glbLen: 1.12, fpScale: 0.78, name: '深海石斑鱼',     rarity: '稀有', weight: 8,  minCm: 58,  maxCm: 105,  kgFactor: 0.055, scale: 0.78, body: 0x6b4f3a, belly: 0xd6c4b0, fin: 0x443122, stripe: 0x2b1e14, shape: 'classic' },
+      { id: 'koi',            glb: 'koi.glb',            pack: 'cute', glbLen: 0.92, fpScale: 0.85, name: '御品锦鲤',       rarity: '稀有', weight: 7,  minCm: 48,  maxCm: 88,   kgFactor: 0.038, scale: 0.70, body: 0xef4444, belly: 0xfff7ed, fin: 0xf97316, stripe: 0x1c1917, shape: 'classic' },
+      { id: 'snapper',        glb: 'snapper.glb',        pack: 'cute', glbLen: 0.88, fpScale: 0.85, name: '珊瑚红鲷鱼',     rarity: '稀有', weight: 9,  minCm: 35,  maxCm: 64,   kgFactor: 0.030, scale: 0.62, body: 0xdc2626, belly: 0xfecaca, fin: 0xf87171, stripe: 0x991b1b, shape: 'disc' },
+      { id: 'lionfish',       glb: 'lionfish.glb',       pack: 'cute', glbLen: 0.84, fpScale: 0.85, name: '赤霞狮子鱼',     rarity: '稀有', weight: 7,  minCm: 28,  maxCm: 48,   kgFactor: 0.024, scale: 0.60, body: 0xd97706, belly: 0xfef3c7, fin: 0xb91c1c, stripe: 0x451a03, shape: 'disc' },
+      { id: 'black_lionfish', glb: 'black_lionfish.glb', pack: 'cute', glbLen: 0.84, fpScale: 0.85, name: '墨影狮子鱼',     rarity: '稀有', weight: 6,  minCm: 28,  maxCm: 48,   kgFactor: 0.024, scale: 0.60, body: 0x1f2937, belly: 0xe5e7eb, fin: 0x4b5563, stripe: 0x030712, shape: 'disc' },
+      { id: 'puffer',         glb: 'puffer.glb',         pack: 'cute', glbLen: 0.72, fpScale: 0.88, name: '黄金刺河豚',     rarity: '稀有', weight: 8,  minCm: 24,  maxCm: 42,   kgFactor: 0.045, scale: 0.56, body: 0xeab308, belly: 0xfef9c3, fin: 0xca8a04, stripe: 0x713f12, shape: 'puffer' },
+      { id: 'blobfish',       glb: 'blobfish.glb',       pack: 'cute', glbLen: 0.72, fpScale: 0.88, name: '深海忧郁水滴鱼', rarity: '稀有', weight: 6,  minCm: 25,  maxCm: 40,   kgFactor: 0.036, scale: 0.58, body: 0xf4a9b8, belly: 0xfce7f3, fin: 0xdc7a8e, stripe: 0x9d174d, shape: 'puffer' },
+      { id: 'moorish_idol',   glb: 'moorish_idol.glb',   pack: 'cute', glbLen: 0.68, fpScale: 0.90, name: '神像角蝶鱼',     rarity: '稀有', weight: 7,  minCm: 18,  maxCm: 28,   kgFactor: 0.015, scale: 0.52, body: 0xfef08a, belly: 0xffffff, fin: 0x111827, stripe: 0x0f172a, shape: 'disc' },
+      { id: 'cowfish',        glb: 'cowfish.glb',        pack: 'cute', glbLen: 0.66, fpScale: 0.90, name: '黄金角箱鲀',     rarity: '稀有', weight: 7,  minCm: 20,  maxCm: 36,   kgFactor: 0.022, scale: 0.52, body: 0xf59e0b, belly: 0xfef3c7, fin: 0xd97706, stripe: 0x78350f, shape: 'puffer' },
+      { id: 'mandarin',       glb: 'mandarin.glb',       pack: 'cute', glbLen: 0.62, fpScale: 0.92, name: '翡翠麒麟鱼',     rarity: '稀有', weight: 7,  minCm: 14,  maxCm: 24,   kgFactor: 0.012, scale: 0.50, body: 0x0d9488, belly: 0xf97316, fin: 0x2563eb, stripe: 0xfacc15, shape: 'classic' },
+      // --- 普通 (Common) ---
+      { id: 'parrotfish',     glb: 'parrotfish.glb',     pack: 'cute', glbLen: 0.78, fpScale: 0.90, name: '彩虹鹦鹉鱼',     rarity: '普通', weight: 10, minCm: 32,  maxCm: 58,   kgFactor: 0.025, scale: 0.60, body: 0x06b6d4, belly: 0xf472b6, fin: 0x10b981, stripe: 0xfacc15, shape: 'classic' },
+      { id: 'piranha',        glb: 'piranha.glb',        pack: 'cute', glbLen: 0.62, fpScale: 0.92, name: '赤腹食人鱼',     rarity: '普通', weight: 10, minCm: 20,  maxCm: 34,   kgFactor: 0.020, scale: 0.52, body: 0x475569, belly: 0xdc2626, fin: 0x991b1b, stripe: 0x1e293b, shape: 'disc' },
+      { id: 'bluetang',       glb: 'bluetang.glb',       pack: 'cute', glbLen: 0.60, fpScale: 0.92, name: '蓝唐王鱼',       rarity: '普通', weight: 12, minCm: 20,  maxCm: 34,   kgFactor: 0.012, scale: 0.48, body: 0x1d4ed8, belly: 0x3b82f6, fin: 0xfacc15, stripe: 0x0f172a, shape: 'disc' },
+      { id: 'yellowtang',     glb: 'yellowtang.glb',     pack: 'cute', glbLen: 0.58, fpScale: 0.92, name: '柠檬黄三角鱼',   rarity: '普通', weight: 12, minCm: 16,  maxCm: 26,   kgFactor: 0.011, scale: 0.46, body: 0xfacc15, belly: 0xfef08a, fin: 0xeab308, stripe: 0xca8a04, shape: 'disc' },
+      { id: 'butterflyfish',  glb: 'butterflyfish.glb',  pack: 'cute', glbLen: 0.58, fpScale: 0.92, name: '阳光蝴蝶鱼',     rarity: '普通', weight: 12, minCm: 14,  maxCm: 24,   kgFactor: 0.010, scale: 0.46, body: 0xfde047, belly: 0xfefce8, fin: 0x0f172a, stripe: 0x1e293b, shape: 'disc' },
+      { id: 'betta',          glb: 'betta.glb',          pack: 'cute', glbLen: 0.56, fpScale: 0.95, name: '曜彩斗鱼',       rarity: '普通', weight: 11, minCm: 12,  maxCm: 20,   kgFactor: 0.009, scale: 0.46, body: 0x6366f1, belly: 0xc4b5fd, fin: 0xec4899, stripe: 0x312e81, shape: 'slim' },
+      { id: 'goldfish',       glb: 'goldfish.glb',       pack: 'cute', glbLen: 0.54, fpScale: 0.95, name: '朱砂金鱼',       rarity: '普通', weight: 12, minCm: 14,  maxCm: 26,   kgFactor: 0.011, scale: 0.46, body: 0xf97316, belly: 0xffedd5, fin: 0xfb923c, stripe: 0xea580c, shape: 'classic' },
+      { id: 'clownfish',      glb: 'clownfish.glb',      pack: 'cute', glbLen: 0.52, fpScale: 0.95, name: '热带小丑鱼',     rarity: '普通', weight: 14, minCm: 12,  maxCm: 22,   kgFactor: 0.010, scale: 0.44, body: 0xf97316, belly: 0xfed7aa, fin: 0x1e1e1e, stripe: 0xffffff, shape: 'clown' },
+      { id: 'tetra',          glb: 'tetra.glb',          pack: 'cute', glbLen: 0.46, fpScale: 0.98, name: '霓虹灯鱼',       rarity: '普通', weight: 14, minCm: 10,  maxCm: 18,   kgFactor: 0.007, scale: 0.40, body: 0x06b6d4, belly: 0xef4444, fin: 0x38bdf8, stripe: 0x0284c7, shape: 'slim' }
     ];
 
     function getSpecies(id) {
-      return FISH_SPECIES.find((s) => s.id === id) || FISH_SPECIES[0];
+      return FISH_SPECIES.find((s) => s.id === id) || FISH_SPECIES[FISH_SPECIES.length - 2] || FISH_SPECIES[0];
+    }
+
+    // GLTF model loader cache (uses THREE.GLTFLoader + THREE.SkeletonUtils for independent per-fish animations)
+    const fishGltfLoader = (typeof THREE.GLTFLoader === 'function') ? new THREE.GLTFLoader() : null;
+    const fishGltfCache = new Map();
+    // Nose-axis yaw corrections (verified against Quaternius Armature orientation: +Y -> -Z after -90° X)
+    const FISH_PACK_YAW = { fish: Math.PI, cute: Math.PI };
+
+    function loadFishGltf(speciesId, cb) {
+      const sp = getSpecies(speciesId);
+      if (!fishGltfLoader || !sp.glb) return;
+      const key = sp.glb;
+      let rec = fishGltfCache.get(key);
+      if (rec) {
+        if (rec.status === 'loaded') cb(rec.gltf, sp);
+        else if (rec.status === 'loading') rec.waiters.push(cb);
+        return;
+      }
+      rec = { status: 'loading', gltf: null, waiters: [cb] };
+      fishGltfCache.set(key, rec);
+      fishGltfLoader.load(
+        `models/fish/${sp.glb}`,
+        (gltf) => {
+          rec.status = 'loaded';
+          rec.gltf = gltf;
+          const waiters = rec.waiters.splice(0, rec.waiters.length);
+          waiters.forEach((fn) => { try { fn(gltf, sp); } catch (_) {} });
+        },
+        undefined,
+        () => {
+          rec.status = 'error';
+          rec.waiters.length = 0;
+        }
+      );
+    }
+
+    function buildGltfFishInstance(gltf, sp, extraScale) {
+      const wrapper = new THREE.Group();
+      const rawClone = (THREE.SkeletonUtils && typeof THREE.SkeletonUtils.clone === 'function')
+        ? THREE.SkeletonUtils.clone(gltf.scene)
+        : gltf.scene.clone(true);
+
+      rawClone.traverse((obj) => {
+        if (obj.isMesh || obj.isSkinnedMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = false;
+          if (obj.material) {
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach((mat) => {
+              if ('roughness' in mat) mat.roughness = Math.min(0.65, Math.max(0.28, mat.roughness ?? 0.45));
+              if ('metalness' in mat) mat.metalness = Math.min(0.22, mat.metalness ?? 0.08);
+            });
+          }
+          // Prevent SkinnedMesh frustum culling pop when bone anim moves beyond initial bbox
+          if (obj.isSkinnedMesh) obj.frustumCulled = false;
+        }
+      });
+
+      wrapper.add(rawClone);
+      wrapper.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(rawClone);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      // Rotate so the longest horizontal axis aligns with Z
+      const yawFix = (size.x > size.z * 1.15 ? Math.PI * 0.5 : 0) + (FISH_PACK_YAW[sp.pack] || 0);
+      const pivot = new THREE.Group();
+      rawClone.position.set(-center.x, -center.y, -center.z);
+      pivot.add(rawClone);
+      pivot.rotation.y = yawFix;
+
+      const maxHoriz = Math.max(size.x, size.z, 0.001);
+      const targetLen = (sp.glbLen || 0.72) * extraScale;
+      const normScale = targetLen / maxHoriz;
+      pivot.scale.setScalar(normScale);
+
+      const finalGroup = new THREE.Group();
+      finalGroup.add(pivot);
+
+      let mixer = null;
+      const actions = {};
+      if (Array.isArray(gltf.animations) && gltf.animations.length > 0) {
+        mixer = new THREE.AnimationMixer(rawClone);
+        gltf.animations.forEach((clip) => {
+          const n = (clip.name || '').toLowerCase();
+          if (n.includes('swimming_normal') || n.endsWith('|swim') || n === 'swim') {
+            actions.swim = mixer.clipAction(clip);
+          } else if (n.includes('out_of_water')) {
+            actions.flop = mixer.clipAction(clip);
+          } else if (n.includes('swimming_fast')) {
+            actions.fast = mixer.clipAction(clip);
+          }
+        });
+        if (!actions.swim) actions.swim = actions.fast || mixer.clipAction(gltf.animations[0]);
+        if (!actions.flop) actions.flop = actions.swim;
+        if (actions.swim) actions.swim.play();
+      }
+
+      const scaledHeight = Math.max(0.18, size.y * normScale);
+      const scaledWidth = Math.max(0.18, Math.min(size.x, size.z) * normScale);
+      return {
+        node: finalGroup,
+        mixer,
+        actions,
+        activeKey: 'swim',
+        radius: Math.max(0.20, Math.min(1.15, Math.max(scaledHeight, scaledWidth) * 0.45)),
+        halfHeight: Math.max(0.12, Math.min(0.85, scaledHeight * 0.45))
+      };
     }
 
     function createFishModel(speciesId, extraScale = 1) {
       const sp = getSpecies(speciesId);
       const root = new THREE.Group();
+      const placeholder = new THREE.Group();
       const bodyMat = new THREE.MeshStandardMaterial({ color: sp.body, roughness: 0.36, metalness: 0.14 });
       const bellyMat = new THREE.MeshStandardMaterial({ color: sp.belly, roughness: 0.45, metalness: 0.06 });
       const finMat = new THREE.MeshStandardMaterial({ color: sp.fin, roughness: 0.45, side: THREE.DoubleSide });
@@ -4815,219 +5293,96 @@
       let wingL = null, wingR = null;
 
       if (sp.shape === 'shark') {
-        const torso = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), bodyMat);
+        const torso = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 10), bodyMat);
         torso.scale.set(0.76, 0.72, 1.95);
-        root.add(torso);
-
-        const belly = new THREE.Mesh(new THREE.SphereGeometry(0.30, 14, 10), bellyMat);
-        belly.scale.set(0.72, 0.50, 1.80);
-        belly.position.set(0, -0.095, 0.04);
-        root.add(belly);
-
-        const snout = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.58, 12), bodyMat);
-        snout.rotation.x = Math.PI / 2;
-        snout.scale.set(0.95, 1.0, 0.72);
-        snout.position.set(0, 0.02, 0.68);
-        root.add(snout);
-
-        const mouthMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.7 });
-        const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.24), mouthMat);
-        mouth.position.set(0, -0.10, 0.56);
-        const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.30), bellyMat);
-        jaw.position.set(0, -0.16, 0.52); jaw.rotation.x = 0.22;
-        root.add(mouth, jaw);
-        const toothMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-        for (let t = -3; t <= 3; t++) {
-          const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.048, 4), toothMat);
-          tooth.rotation.x = Math.PI;
-          tooth.position.set(t * 0.032, -0.075, 0.66 - Math.abs(t) * 0.022);
-          root.add(tooth);
-        }
-
-        const gillMat = new THREE.MeshBasicMaterial({ color: 0x1e242c });
-        [-1, 1].forEach((side) => {
-          for (let g = 0; g < 5; g++) {
-            const slit = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.12, 0.014), gillMat);
-            slit.position.set(side * 0.225, -0.01, 0.24 - g * 0.045);
-            root.add(slit);
-          }
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), eyePMat);
-          eye.position.set(side * 0.16, 0.065, 0.54);
-          root.add(eye);
-          const pec = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.56, 4), finMat);
-          pec.scale.set(0.22, 1, 0.62);
-          pec.rotation.z = side * 1.18;
-          pec.rotation.x = -0.35;
-          pec.position.set(side * 0.34, -0.12, 0.06);
-          root.add(pec);
-          fins.push({ mesh: pec, side, baseZ: side * 1.18 });
-        });
-
+        placeholder.add(torso);
         const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.48, 4), finMat);
-        dorsal.scale.set(0.24, 1, 0.95);
-        dorsal.rotation.x = -0.28;
-        dorsal.position.set(0, 0.36, -0.04);
-        root.add(dorsal);
-
+        dorsal.scale.set(0.24, 1, 0.95); dorsal.rotation.x = -0.28; dorsal.position.set(0, 0.36, -0.04);
+        placeholder.add(dorsal);
         midPivot.position.set(0, 0, -0.48);
-        const midSeg = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.66, 10), bodyMat);
-        midSeg.rotation.x = -Math.PI / 2;
-        midSeg.scale.set(0.8, 1, 0.85);
-        midSeg.position.set(0, 0, -0.28);
-        const dorsal2 = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 4), finMat);
-        dorsal2.scale.set(0.3, 1, 0.8); dorsal2.position.set(0, 0.15, -0.35);
-        midPivot.add(midSeg, dorsal2);
-
+        const midSeg = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.66, 8), bodyMat);
+        midSeg.rotation.x = -Math.PI / 2; midSeg.scale.set(0.8, 1, 0.85); midSeg.position.set(0, 0, -0.28);
+        midPivot.add(midSeg);
         tailPivot.position.set(0, 0, -0.58);
         const upperLobe = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.56, 4), finMat);
         upperLobe.scale.set(0.20, 1, 0.78); upperLobe.rotation.x = -0.68; upperLobe.position.set(0, 0.18, -0.18);
-        const lowerLobe = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.40, 4), finMat);
-        lowerLobe.scale.set(0.20, 1, 0.75); lowerLobe.rotation.x = Math.PI + 0.62; lowerLobe.position.set(0, -0.14, -0.14);
-        tailPivot.add(upperLobe, lowerLobe);
+        tailPivot.add(upperLobe);
         midPivot.add(tailPivot);
-        root.add(midPivot);
+        placeholder.add(midPivot);
       } else if (sp.shape === 'manta') {
-        const glowMat = new THREE.MeshStandardMaterial({ color: sp.body, emissive: 0x1d4ed8, emissiveIntensity: 0.35, roughness: 0.3 });
-        const core = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), glowMat);
+        const glowMat = new THREE.MeshStandardMaterial({ color: sp.body, emissive: 0x1d4ed8, emissiveIntensity: 0.3, roughness: 0.3 });
+        const core = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), glowMat);
         core.scale.set(1.25, 0.36, 1.55);
-        root.add(core);
-        const belly = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), bellyMat);
-        belly.scale.set(1.18, 0.25, 1.42); belly.position.y = -0.05;
-        root.add(belly);
+        placeholder.add(core);
         [-1, 1].forEach((side) => {
           const wp = new THREE.Group();
           wp.position.set(side * 0.20, 0, 0.04);
           const wing = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.78, 4), glowMat);
-          wing.scale.set(0.95, 1, 0.14);
-          wing.rotation.z = -side * Math.PI / 2;
-          wing.position.set(side * 0.36, 0, -0.04);
-          const spot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
-          spot.scale.set(1.6, 0.3, 1.2); spot.position.set(side * 0.26, 0.045, 0.02);
-          wp.add(wing, spot);
-          root.add(wp);
+          wing.scale.set(0.95, 1, 0.14); wing.rotation.z = -side * Math.PI / 2; wing.position.set(side * 0.36, 0, -0.04);
+          wp.add(wing); placeholder.add(wp);
           if (side < 0) wingL = wp; else wingR = wp;
-          const horn = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.22), glowMat);
-          horn.position.set(side * 0.15, -0.01, 0.38);
-          root.add(horn);
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), eyeWMat);
-          eye.position.set(side * 0.19, 0.03, 0.25);
-          root.add(eye);
         });
-        midPivot.position.set(0, 0, -0.34);
-        const whip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.005, 0.85, 6), finMat);
-        whip.rotation.x = Math.PI / 2; whip.position.z = -0.42;
-        midPivot.add(whip);
-        midPivot.add(tailPivot);
-        root.add(midPivot);
-      } else if (sp.shape === 'puffer') {
-        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), bodyMat);
-        orb.scale.set(1.0, 0.96, 1.12);
-        const bel = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), bellyMat);
-        bel.position.y = -0.07; bel.scale.set(0.95, 0.72, 1.04);
-        root.add(orb, bel);
-        for (let s = 0; s < 16; s++) {
-          const ang = (s / 16) * Math.PI * 2;
-          const rowY = (s % 3 - 1) * 0.11;
-          const spk = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.085, 4), stripeMat);
-          spk.position.set(Math.cos(ang) * 0.26, rowY, Math.sin(ang) * 0.28);
-          spk.lookAt(Math.cos(ang) * 1.2, rowY * 3, Math.sin(ang) * 1.2);
-          spk.rotateX(Math.PI / 2);
-          root.add(spk);
-        }
-        [-1, 1].forEach((side) => {
-          const ew = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), eyeWMat);
-          ew.position.set(side * 0.14, 0.08, 0.22);
-          const ep = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), eyePMat);
-          ep.position.set(side * 0.155, 0.085, 0.25);
-          const pf = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.10), finMat);
-          pf.position.set(side * 0.27, 0.0, 0.02); pf.rotation.y = side * 0.45;
-          root.add(ew, ep, pf);
-          fins.push({ mesh: pf, side, baseZ: 0 });
-        });
-        midPivot.position.set(0, 0, -0.26);
-        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 4), finMat);
-        tail.scale.set(0.22, 1, 0.9); tail.rotation.x = -Math.PI / 2; tail.position.z = -0.10;
-        tailPivot.add(tail);
-        midPivot.add(tailPivot);
-        root.add(midPivot);
       } else {
         const isDisc = sp.shape === 'disc';
-        const isMarlin = sp.shape === 'marlin';
         const isSlim = sp.shape === 'slim';
         const sx = isDisc ? 0.42 : (isSlim ? 0.45 : 0.62);
         const sy = isDisc ? 0.92 : (isSlim ? 0.56 : 0.72);
-        const sz = isMarlin ? 1.85 : (isDisc ? 1.18 : 1.48);
-
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), bodyMat);
+        const sz = isDisc ? 1.18 : 1.48;
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), bodyMat);
         body.scale.set(sx, sy, sz);
-        const bel = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), bellyMat);
-        bel.scale.set(sx * 0.94, sy * 0.56, sz * 0.92);
-        bel.position.set(0, -sy * 0.11, 0.02);
-        root.add(body, bel);
-
-        if (sp.shape === 'clown') {
-          [0.14, -0.06, -0.22].forEach((bz, idx) => {
-            const band = new THREE.Mesh(new THREE.CylinderGeometry(0.17 - idx * 0.025, 0.17 - idx * 0.025, 0.075, 12), stripeMat);
-            band.rotation.x = Math.PI / 2; band.scale.set(sx * 1.45, 1, sy * 1.55);
-            band.position.z = bz;
-            root.add(band);
-          });
-        } else if (isMarlin) {
-          const bill = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.65, 6), stripeMat);
-          bill.rotation.x = Math.PI / 2; bill.position.set(0, 0.02, 0.72);
-          const sail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.48, 4), finMat);
-          sail.scale.set(0.14, 1, 1.45); sail.rotation.x = -0.35; sail.position.set(0, 0.28, -0.02);
-          root.add(bill, sail);
-        } else {
-          const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.26, 4), finMat);
-          dorsal.scale.set(0.2, 1, 1.35); dorsal.rotation.x = -0.45;
-          dorsal.position.set(0, sy * 0.29, -0.02);
-          root.add(dorsal);
-        }
-
-        [-1, 1].forEach((side) => {
-          const ew = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), eyeWMat);
-          ew.position.set(side * sx * 0.21, sy * 0.08, sz * 0.18);
-          const ep = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), eyePMat);
-          ep.position.set(side * sx * 0.24, sy * 0.08, sz * 0.20);
-          const pec = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.24, 4), finMat);
-          pec.scale.set(0.22, 1, 0.75); pec.rotation.z = side * 1.15;
-          pec.position.set(side * sx * 0.30, -0.05, 0.04);
-          root.add(ew, ep, pec);
-          fins.push({ mesh: pec, side, baseZ: side * 1.15 });
-        });
-
+        placeholder.add(body);
+        const bel = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), bellyMat);
+        bel.scale.set(sx * 0.94, sy * 0.56, sz * 0.92); bel.position.set(0, -sy * 0.11, 0.02);
+        placeholder.add(bel);
+        const ew = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeWMat);
+        ew.position.set(sx * 0.21, sy * 0.08, sz * 0.18);
+        const ep = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), eyePMat);
+        ep.position.set(sx * 0.24, sy * 0.08, sz * 0.20);
+        placeholder.add(ew, ep);
         midPivot.position.set(0, 0, -sz * 0.21);
-        const midSeg = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.38, 8), bodyMat);
-        midSeg.rotation.x = -Math.PI / 2; midSeg.scale.set(sx * 1.1, 1, sy * 1.1);
-        midSeg.position.z = -0.16;
-        midPivot.add(midSeg);
-
-        tailPivot.position.set(0, 0, -0.32);
-        const tailUp = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 4), finMat);
-        tailUp.scale.set(0.18, 1, 0.8); tailUp.rotation.x = -0.7; tailUp.position.set(0, 0.09, -0.09);
-        const tailDn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.26, 4), finMat);
-        tailDn.scale.set(0.18, 1, 0.8); tailDn.rotation.x = Math.PI + 0.7; tailDn.position.set(0, -0.09, -0.09);
-        tailPivot.add(tailUp, tailDn);
-        midPivot.add(tailPivot);
-        root.add(midPivot);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 4), finMat);
+        tail.scale.set(0.2, 1, 0.85); tail.rotation.x = -Math.PI / 2; tail.position.z = -0.14;
+        tailPivot.add(tail); midPivot.add(tailPivot); placeholder.add(midPivot);
       }
 
-      root.traverse((obj) => { if (obj.isMesh) obj.castShadow = true; });
-      const finalScale = sp.scale * extraScale;
-      root.scale.setScalar(finalScale);
+      placeholder.traverse((obj) => { if (obj.isMesh) obj.castShadow = true; });
+      const phScale = sp.scale * extraScale;
+      placeholder.scale.setScalar(phScale);
+      root.add(placeholder);
 
-      return {
+      const handle = {
+        speciesId: sp.id,
+        sp,
         mesh: root,
-        radius: Math.max(0.22, 0.30 * finalScale),
+        isGlb: false,
+        glbInst: null,
+        radius: Math.max(0.20, Math.min(0.95, 0.30 * phScale)),
+        halfHeight: Math.max(0.14, Math.min(0.65, 0.20 * phScale)),
+        lastAnimTime: null,
         animate(t, mode) {
+          if (handle.glbInst && handle.glbInst.mixer) {
+            const inst = handle.glbInst;
+            const wantKey = (mode === 'flop' && inst.actions.flop) ? 'flop' : 'swim';
+            if (inst.activeKey !== wantKey && inst.actions[wantKey]) {
+              const prev = inst.actions[inst.activeKey];
+              const next = inst.actions[wantKey];
+              if (prev) prev.fadeOut(0.15);
+              next.reset().fadeIn(0.15).play();
+              inst.activeKey = wantKey;
+            }
+            const cur = inst.actions[inst.activeKey];
+            if (cur) cur.timeScale = mode === 'flop' ? 1.85 : (mode === 'swim' ? 1.05 : 0.72);
+            const dt = handle.lastAnimTime === null ? 0.016 : Math.min(0.08, Math.max(0, t - handle.lastAnimTime));
+            handle.lastAnimTime = t;
+            inst.mixer.update(dt);
+            return;
+          }
           if (wingL && wingR) {
             const amp = mode === 'flop' ? 0.55 : (mode === 'swim' ? 0.42 : 0.28);
             const spd = mode === 'flop' ? 14 : (mode === 'swim' ? 6.5 : 4.2);
             const flap = Math.sin(t * spd) * amp;
             wingL.rotation.z = flap;
             wingR.rotation.z = -flap;
-            midPivot.rotation.y = Math.sin(t * spd) * 0.25;
             return;
           }
           const freq = mode === 'flop' ? 18 : (mode === 'swim' ? 10.5 : 7.5);
@@ -5039,7 +5394,54 @@
           });
         }
       };
+
+      // Seamlessly upgrade placeholder to real 3D GLB model once loaded
+      loadFishGltf(sp.id, (gltf) => {
+        const inst = buildGltfFishInstance(gltf, sp, extraScale);
+        root.remove(placeholder);
+        root.add(inst.node);
+        handle.glbInst = inst;
+        handle.isGlb = true;
+        handle.radius = inst.radius;
+        handle.halfHeight = inst.halfHeight;
+      });
+
+      return handle;
     }
+
+    // --- Ambient Cruising Sea Fish (Visible to ALL Players off the Dock, incl. Giant Great White Shark!) ---
+    const ambientSeaFishGroup = new THREE.Group();
+    seasideGroup.add(ambientSeaFishGroup);
+    const AMBIENT_FISH_CONFIGS = [
+      // Giant Great White Shark cruising right past the wooden fishing dock (dorsal fin breaches -0.34 surface!)
+      { id: 'shark',          scale: 1.32, cx: 4.5,  cz: -41.5, rx: 14.5, rz: 4.2,  y: -1.04, speed: 0.24, phase: 0.0,  bob: 0.08, finBreach: true },
+      // Giant Blue Whale gliding cleanly beneath the outer waves (back just below surface)
+      { id: 'whale',          scale: 1.35, cx: -6.0, cz: -55.0, rx: 24.0, rz: 6.5,  y: -1.78, speed: 0.14, phase: 1.4,  bob: 0.14 },
+      // Deep-sea Goblin Shark patrolling west flank
+      { id: 'goblin_shark',   scale: 1.05, cx: -14.0,cz: -44.5, rx: 11.0, rz: 4.0,  y: -1.32, speed: 0.22, phase: 3.1,  bob: 0.10 },
+      // Giant Manta Ray gliding underwater near dock tip
+      { id: 'manta',          scale: 1.05, cx: 11.5, cz: -39.0, rx: 8.5,  rz: 3.4,  y: -1.16, speed: 0.27, phase: 2.2,  bob: 0.10 },
+      // Playful Dolphin circling close to the pier (leaps gracefully out of the waves!)
+      { id: 'dolphin',        scale: 1.00, cx: -1.5, cz: -36.8, rx: 9.0,  rz: 3.2,  y: -0.96, speed: 0.36, phase: 0.8,  bob: 0.14, leap: true },
+      // Swordfish & Tuna cruising mid-sea
+      { id: 'swordfish',      scale: 0.95, cx: 16.0, cz: -45.5, rx: 10.5, rz: 3.8,  y: -1.18, speed: 0.34, phase: 4.2,  bob: 0.08 },
+      { id: 'tuna',           scale: 0.92, cx: -7.5, cz: -39.5, rx: 7.5,  rz: 2.8,  y: -1.16, speed: 0.42, phase: 5.0,  bob: 0.07 },
+      // Colorful tropical reef school swimming clearly in the shallows around the dock pilings
+      { id: 'clownfish',      scale: 1.15, cx: 3.2,  cz: -31.0, rx: 2.4,  rz: 1.8,  y: -0.78, speed: 0.55, phase: 0.4,  bob: 0.05 },
+      { id: 'bluetang',       scale: 1.10, cx: 7.6,  cz: -32.2, rx: 2.8,  rz: 2.0,  y: -0.82, speed: 0.48, phase: 1.9,  bob: 0.06 },
+      { id: 'yellowtang',     scale: 1.10, cx: 2.0,  cz: -34.2, rx: 2.6,  rz: 1.7,  y: -0.84, speed: 0.52, phase: 3.6,  bob: 0.05 },
+      { id: 'butterflyfish',  scale: 1.10, cx: 8.8,  cz: -34.8, rx: 3.0,  rz: 2.2,  y: -0.86, speed: 0.46, phase: 2.7,  bob: 0.05 },
+      { id: 'moorish_idol',   scale: 1.10, cx: 4.8,  cz: -37.2, rx: 3.2,  rz: 2.0,  y: -0.92, speed: 0.44, phase: 4.8,  bob: 0.06 },
+      { id: 'parrotfish',     scale: 1.05, cx: 0.2,  cz: -30.5, rx: 3.4,  rz: 2.1,  y: -0.82, speed: 0.40, phase: 1.1,  bob: 0.05 },
+      { id: 'lionfish',       scale: 1.05, cx: 10.5, cz: -31.8, rx: 2.8,  rz: 1.9,  y: -0.88, speed: 0.30, phase: 5.5,  bob: 0.05 },
+      { id: 'koi',            scale: 1.05, cx: 6.2,  cz: -29.8, rx: 2.2,  rz: 1.4,  y: -0.74, speed: 0.46, phase: 0.9,  bob: 0.05 }
+    ];
+    const ambientSeaFish = AMBIENT_FISH_CONFIGS.map((cfg) => {
+      const model = createFishModel(cfg.id, cfg.scale);
+      ambientSeaFishGroup.add(model.mesh);
+      return { cfg, model };
+    });
+
 
     // --- 3D Fishing Rod, Line, Bobber & MC Bubble Trail ---
     const rodGroup = new THREE.Group();
@@ -5118,7 +5520,8 @@
     function pickRandomFish(deepBonus = false) {
       const weights = FISH_SPECIES.map((s) => {
         if (!deepBonus) return s.weight;
-        if (s.id === 'shark') return s.weight * 2.8;
+        if (s.id === 'shark' || s.id === 'whale' || s.id === 'goblin_shark') return s.weight * 2.8;
+        if (s.rarity === '传说') return s.weight * 2.4;
         if (s.rarity === '史诗') return s.weight * 1.8;
         if (s.rarity === '稀有') return s.weight * 1.3;
         return s.weight;
@@ -5143,48 +5546,72 @@
       };
     }
 
-    function clearHeldFish() {
+    function clearHeldFish(silentBroadcast = false) {
+      const had = Boolean(heldFish);
       if (heldFish) {
         scene.remove(heldFish.model.mesh);
         heldFish = null;
       }
       state.holdingFish = false;
+      state.heldFishInfo = null;
       if (!state.holdingDie && el.btnGrabDie) {
         el.btnGrabDie.textContent = `拿D${state.handDieSides || 20}`;
         el.btnGrabDie.classList.remove('active');
       }
+      if (had && !silentBroadcast && typeof broadcastState === 'function') broadcastState('move');
     }
 
     function holdFishEntry(entry, silent = false) {
       if (!entry) return;
       if (state.holdingDie) clearHeldDie();
       if (fishState.phase !== 'idle') stowFishingAll(true);
-      clearHeldFish();
+      clearHeldFish(true);
       const sp = getSpecies(entry.speciesId);
       const sizeRatio = Math.max(0.85, Math.min(1.22, entry.lengthCm / ((sp.minCm + sp.maxCm) * 0.5)));
       const model = createFishModel(entry.speciesId, sizeRatio);
       scene.add(model.mesh);
-      heldFish = { entry, model };
+      heldFish = { entry, model, sizeRatio };
       state.holdingFish = true;
+      state.heldFishInfo = {
+        speciesId: entry.speciesId,
+        name: entry.name,
+        rarity: entry.rarity,
+        lengthCm: entry.lengthCm
+      };
       if (el.btnGrabDie) {
         el.btnGrabDie.textContent = '扔鱼';
         el.btnGrabDie.classList.add('active');
       }
+      if (typeof broadcastState === 'function') broadcastState('move');
       if (!silent) showToast(`已手持「${entry.name}」(${entry.lengthCm}cm)，点「扔鱼」或按 F 可扔到地上或海里`);
     }
 
     function spawnThrownFish(params) {
-      const { speciesId, entry, ox, oy, oz, vx, vy, vz, ownerId } = params;
+      const { speciesId, entry, ox, oy, oz, vx, vy, vz, ownerId, fishId, silentDuplicate } = params;
+      const resolvedId = fishId || (entry && entry.id) || ('rf_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
+      if (worldFish.some((wf) => wf.fishId === resolvedId)) {
+        return false;
+      }
       const sp = getSpecies(speciesId);
-      const sizeRatio = entry ? Math.max(0.85, Math.min(1.22, entry.lengthCm / ((sp.minCm + sp.maxCm) * 0.5))) : 1;
+      const finalEntry = entry ? { ...entry, id: resolvedId } : {
+        id: resolvedId,
+        speciesId,
+        name: sp.name,
+        rarity: sp.rarity,
+        lengthCm: Math.round((sp.minCm + sp.maxCm) * 0.5),
+        weightKg: Number((((sp.minCm + sp.maxCm) * 0.5) * sp.kgFactor).toFixed(2)),
+        ts: Date.now()
+      };
+      const sizeRatio = Math.max(0.85, Math.min(1.22, finalEntry.lengthCm / ((sp.minCm + sp.maxCm) * 0.5)));
       const model = createFishModel(speciesId, sizeRatio);
       model.mesh.position.set(ox, oy, oz);
       model.mesh.rotation.set(0, Math.atan2(vx, vz), 0);
       scene.add(model.mesh);
       const item = {
+        fishId: resolvedId,
         ownerId: ownerId || clientId,
         speciesId,
-        entry: entry || { id: 'rf_' + Date.now(), speciesId, name: sp.name, rarity: sp.rarity, lengthCm: Math.round((sp.minCm + sp.maxCm) * 0.5), weightKg: Number((((sp.minCm + sp.maxCm) * 0.5) * sp.kgFactor).toFixed(2)), ts: Date.now() },
+        entry: finalEntry,
         model,
         vel: new THREE.Vector3(vx, vy, vz),
         inSea: false,
@@ -5194,17 +5621,45 @@
         age: 0
       };
       worldFish.push(item);
-      if (worldFish.length > 18) {
+      if (worldFish.length > 22) {
         const old = worldFish.shift();
         scene.remove(old.model.mesh);
       }
+      return true;
+    }
+
+    function removeWorldFishById(fishId) {
+      if (!fishId) return false;
+      const idx = worldFish.findIndex((wf) => wf.fishId === fishId);
+      if (idx < 0) return false;
+      const wf = worldFish.splice(idx, 1)[0];
+      scene.remove(wf.model.mesh);
+      return true;
+    }
+
+    function getWorldFishSnapshot() {
+      return worldFish
+        .filter((wf) => !wf.inSea)
+        .slice(-14)
+        .map((wf) => ({
+          fishId: wf.fishId,
+          ownerId: wf.ownerId,
+          speciesId: wf.speciesId,
+          entry: wf.entry,
+          ox: Number(wf.model.mesh.position.x.toFixed(2)),
+          oy: Number(wf.model.mesh.position.y.toFixed(2)),
+          oz: Number(wf.model.mesh.position.z.toFixed(2)),
+          vx: Number(wf.vel.x.toFixed(2)),
+          vy: Number(wf.vel.y.toFixed(2)),
+          vz: Number(wf.vel.z.toFixed(2))
+        }));
     }
 
     function throwHeldFish() {
       if (!heldFish) return;
       const entry = heldFish.entry;
       const startPos = heldFish.model.mesh.position.clone();
-      clearHeldFish();
+      clearHeldFish(true);
 
       const bIdx = state.fishBasket.findIndex((f) => f.id === entry.id);
       if (bIdx >= 0) {
@@ -5220,11 +5675,13 @@
       const vz = -Math.cos(state.yaw) * cosP * speed;
 
       SFX.playFish('cast');
-      spawnThrownFish({ speciesId: entry.speciesId, entry, ox: startPos.x, oy: startPos.y, oz: startPos.z, vx, vy, vz, ownerId: clientId });
+      spawnThrownFish({ fishId: entry.id, speciesId: entry.speciesId, entry, ox: startPos.x, oy: startPos.y, oz: startPos.z, vx, vy, vz, ownerId: clientId });
+      if (typeof broadcastState === 'function') broadcastState('move');
       broadcastMessage({
         type: 'fish_throw',
         senderId: clientId,
         playerName: state.playerName,
+        fishId: entry.id,
         speciesId: entry.speciesId,
         entry,
         ox: Number(startPos.x.toFixed(2)),
@@ -5256,16 +5713,20 @@
       state.fishBasket.unshift(wf.entry);
       saveFishBasket();
       holdFishEntry(wf.entry, true);
+      broadcastMessage({ type: 'fish_pickup', senderId: clientId, playerName: state.playerName, fishId: wf.fishId });
       showToast(`拾起了「${wf.entry.name}」(${wf.entry.lengthCm}cm)`);
       return true;
     }
 
-    function clearWorldFish() {
+    function clearWorldFish(silent = false) {
       while (worldFish.length > 0) {
         const wf = worldFish.pop();
         scene.remove(wf.model.mesh);
       }
-      showToast('已清理地面上的鱼');
+      if (!silent) {
+        broadcastMessage({ type: 'fish_clear', senderId: clientId, playerName: state.playerName });
+        showToast('已清理地面上的鱼');
+      }
     }
 
     function isPointInFishableWater(wx, wz) {
@@ -5380,6 +5841,7 @@
         leapModel.mesh.position.copy(startPos);
         scene.add(leapModel.mesh);
         flyingFish.push({ entry, model: leapModel, start: startPos, age: 0, dur: 0.72 });
+        broadcastMessage({ type: 'fish_catch', senderId: clientId, playerName: state.playerName, entry });
         showToast(`钓到了【${entry.rarity}】${entry.name} (${entry.lengthCm}cm · ${entry.weightKg}kg)！`);
         return;
       }
@@ -5499,12 +5961,46 @@
         }
       }
 
+      // Animate ambient sea fish (synchronized wall-clock orbit so all players see the giant Great White Shark together!)
+      if (state.currentMap === 'seaside' && ambientSeaFishGroup.visible) {
+        const epochSec = Date.now() * 0.001;
+        for (let i = 0; i < ambientSeaFish.length; i++) {
+          const { cfg, model } = ambientSeaFish[i];
+          const a = epochSec * cfg.speed + cfg.phase;
+          const x = cfg.cx + Math.cos(a) * cfg.rx;
+          const z = cfg.cz + Math.sin(a) * cfg.rz;
+          const dx = -Math.sin(a) * cfg.rx * cfg.speed;
+          const dz = Math.cos(a) * cfg.rz * cfg.speed;
+          let y = cfg.y + Math.sin(epochSec * 1.15 + cfg.phase * 2) * (cfg.bob || 0.06);
+          let pitch = 0;
+          if (cfg.leap) {
+            const wave = Math.sin(epochSec * 0.9 + cfg.phase);
+            if (wave > 0.55) {
+              const lift = (wave - 0.55) / 0.45;
+              y += Math.sin(lift * Math.PI) * 1.15;
+              pitch = -Math.cos(lift * Math.PI) * 0.45;
+            }
+          } else if (cfg.finBreach) {
+            // Giant Great White Shark glides just beneath surface so its tall dorsal fin cleanly slices the waves
+            y = cfg.y + Math.sin(epochSec * 0.65) * 0.08;
+          }
+          model.mesh.position.set(x, y, z);
+          model.mesh.rotation.set(pitch, Math.atan2(dx, dz), 0);
+          model.animate(sec + i * 0.37, 'swim');
+        }
+      }
+
       if (heldFish) {
         const m = heldFish.model.mesh;
+        const sp = getSpecies(heldFish.entry.speciesId);
         if (state.viewMode === 'first') {
+          const fpS = sp.fpScale || 1;
+          m.scale.setScalar(fpS);
           m.position.set(state.pos.x + fwdX * 0.95 + rightX * 0.28, state.pos.y + eyeOffset - 0.24 + Math.sin(sec * 3.4) * 0.025, state.pos.z + fwdZ * 0.95 + rightZ * 0.28);
         } else {
-          m.position.set(state.pos.x + fwdX * 0.68 + rightX * 0.36, state.pos.y + (state.crouching ? 0.72 : 0.98) + Math.sin(sec * 3.4) * 0.025, state.pos.z + fwdZ * 0.68 + rightZ * 0.36);
+          m.scale.setScalar(1);
+          const distOff = sp.glbLen > 2.5 ? 0.92 : 0.68;
+          m.position.set(state.pos.x + fwdX * distOff + rightX * 0.42, state.pos.y + (state.crouching ? 0.72 : 0.98) + Math.sin(sec * 3.4) * 0.025, state.pos.z + fwdZ * distOff + rightZ * 0.42);
         }
         m.rotation.set(0, state.yaw + Math.PI * 0.5, 0);
         heldFish.model.animate(sec, 'hand');
@@ -5513,6 +6009,33 @@
       const players = [{ x: state.pos.x, y: state.pos.y, z: state.pos.z, moving: state.isMoving, vx: state.isMoving ? fwdX * 4.2 : 0, vz: state.isMoving ? fwdZ * 4.2 : 0 }];
       for (const peer of state.peers.values()) {
         players.push({ x: peer.x, y: peer.y, z: peer.z, moving: Boolean(peer.moving), vx: 0, vz: 0 });
+        // Sync & animate remote peer's held fish (full 3D visibility across multiplayer!)
+        if (peer.avatar) {
+          const info = peer.heldFishInfo;
+          const desiredKey = info && info.speciesId ? `${info.speciesId}:${info.lengthCm || 0}` : '';
+          if (peer.heldFishKey !== desiredKey) {
+            if (peer.heldFishModel) {
+              peer.avatar.root.remove(peer.heldFishModel.mesh);
+              peer.heldFishModel = null;
+            }
+            peer.heldFishKey = desiredKey;
+            if (desiredKey) {
+              const psp = getSpecies(info.speciesId);
+              const lenVal = Number(info.lengthCm) || ((psp.minCm + psp.maxCm) * 0.5);
+              const pRatio = Math.max(0.85, Math.min(1.22, lenVal / ((psp.minCm + psp.maxCm) * 0.5)));
+              const pModel = createFishModel(info.speciesId, pRatio);
+              peer.avatar.root.add(pModel.mesh);
+              peer.heldFishModel = pModel;
+            }
+          }
+          if (peer.heldFishModel) {
+            const psp = peer.heldFishModel.sp;
+            const zOff = psp && psp.glbLen > 2.5 ? -0.92 : -0.68;
+            peer.heldFishModel.mesh.position.set(0.42, (peer.crouching ? 0.72 : 0.98) + Math.sin(sec * 3.4) * 0.025, zOff);
+            peer.heldFishModel.mesh.rotation.set(0, Math.PI * 0.5, 0);
+            peer.heldFishModel.animate(sec + 0.5, 'hand');
+          }
+        }
       }
 
       for (let i = worldFish.length - 1; i >= 0; i--) {
@@ -5520,17 +6043,18 @@
         wf.age += dt;
         const p = wf.model.mesh.position;
         const r = wf.model.radius;
+        const hOff = wf.model.halfHeight || r * 0.65;
 
         if (wf.inSea) {
           wf.swimAge += dt;
-          const speed = wf.speciesId === 'shark' ? 3.2 : 2.3;
+          const speed = (wf.speciesId === 'shark' || wf.speciesId === 'whale') ? 3.4 : 2.3;
           p.x += wf.swimDir.x * speed * dt;
           p.z += wf.swimDir.z * speed * dt;
           const targetY = -0.58 - Math.min(2.2, wf.swimAge * 0.22);
           p.y += (targetY - p.y) * Math.min(1, dt * 3);
           wf.model.mesh.rotation.set(0, Math.atan2(wf.swimDir.x, wf.swimDir.z), 0);
           wf.model.animate(sec + i, 'swim');
-          if (wf.swimAge > 12 || p.z < -76) {
+          if (wf.swimAge > 14 || p.z < -76) {
             scene.remove(wf.model.mesh);
             worldFish.splice(i, 1);
           }
@@ -5543,7 +6067,7 @@
           wf.swimAge = 0;
           wf.swimDir.set((Math.random() - 0.5) * 0.7, 0, -1).normalize();
           SFX.playFish('release');
-          spawnWaterSplash(p.x, -0.25, p.z, wf.speciesId === 'shark' ? 18 : 10, true);
+          spawnWaterSplash(p.x, -0.25, p.z, (wf.speciesId === 'shark' || wf.speciesId === 'whale') ? 22 : 10, true);
           if (wf.ownerId === clientId) showToast(`「${wf.entry.name}」回归大海游向深处了`);
           continue;
         }
@@ -5552,16 +6076,16 @@
         p.addScaledVector(wf.vel, dt);
 
         const rTable = Math.hypot(p.x, p.z);
-        if (rTable <= TABLE_RADIUS && p.y - r * 0.65 <= TABLE_TOP_Y && p.y >= TABLE_TOP_Y - 0.35 && wf.vel.y <= 0.15) {
-          p.y = TABLE_TOP_Y + r * 0.65;
+        if (rTable <= TABLE_RADIUS && p.y - hOff <= TABLE_TOP_Y && p.y >= TABLE_TOP_Y - 0.35 && wf.vel.y <= 0.15) {
+          p.y = TABLE_TOP_Y + hOff;
           if (Math.abs(wf.vel.y) > 0.8) SFX.playFish('flop');
           wf.vel.y = Math.abs(wf.vel.y) > 0.9 ? -wf.vel.y * 0.32 : 0;
           wf.vel.x *= 0.84; wf.vel.z *= 0.84;
         }
 
         const gY = getGroundHeight(p.x, p.z, p.y);
-        if (p.y - r * 0.65 <= gY) {
-          p.y = gY + r * 0.65;
+        if (p.y - hOff <= gY) {
+          p.y = gY + hOff;
           if (Math.abs(wf.vel.y) > 0.8) SFX.playFish('flop');
           wf.vel.y = Math.abs(wf.vel.y) > 0.9 ? -wf.vel.y * 0.32 : 0;
           wf.vel.x *= 0.84; wf.vel.z *= 0.84;
@@ -6044,6 +6568,7 @@
         mooredBoat.rotation.x = Math.cos(sec * 1.1) * 0.03;
 
         palms.forEach((p) => { p.crown.rotation.z = Math.sin(sec * 1.3 + p.phase) * 0.045; });
+        fireCore.scale.set(1 + Math.sin(sec * 11) * 0.08, 1 + Math.cos(sec * 15) * 0.14, 1 + Math.sin(sec * 13) * 0.08);
         sailboats.forEach((sb) => {
           sb.mesh.position.x += sb.speed * dt;
           sb.mesh.position.y = -0.22 + Math.sin(sec * 1.5 + sb.baseZ) * 0.06;
@@ -7181,7 +7706,7 @@
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
       scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
       update3DLyrics, setAudioBeat, triggerCritVFX, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen,
-      toggleVillaLights, applyVillaLightsVisual, handleFishingAction, stowFishingAll, holdFishEntry, clearHeldFish, throwHeldFish, pickupNearestFish, clearWorldFish, spawnThrownFish,
+      toggleVillaLights, applyVillaLightsVisual, handleFishingAction, stowFishingAll, holdFishEntry, clearHeldFish, throwHeldFish, pickupNearestFish, clearWorldFish, spawnThrownFish, removeWorldFishById, getWorldFishSnapshot, FISH_COUNT: FISH_SPECIES.length,
       setDayPreset: (presetId) => {
         if (DAY_PRESETS[presetId] !== undefined) {
           state.dayCycle.phase = DAY_PRESETS[presetId];
@@ -7469,6 +7994,7 @@
       moving: state.isMoving,
       crouching: state.crouching,
       sitting: state.sitting,
+      heldFish: state.heldFishInfo || null,
       ts: Date.now()
     });
   }
@@ -7495,6 +8021,7 @@
           x: msg.x || 0, y: msg.y || 0, z: msg.z || 5, yaw: msg.yaw || 0,
           targetX: msg.x || 0, targetY: msg.y || 0, targetZ: msg.z || 5, targetYaw: msg.yaw || 0,
           moving: Boolean(msg.moving), crouching: Boolean(msg.crouching), sitting: Boolean(msg.sitting),
+          heldFishInfo: msg.heldFish || null, heldFishKey: '', heldFishModel: null,
           avatar, lastSeen: Date.now()
         };
         state.peers.set(msg.senderId, peer);
@@ -7513,10 +8040,15 @@
         peer.targetYaw = msg.yaw ?? peer.targetYaw;
         peer.moving = Boolean(msg.moving);
         peer.sitting = Boolean(msg.sitting);
+        if ('heldFish' in msg) peer.heldFishInfo = msg.heldFish || null;
         peer.lastSeen = Date.now();
       }
       if (isNew || msg.type === 'hello') {
         broadcastState('move');
+        const wfSnap = World3D.getWorldFishSnapshot ? World3D.getWorldFishSnapshot() : [];
+        if (wfSnap.length) {
+          broadcastMessage({ type: 'fish_world_sync', senderId: clientId, list: wfSnap, ts: Date.now() });
+        }
         if (state.isHost) {
           broadcastMessage({ type: 'map', senderId: clientId, map: state.currentMap, ts: Date.now() });
           broadcastMessage({ type: 'day_cycle', senderId: clientId, phase: Number(state.dayCycle.phase.toFixed(4)), auto: state.dayCycle.auto, fast: state.dayCycle.fast, ts: Date.now() });
@@ -7640,6 +8172,7 @@
       World3D.toggleVillaLights(false, Boolean(msg.on));
     } else if (msg.type === 'fish_throw' && msg.speciesId) {
       World3D.spawnThrownFish({
+        fishId: msg.fishId || (msg.entry && msg.entry.id),
         ownerId: msg.senderId,
         speciesId: msg.speciesId,
         entry: msg.entry || null,
@@ -7649,6 +8182,29 @@
         vx: Number(msg.vx) || 0,
         vy: Number(msg.vy) || 2,
         vz: Number(msg.vz) || -5
+      });
+    } else if (msg.type === 'fish_catch' && msg.entry) {
+      const who = msg.playerName || '玩家';
+      showToast(`🎣 ${who} 钓到了【${msg.entry.rarity}】${msg.entry.name} (${msg.entry.lengthCm}cm)！`);
+    } else if (msg.type === 'fish_pickup' && msg.fishId) {
+      if (typeof World3D.removeWorldFishById === 'function') World3D.removeWorldFishById(msg.fishId);
+    } else if (msg.type === 'fish_clear') {
+      if (typeof World3D.clearWorldFish === 'function') World3D.clearWorldFish(true);
+    } else if (msg.type === 'fish_world_sync' && Array.isArray(msg.list)) {
+      msg.list.forEach((f) => {
+        if (!f || !f.speciesId) return;
+        World3D.spawnThrownFish({
+          fishId: f.fishId || (f.entry && f.entry.id),
+          ownerId: f.ownerId || msg.senderId,
+          speciesId: f.speciesId,
+          entry: f.entry || null,
+          ox: Number(f.ox) || 0,
+          oy: Number(f.oy) || 0.8,
+          oz: Number(f.oz) || -18,
+          vx: Number(f.vx) || 0,
+          vy: Number(f.vy) || 0,
+          vz: Number(f.vz) || 0
+        });
       });
     } else if (msg.type === 'roll') {
       if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
@@ -7953,13 +8509,14 @@
     const uniqSpecies = new Set(state.fishBasket.map((f) => f.speciesId)).size;
     let biggest = null;
     state.fishBasket.forEach((f) => { if (!biggest || f.lengthCm > biggest.lengthCm) biggest = f; });
+    const totalFishSpecies = (World3D && World3D.FISH_COUNT) || 28;
     if (el.fishStatsText) {
       el.fishStatsText.textContent = biggest
-        ? `渔获 ${state.fishBasket.length} 条 · 图鉴 ${uniqSpecies}/11 · 最大 ${biggest.name} ${biggest.lengthCm}cm`
-        : `图鉴 0/11 · 暂无渔获记录`;
+        ? `渔获 ${state.fishBasket.length} 条 · 图鉴 ${uniqSpecies}/${totalFishSpecies} · 最大 ${biggest.name} ${biggest.lengthCm}cm`
+        : `图鉴 0/${totalFishSpecies} · 含巨型大白鲨等28种3D鱼类`;
     }
     if (state.fishBasket.length === 0) {
-      el.fishList.innerHTML = '<li class="fish-empty">鱼篓还是空的。<br />前往海边白沙滩或木质码头点击「钓鱼」抛杆吧！</li>';
+      el.fishList.innerHTML = '<li class="fish-empty">鱼篓还是空的。<br />前往沙滩或木质码头点击「钓鱼」抛杆吧！<br />含巨型大白鲨、蓝鲸等28种3D鱼类</li>';
       return;
     }
     el.fishList.innerHTML = state.fishBasket.map((f) => {
