@@ -694,7 +694,7 @@
     const renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
 
@@ -999,25 +999,37 @@
     const hemiLight = new THREE.HemisphereLight(0xfff7e2, 0x8ea6a8, 0.92);
     scene.add(hemiLight);
 
+    const shadowMapRes = Math.min(2048, renderer.capabilities.maxTextureSize || 2048);
+    const SHADOW_HALF_SPAN = 20;
     const sunLight = new THREE.DirectionalLight(0xffe9bf, 1.75);
     sunLight.position.set(18, 22, -26);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 115;
-    sunLight.shadow.camera.left = -34;
-    sunLight.shadow.camera.right = 34;
-    sunLight.shadow.camera.top = 34;
-    sunLight.shadow.camera.bottom = -34;
-    sunLight.shadow.bias = -0.0008;
-    sunLight.shadow.normalBias = 0.04;
+    sunLight.shadow.mapSize.set(shadowMapRes, shadowMapRes);
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 96;
+    sunLight.shadow.camera.left = -SHADOW_HALF_SPAN;
+    sunLight.shadow.camera.right = SHADOW_HALF_SPAN;
+    sunLight.shadow.camera.top = SHADOW_HALF_SPAN;
+    sunLight.shadow.camera.bottom = -SHADOW_HALF_SPAN;
+    sunLight.shadow.bias = -0.00022;
+    sunLight.shadow.normalBias = 0.016;
+    sunLight.shadow.camera.updateProjectionMatrix();
     scene.add(sunLight);
     scene.add(sunLight.target);
+    const shadowFollowPos = new THREE.Vector3(0, 0, 0);
 
-    // Interior Warm PointLight (shared by chandelier/downlights/lamps -> strictly <= 2 PointLights in scene!)
-    const interiorFill = new THREE.PointLight(0xffdfb0, 0.95, 24, 1.35);
+    // Interior Warm PointLight + Dedicated Nighttime Pool Table Lights
+    const interiorFill = new THREE.PointLight(0xffdfb0, 0.95, 26, 1.25);
     interiorFill.position.set(0, 4.4, 0);
     scene.add(interiorFill);
+
+    const poolOverheadLight = new THREE.PointLight(0xffe6b3, 0, 18, 1.15);
+    poolOverheadLight.position.set(7.4, 2.38, -1.6);
+    scene.add(poolOverheadLight);
+
+    const poolSideLight = new THREE.PointLight(0xffcf87, 0, 15, 1.2);
+    poolSideLight.position.set(5.4, 2.7, -0.2);
+    scene.add(poolSideLight);
 
     // Bright Sun Disc + Warm Golden Glow Halos + Beat Corona (high upper-right sky, NEVER blocking 3D lyrics)
     const sunDisc = new THREE.Mesh(
@@ -1084,9 +1096,10 @@
     sandBeach.receiveShadow = true;
     seasideGroup.add(sandBeach);
 
-    const shoreSlope = new THREE.Mesh(new THREE.PlaneGeometry(180, 28), new THREE.MeshStandardMaterial({ color: 0xdccfae, roughness: 0.96 }));
-    shoreSlope.rotation.x = -Math.PI / 2 + 0.185;
-    shoreSlope.position.set(0, -2.55, -37.2);
+    // Submerged seabed slope dipping smoothly downward from shoreline (z=-23.8) to deep seabed (z=-51.4)
+    const shoreSlope = new THREE.Mesh(new THREE.PlaneGeometry(180, 28), new THREE.MeshStandardMaterial({ color: 0x5c8b87, roughness: 0.96 }));
+    shoreSlope.rotation.x = -Math.PI / 2 - 0.185;
+    shoreSlope.position.set(0, -2.62, -37.2);
     shoreSlope.receiveShadow = true;
     seasideGroup.add(shoreSlope);
 
@@ -1096,8 +1109,39 @@
     seabed.receiveShadow = true;
     seasideGroup.add(seabed);
 
-    // Original smooth ocean undulation with deeper rich shallow->deep vertex color gradient (no per-frame computeVertexNormals!)
-    const oceanGeo = new THREE.PlaneGeometry(240, 130, 44, 24);
+    // Procedural Sky/Horizon Reflection EnvMap for realistic ocean water reflections (CPU-backed DataTexture)
+    function createWaterEnvTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0.0, '#1e6fd9');
+      g.addColorStop(0.28, '#5ab8f5');
+      g.addColorStop(0.47, '#dcf2ff');
+      g.addColorStop(0.51, '#ffffff');
+      g.addColorStop(0.56, '#7dcbe0');
+      g.addColorStop(0.75, '#19668c');
+      g.addColorStop(1.0, '#0a2a45');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Soft reflective sun/sky highlight patches on horizon
+      const sunGlint = ctx.createRadialGradient(256, 114, 4, 256, 114, 72);
+      sunGlint.addColorStop(0, 'rgba(255, 248, 214, 0.96)');
+      sunGlint.addColorStop(0.35, 'rgba(255, 232, 170, 0.45)');
+      sunGlint.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sunGlint;
+      ctx.fillRect(180, 42, 152, 144);
+
+      const tex = canvasToDataTexture(c, { generateMipmaps: false, minFilter: THREE.LinearFilter });
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const oceanEnvTex = createWaterEnvTexture();
+
+    // Smooth undulating ocean with analytic wave normals + sky/sun reflection sheen
+    const oceanGeo = new THREE.PlaneGeometry(240, 130, 72, 40);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanBaseY = new Float32Array(oceanGeo.attributes.position.count);
     const oceanColArr = new Float32Array(oceanGeo.attributes.position.count * 3);
@@ -1116,8 +1160,19 @@
       oceanColArr[i * 3 + 2] = tmpSeaCol.b;
     }
     oceanGeo.setAttribute('color', new THREE.BufferAttribute(oceanColArr, 3));
-    const oceanMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff, vertexColors: true, roughness: 0.16, metalness: 0.22, transparent: true, opacity: 0.88, side: THREE.DoubleSide
+    const oceanMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.07,
+      metalness: 0.28,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      reflectivity: 0.95,
+      envMap: oceanEnvTex,
+      envMapIntensity: 1.38,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide
     });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
     oceanMesh.position.set(0, -0.34, -89.8);
@@ -1825,15 +1880,47 @@
     wallSwitchGroup.add(swBezel, swPlate, swRocker, swLed, swHitbox);
     scene.add(wallSwitchGroup);
 
+    // Classic 3-Shade Brass & Emerald Billiard Table Pendant Lamp (hides automatically with ceilingGroup in top-down view)
+    const poolPendant = new THREE.Group();
+    poolPendant.position.set(7.4, 0, -1.6);
+    const ppBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 2.3, 8), brassMat);
+    ppBar.rotation.x = Math.PI / 2; ppBar.position.set(0, 3.05, 0);
+    [-0.78, 0.78].forEach((pz) => {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 2.85, 8), brassMat);
+      stem.position.set(0, 4.48, pz);
+      poolPendant.add(stem);
+    });
+    const ppShadeMat = new THREE.MeshStandardMaterial({ color: 0x0f5c3e, roughness: 0.28, metalness: 0.35, side: THREE.DoubleSide });
+    [-0.9, 0, 0.9].forEach((pz) => {
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.24, 16, 1, true), ppShadeMat);
+      shade.position.set(0, 2.88, pz);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.014, 8, 24), brassMat);
+      rim.rotation.x = Math.PI / 2; rim.position.set(0, 2.76, pz);
+      const pBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff8df, emissive: 0xffcf70, emissiveIntensity: 1.1, roughness: 0.2 });
+      const pBulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), pBulbMat);
+      pBulb.position.set(0, 2.78, pz);
+      const pHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: fireflyGlowTex, color: 0xffd788, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending
+      }));
+      pHalo.position.set(0, 2.72, pz);
+      pHalo.scale.set(2.5, 2.5, 1);
+      poolPendant.add(shade, rim, pBulb, pHalo);
+      villaLightEmissives.push(pBulbMat);
+      villaLightHalos.push({ sprite: pHalo, baseOp: 0.66 });
+    });
+    ceilingGroup.add(poolPendant);
+
     function applyVillaLightsVisual(nightFactor = 0) {
       const on = Boolean(state.villaLightsOn);
-      const boost = 1 + nightFactor * 1.45;
-      interiorFill.intensity = on ? (0.65 + nightFactor * 1.55) : 0.0;
+      const boost = 1 + nightFactor * 1.55;
+      interiorFill.intensity = on ? (0.72 + nightFactor * 1.75) : 0.0;
+      poolOverheadLight.intensity = on ? (0.55 + nightFactor * 2.85) : 0.0;
+      poolSideLight.intensity = on ? (0.35 + nightFactor * 1.85) : 0.0;
       villaLightEmissives.forEach((m) => {
-        m.emissiveIntensity = on ? (0.75 * boost) : 0.0;
+        m.emissiveIntensity = on ? (0.85 * boost) : 0.0;
       });
       villaLightHalos.forEach(({ sprite, baseOp }) => {
-        sprite.material.opacity = on ? Math.min(0.88, baseOp * (0.45 + nightFactor * 0.95)) : 0;
+        sprite.material.opacity = on ? Math.min(0.92, baseOp * (0.45 + nightFactor * 1.05)) : 0;
       });
       swRocker.rotation.x = on ? -0.22 : 0.22;
       swLedMat.color.setHex(on ? 0xffc45e : 0x7dd3fc);
@@ -4625,19 +4712,41 @@
         fpa.needsUpdate = true;
       }
 
-      // Texel-Snapped Directional Light (Sun during day -> Moon at night, ZERO shadow flicker on dock!)
+      // Smooth Light Direction + Accurate Light-Space Texel-Snapped Target Tracking (Zero Stutter, Zero Flicker!)
       const activeDir = sunElev >= -0.02 ? sunDir : moonDir;
       const clampedY = Math.max(0.24, activeDir.y);
       const lightVec = new THREE.Vector3(activeDir.x, clampedY, activeDir.z).normalize();
-      const snap = 0.25;
-      const centerX = Math.round(2.0 / snap) * snap;
-      const centerZ = Math.round(-12.0 / snap) * snap;
-      sunLight.target.position.set(centerX, 0, centerZ);
-      sunLight.position.set(
-        Math.round((centerX + lightVec.x * 46) / snap) * snap,
-        Math.round((lightVec.y * 46) / snap) * snap,
-        Math.round((centerZ + lightVec.z * 46) / snap) * snap
-      );
+
+      const desiredX = state.viewMode === 'pool' ? POOL.x : (state.viewMode === 'screen' ? 0 : state.pos.x);
+      const desiredZ = state.viewMode === 'pool' ? POOL.z : (state.viewMode === 'screen' ? 5.5 : state.pos.z);
+      if (dt > 0) {
+        const followAlpha = Math.min(1, dt * 12);
+        shadowFollowPos.x += (desiredX - shadowFollowPos.x) * followAlpha;
+        shadowFollowPos.z += (desiredZ - shadowFollowPos.z) * followAlpha;
+      } else {
+        shadowFollowPos.x = desiredX;
+        shadowFollowPos.z = desiredZ;
+      }
+
+      // Snap target in light-space to exact shadow texel increments while keeping lightVec 100% smooth
+      const lightFwd = lightVec.clone().negate();
+      const worldUpRef = Math.abs(lightFwd.y) > 0.99 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+      const lightRight = new THREE.Vector3().crossVectors(worldUpRef, lightFwd).normalize();
+      const lightUp = new THREE.Vector3().crossVectors(lightFwd, lightRight).normalize();
+      const texelWorld = (SHADOW_HALF_SPAN * 2) / shadowMapRes;
+      const uProj = shadowFollowPos.dot(lightRight);
+      const vProj = shadowFollowPos.dot(lightUp);
+      const wProj = shadowFollowPos.dot(lightFwd);
+      const snappedU = Math.round(uProj / texelWorld) * texelWorld;
+      const snappedV = Math.round(vProj / texelWorld) * texelWorld;
+      const snappedTarget = new THREE.Vector3()
+        .addScaledVector(lightRight, snappedU)
+        .addScaledVector(lightUp, snappedV)
+        .addScaledVector(lightFwd, wProj);
+
+      sunLight.target.position.copy(snappedTarget);
+      sunLight.target.updateMatrixWorld();
+      sunLight.position.copy(snappedTarget).addScaledVector(lightVec, 42);
 
       if (sunElev >= -0.02) {
         tmpSunColor.setHex(0xffe9bf).lerp(new THREE.Color(0xff9c5e), twilightFactor * 0.72);
@@ -4655,10 +4764,11 @@
       renderer.toneMappingExposure = 1.04 + nightFactor * 0.14;
 
       oceanMat.color.setRGB(
-        1.0 - nightFactor * 0.48,
-        1.0 - nightFactor * 0.40,
-        1.0 - nightFactor * 0.22
+        1.0 - nightFactor * 0.44,
+        1.0 - nightFactor * 0.36,
+        1.0 - nightFactor * 0.18
       );
+      oceanMat.envMapIntensity = 1.48 - nightFactor * 0.72 + twilightFactor * 0.35;
 
       const lanternOn = Math.max(nightFactor, twilightFactor * 0.75);
       dockLight.intensity = state.currentMap === 'seaside' ? lanternOn * 1.65 : 0;
@@ -5894,16 +6004,24 @@
       updateDayNightCycle(dt, sec);
 
       if (state.currentMap === 'seaside') {
-        // Animate Original Smooth Steady Ocean Waves (zero computeVertexNormals lag!)
+        // Animate Smooth Ocean Waves + Fast Analytic Normals (crisp water reflections with zero computeVertexNormals lag!)
         const posAttr = oceanGeo.attributes.position;
+        const normAttr = oceanGeo.attributes.normal;
         const beatAmp = 1 + audioBeat * 1.15;
         for (let i = 0; i < posAttr.count; i++) {
           const vx = posAttr.getX(i);
           const vz = posAttr.getZ(i);
           const wave = (Math.sin(vx * 0.16 + sec * 1.4) * 0.14 + Math.cos(vz * 0.22 + sec * 1.1) * 0.12) * beatAmp;
           posAttr.setY(i, oceanBaseY[i] + wave);
+          const dHx = (Math.cos(vx * 0.16 + sec * 1.4) * 0.14 * 0.16) * beatAmp;
+          const dHz = (-Math.sin(vz * 0.22 + sec * 1.1) * 0.12 * 0.22) * beatAmp;
+          const nx = -dHx * 3.8 - Math.cos(vx * 0.58 - sec * 2.1 + vz * 0.25) * 0.085;
+          const nz = -dHz * 3.8 - Math.sin(vz * 0.64 + sec * 1.8 - vx * 0.21) * 0.085;
+          const invLen = 1 / Math.hypot(nx, 1, nz);
+          normAttr.setXYZ(i, nx * invLen, invLen, nz * invLen);
         }
         posAttr.needsUpdate = true;
+        normAttr.needsUpdate = true;
 
         // Animate Curved Shore-Crashing Wave Foam Ribbons organically surging & receding on white sand
         surfLayers.forEach((sl) => {
@@ -6993,6 +7111,9 @@
         }
         if (mat.map && mat.map !== screenCanvasTex && mat.map !== lyricTex) {
           reuploadTexture(mat.map, seenTex);
+        }
+        if (mat.envMap) {
+          reuploadTexture(mat.envMap, seenTex);
         }
         mat.needsUpdate = true;
       };
