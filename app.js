@@ -60,6 +60,9 @@
     roomPlaylist: [],
     favSongs: (() => { try { return JSON.parse(localStorage.getItem('trpg3d_fav_songs') || '[]'); } catch (_) { return []; } })(),
     musicSource: 'bili',
+    musicTheme: localStorage.getItem('trpg3d_music_theme') || 'ocean',
+    lyricColor: localStorage.getItem('trpg3d_lyric_color') || '#ffffff',
+    barTheme: localStorage.getItem('trpg3d_bar_theme') || 'aqua',
     lyrics3dEnabled: true,
     currentTrackIdx: -1,
     music: { playing: false, title: '', artist: '', url: '', lrc: '', tlrc: '', lines: [], tlines: [], offsetSec: 0, playAtMs: 0 },
@@ -132,6 +135,10 @@
     paneScreen: document.getElementById('pane-screen'),
     localVolumeSlider: document.getElementById('local-volume-slider'),
     localVolumeLabel: document.getElementById('local-volume-label'),
+    nowPlayingCard: document.querySelector('.now-playing-card'),
+    musicThemeSwatches: document.getElementById('music-theme-swatches'),
+    lyricColorSwatches: document.getElementById('lyric-color-swatches'),
+    barColorSwatches: document.getElementById('bar-color-swatches'),
     npCover: document.getElementById('np-cover'),
     musicTitle: document.getElementById('music-title'),
     musicArtist: document.getElementById('music-artist'),
@@ -392,7 +399,7 @@
     scene.background = new THREE.Color(0x6ec3f4);
     scene.fog = null;
 
-    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 220);
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 380);
 
     // --- Crystal Clear Sunny Sky Dome (Zero Fog!) ---
     const skyCanvas = document.createElement('canvas');
@@ -412,7 +419,7 @@
     }
     drawSkyGradient();
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(160, 24, 16),
+      new THREE.SphereGeometry(220, 24, 16),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
     );
     scene.add(skyDome);
@@ -1132,22 +1139,43 @@
     const localAvatar = createAvatar(state.playerName, state.playerColor, false);
     scene.add(localAvatar.root);
 
-    // --- 3D Tabletop Polyhedral Dice (6 Aesthetic Skins + Dual-Color D100 Percentile) ---
+    // --- 3D Tabletop Polyhedral Dice (6 Ornate Skins with Unique Patterns, Colored Edges & Matching Dual-Color D100 Pairs) ---
     const textureCache = new Map();
     const DICE_STYLE_SPECS = {
-      ivory:     { bg: '#f2ece0', bg2: '#ffffff', ink: '#1e1c1a', rim: 'rgba(130,110,85,0.28)', edge: 0x5c5346, rough: 0.28, metal: 0.08 },
-      obsidian:  { bg: '#101218', bg2: '#252936', ink: '#ffe08a', rim: 'rgba(255,212,110,0.48)', edge: 0xe0b44f, rough: 0.16, metal: 0.45 },
-      jade:      { bg: '#0f5c47', bg2: '#4cc49c', ink: '#fff9df', rim: 'rgba(215,255,235,0.42)', edge: 0x7be0be, rough: 0.14, metal: 0.18 },
-      bronze:    { bg: '#1f4e52', bg2: '#4c9186', ink: '#ffd996', rim: 'rgba(244,200,131,0.48)', edge: 0xd4a159, rough: 0.26, metal: 0.78 },
-      galaxy:    { bg: '#191038', bg2: '#5a2b99', ink: '#e0f7ff', rim: 'rgba(190,225,255,0.46)', edge: 0xb188f2, rough: 0.18, metal: 0.36 },
-      walnut:    { bg: '#4e2e19', bg2: '#8e5a36', ink: '#fff2d8', rim: 'rgba(255,228,185,0.34)', edge: 0x3b200f, rough: 0.48, metal: 0.06 },
-      d100_tens: { bg: '#102a5c', bg2: '#2f65b5', ink: '#ffe285', rim: 'rgba(255,226,133,0.55)', edge: 0x7cb8ff, rough: 0.18, metal: 0.42 },
-      d100_ones: { bg: '#6e162c', bg2: '#c93855', ink: '#fff6e8', rim: 'rgba(255,215,210,0.52)', edge: 0xff8fa3, rough: 0.18, metal: 0.34 }
+      ivory:         { base: 'ivory',    bg: '#f2eadc', bg2: '#ffffff', ink: '#1e1b18', rim: '#d4a442', rim2: 'rgba(212,164,66,0.52)',  pat: 'marble_gold',    edge: 0xd4a442, rough: 0.25, metal: 0.12 },
+      ivory_tens:    { base: 'ivory',    bg: '#f2eadc', bg2: '#fffdf7', ink: '#1f1c18', rim: '#d4a442', rim2: 'rgba(212,164,66,0.65)',  pat: 'marble_gold',    edge: 0xeab308, rough: 0.22, metal: 0.16 },
+      ivory_ones:    { base: 'ivory',    bg: '#dceaf7', bg2: '#f8fcff', ink: '#0f294a', rim: '#38bdf8', rim2: 'rgba(56,189,248,0.62)',  pat: 'marble_blue',    edge: 0x38bdf8, rough: 0.22, metal: 0.16 },
+
+      obsidian:      { base: 'obsidian', bg: '#0f121a', bg2: '#262b3d', ink: '#ffe08a', rim: '#f5b942', rim2: 'rgba(245,185,66,0.62)',  pat: 'rune_gold',      edge: 0xf5b942, rough: 0.16, metal: 0.46 },
+      obsidian_tens: { base: 'obsidian', bg: '#0f121a', bg2: '#2a2230', ink: '#ffe08a', rim: '#f5b942', rim2: 'rgba(245,185,66,0.72)',  pat: 'rune_gold',      edge: 0xfbbf24, rough: 0.15, metal: 0.50 },
+      obsidian_ones: { base: 'obsidian', bg: '#0b1c24', bg2: '#1b3a47', ink: '#a5f3fc', rim: '#22d3ee', rim2: 'rgba(34,211,238,0.72)',  pat: 'rune_cyan',      edge: 0x22d3ee, rough: 0.15, metal: 0.48 },
+
+      jade:          { base: 'jade',     bg: '#0c5743', bg2: '#3cc096', ink: '#fffbe6', rim: '#fbbf24', rim2: 'rgba(251,191,36,0.62)',  pat: 'cloud_jade',     edge: 0x34d399, rough: 0.14, metal: 0.20 },
+      jade_tens:     { base: 'jade',     bg: '#0b4f3d', bg2: '#2ea982', ink: '#fef08a', rim: '#fbbf24', rim2: 'rgba(251,191,36,0.70)',  pat: 'cloud_jade',     edge: 0x10b981, rough: 0.14, metal: 0.22 },
+      jade_ones:     { base: 'jade',     bg: '#16606b', bg2: '#56c2c9', ink: '#ffffff', rim: '#67e8f9', rim2: 'rgba(103,232,249,0.70)', pat: 'cloud_aqua',     edge: 0x2dd4bf, rough: 0.14, metal: 0.22 },
+
+      bronze:        { base: 'bronze',   bg: '#1f4a4f', bg2: '#4d8f85', ink: '#ffdfa0', rim: '#f59e0b', rim2: 'rgba(245,158,11,0.65)',  pat: 'compass_brass',  edge: 0xf59e0b, rough: 0.24, metal: 0.78 },
+      bronze_tens:   { base: 'bronze',   bg: '#1c464a', bg2: '#407c75', ink: '#ffe29a', rim: '#f59e0b', rim2: 'rgba(245,158,11,0.75)',  pat: 'compass_brass',  edge: 0xf59e0b, rough: 0.24, metal: 0.80 },
+      bronze_ones:   { base: 'bronze',   bg: '#5c2d1d', bg2: '#a85a3a', ink: '#fff2d8', rim: '#2dd4bf', rim2: 'rgba(45,212,191,0.72)',  pat: 'compass_copper', edge: 0x14b8a6, rough: 0.24, metal: 0.78 },
+
+      galaxy:        { base: 'galaxy',   bg: '#160d35', bg2: '#5b2ba0', ink: '#e0f7ff', rim: '#c084fc', rim2: 'rgba(192,132,252,0.68)', pat: 'nebula_violet',  edge: 0xc084fc, rough: 0.17, metal: 0.38 },
+      galaxy_tens:   { base: 'galaxy',   bg: '#180d3a', bg2: '#6b2bb5', ink: '#fde68a', rim: '#c084fc', rim2: 'rgba(192,132,252,0.78)', pat: 'nebula_violet',  edge: 0xc084fc, rough: 0.16, metal: 0.40 },
+      galaxy_ones:   { base: 'galaxy',   bg: '#0c2345', bg2: '#2563a8', ink: '#fbcfe8', rim: '#38bdf8', rim2: 'rgba(56,189,248,0.78)',  pat: 'nebula_cyan',    edge: 0x38bdf8, rough: 0.16, metal: 0.40 },
+
+      walnut:        { base: 'walnut',   bg: '#4a2915', bg2: '#8c5833', ink: '#fff2d4', rim: '#f59e0b', rim2: 'rgba(245,158,11,0.62)',  pat: 'wood_gold',      edge: 0xeab308, rough: 0.40, metal: 0.12 },
+      walnut_tens:   { base: 'walnut',   bg: '#452412', bg2: '#7a4726', ink: '#fef08a', rim: '#eab308', rim2: 'rgba(234,179,8,0.72)',   pat: 'wood_gold',      edge: 0xeab308, rough: 0.38, metal: 0.15 },
+      walnut_ones:   { base: 'walnut',   bg: '#7d3a1f', bg2: '#c26b3e', ink: '#fff9ed', rim: '#fb923c', rim2: 'rgba(251,146,60,0.74)',  pat: 'wood_amber',     edge: 0xf97316, rough: 0.38, metal: 0.15 }
     };
+
+    function resolveD100StyleId(baseStyle, part) {
+      const sid = DICE_STYLE_SPECS[baseStyle] ? DICE_STYLE_SPECS[baseStyle].base : 'ivory';
+      const candidate = `${sid}_${part}`;
+      return DICE_STYLE_SPECS[candidate] ? candidate : sid;
+    }
 
     function createFaceMaterial(label, darkDie, styleId = 'ivory') {
       const sid = DICE_STYLE_SPECS[styleId] ? styleId : 'ivory';
-      const key = `${label}_${sid}_${darkDie ? 'D' : 'N'}`;
+      const key = `${label}_${sid}_${darkDie ? 'D' : 'N'}_v17`;
       if (textureCache.has(key)) return textureCache.get(key);
 
       const spec = DICE_STYLE_SPECS[sid];
@@ -1155,82 +1183,185 @@
       c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
 
-      const grad = ctx.createRadialGradient(96, 86, 12, 128, 128, 185);
+      const grad = ctx.createRadialGradient(96, 86, 14, 128, 128, 185);
       grad.addColorStop(0, darkDie ? '#2b2d36' : spec.bg2);
       grad.addColorStop(1, darkDie ? '#121318' : spec.bg);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 256, 256);
 
-      // Rich procedural surface sheen per skin
+      // Unique intricate patterns per skin
       if (!darkDie) {
-        if (sid === 'obsidian' || sid === 'jade' || sid === 'd100_tens' || sid === 'd100_ones') {
-          ctx.strokeStyle = sid === 'obsidian'
-            ? 'rgba(255, 214, 118, 0.30)'
-            : sid === 'd100_tens'
-              ? 'rgba(180, 220, 255, 0.25)'
-              : sid === 'd100_ones'
-                ? 'rgba(255, 215, 210, 0.24)'
-                : 'rgba(255, 255, 255, 0.28)';
-          ctx.lineWidth = 3.5;
+        const pat = spec.pat;
+        ctx.save();
+        if (pat === 'marble_gold' || pat === 'marble_blue') {
+          ctx.strokeStyle = pat === 'marble_gold' ? 'rgba(184, 134, 11, 0.32)' : 'rgba(14, 116, 180, 0.30)';
+          ctx.lineWidth = 3.2;
           for (let i = 0; i < 4; i++) {
             ctx.beginPath();
-            ctx.moveTo((i * 73) % 256, 0);
-            ctx.bezierCurveTo(85 + i * 24, 82, 168 - i * 18, 168, (i * 97 + 40) % 256, 256);
+            ctx.moveTo(0, 38 + i * 52);
+            ctx.bezierCurveTo(75, 10 + i * 62, 165, 90 + i * 32, 256, 26 + i * 56);
             ctx.stroke();
           }
-        } else if (sid === 'galaxy') {
-          for (let i = 0; i < 32; i++) {
-            const sx = (i * 67 + 23) % 236 + 10;
-            const sy = (i * 113 + 41) % 236 + 10;
-            ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.88)' : (i % 3 === 1 ? 'rgba(160,225,255,0.62)' : 'rgba(255,190,255,0.5)');
+          // Subtle inner medallion ring + diamonds
+          ctx.strokeStyle = spec.rim2;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(128, 128, 96, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let a = 0; a < 4; a++) {
+            const ang = (a * Math.PI) / 2;
+            const dx = 128 + Math.cos(ang) * 96;
+            const dy = 128 + Math.sin(ang) * 96;
+            ctx.fillStyle = spec.rim;
             ctx.beginPath();
-            ctx.arc(sx, sy, (i % 3) * 0.9 + 1.0, 0, Math.PI * 2);
+            ctx.arc(dx, dy, 5, 0, Math.PI * 2);
             ctx.fill();
           }
-        } else if (sid === 'walnut') {
-          ctx.strokeStyle = 'rgba(42, 22, 10, 0.28)';
-          ctx.lineWidth = 4.5;
-          for (let y = 16; y < 256; y += 22) {
+        } else if (pat === 'rune_gold' || pat === 'rune_cyan') {
+          const lineCol = pat === 'rune_gold' ? 'rgba(255, 204, 77, 0.42)' : 'rgba(56, 217, 240, 0.42)';
+          ctx.strokeStyle = lineCol;
+          ctx.lineWidth = 3;
+          // Geometric octagonal rune lattice
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const ang = (i * Math.PI) / 4 + Math.PI / 8;
+            const px = 128 + Math.cos(ang) * 102;
+            const py = 128 + Math.sin(ang) * 102;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(28, 128); ctx.lineTo(52, 128);
+          ctx.moveTo(204, 128); ctx.lineTo(228, 128);
+          ctx.moveTo(128, 28); ctx.lineTo(128, 52);
+          ctx.moveTo(128, 204); ctx.lineTo(128, 228);
+          ctx.stroke();
+          // Corner chevron accents
+          ctx.lineWidth = 3.5;
+          [[24,24,1,1],[232,24,-1,1],[24,232,1,-1],[232,232,-1,-1]].forEach(([x,y,sx,sy]) => {
             ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.quadraticCurveTo(128, y + (y % 44 === 16 ? 9 : -9), 256, y);
+            ctx.moveTo(x, y + sy * 28); ctx.lineTo(x, y); ctx.lineTo(x + sx * 28, y);
+            ctx.stroke();
+          });
+        } else if (pat === 'cloud_jade' || pat === 'cloud_aqua') {
+          // Swirled ink-cloud veins
+          ctx.strokeStyle = pat === 'cloud_jade' ? 'rgba(255, 245, 200, 0.36)' : 'rgba(207, 250, 254, 0.42)';
+          ctx.lineWidth = 4;
+          for (let i = 0; i < 3; i++) {
+            ctx.beginPath();
+            ctx.moveTo(0, 56 + i * 68);
+            ctx.bezierCurveTo(64, 16 + i * 74, 192, 118 + i * 48, 256, 62 + i * 64);
             ctx.stroke();
           }
-        } else if (sid === 'bronze') {
-          ctx.strokeStyle = 'rgba(244, 200, 131, 0.24)';
-          ctx.lineWidth = 3.5;
-          ctx.strokeRect(20, 20, 216, 216);
-        } else if (sid === 'ivory') {
-          ctx.strokeStyle = 'rgba(165, 145, 115, 0.16)';
-          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = spec.rim2;
+          ctx.lineWidth = 2.8;
           ctx.beginPath();
           ctx.arc(128, 128, 92, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.setLineDash([8, 8]);
+          ctx.beginPath();
+          ctx.arc(128, 128, 102, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (pat === 'compass_brass' || pat === 'compass_copper') {
+          // Antique compass rose + riveted outer plate
+          ctx.strokeStyle = spec.rim2;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(128, 128, 98, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 12; i++) {
+            const ang = (i * Math.PI) / 6;
+            const r1 = i % 3 === 0 ? 78 : 88;
+            ctx.beginPath();
+            ctx.moveTo(128 + Math.cos(ang) * r1, 128 + Math.sin(ang) * r1);
+            ctx.lineTo(128 + Math.cos(ang) * 102, 128 + Math.sin(ang) * 102);
+            ctx.stroke();
+          }
+          [[30,30],[226,30],[30,226],[226,226]].forEach(([rx,ry]) => {
+            ctx.fillStyle = spec.rim;
+            ctx.beginPath();
+            ctx.arc(rx, ry, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (pat === 'nebula_violet' || pat === 'nebula_cyan') {
+          // Nebula glow clouds + constellation lines + stars
+          const neb = ctx.createRadialGradient(78, 92, 10, 128, 128, 120);
+          neb.addColorStop(0, pat === 'nebula_violet' ? 'rgba(232,121,249,0.34)' : 'rgba(56,189,248,0.38)');
+          neb.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = neb;
+          ctx.fillRect(0, 0, 256, 256);
+          const stars = [[42,48],[86,36],[184,52],[214,96],[44,188],[96,214],[198,196],[172,158],[68,128]];
+          ctx.strokeStyle = 'rgba(224,242,254,0.28)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(42,48); ctx.lineTo(86,36); ctx.lineTo(68,128);
+          ctx.moveTo(184,52); ctx.lineTo(214,96); ctx.lineTo(172,158);
+          ctx.moveTo(44,188); ctx.lineTo(96,214);
+          ctx.stroke();
+          for (let i = 0; i < 36; i++) {
+            const sx = (i * 67 + 23) % 232 + 12;
+            const sy = (i * 113 + 41) % 232 + 12;
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.92)' : (i % 3 === 1 ? 'rgba(125,211,252,0.72)' : 'rgba(249,168,212,0.62)');
+            ctx.beginPath();
+            ctx.arc(sx, sy, (i % 3) * 0.8 + 1.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          stars.forEach(([sx, sy]) => {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (pat === 'wood_gold' || pat === 'wood_amber') {
+          // Carved woodgrain waves + inlaid diamond corners
+          ctx.strokeStyle = 'rgba(38, 18, 8, 0.34)';
+          ctx.lineWidth = 5;
+          for (let y = 14; y < 256; y += 20) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.quadraticCurveTo(128, y + (y % 40 === 14 ? 10 : -10), 256, y);
+            ctx.stroke();
+          }
+          ctx.fillStyle = spec.rim;
+          [[32,32],[224,32],[32,224],[224,224]].forEach(([dx,dy]) => {
+            ctx.beginPath();
+            ctx.moveTo(dx, dy - 10); ctx.lineTo(dx + 10, dy); ctx.lineTo(dx, dy + 10); ctx.lineTo(dx - 10, dy);
+            ctx.closePath();
+            ctx.fill();
+          });
         }
-        // Subtle glossy corner highlight
-        const sheen = ctx.createLinearGradient(0, 0, 160, 160);
-        sheen.addColorStop(0, 'rgba(255,255,255,0.18)');
+        ctx.restore();
+
+        // Crisp glossy bevel sheen
+        const sheen = ctx.createLinearGradient(0, 0, 170, 170);
+        sheen.addColorStop(0, 'rgba(255,255,255,0.22)');
         sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
         ctx.fillStyle = sheen;
         ctx.fillRect(0, 0, 256, 256);
       }
 
-      ctx.strokeStyle = darkDie ? 'rgba(255,255,255,0.20)' : spec.rim;
-      ctx.lineWidth = 6;
-      ctx.strokeRect(10, 10, 236, 236);
+      // Bold colorful double border (彩边)
+      ctx.strokeStyle = darkDie ? 'rgba(255,255,255,0.22)' : spec.rim;
+      ctx.lineWidth = 12;
+      ctx.strokeRect(6, 6, 244, 244);
+      ctx.strokeStyle = darkDie ? 'rgba(255,255,255,0.12)' : spec.rim2;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(18, 18, 220, 220);
 
-      // Refined, well-proportioned face numeral sizing
+      // Restored larger, bolder v15-sized numerals!
       const text = String(label);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `800 ${text.length >= 3 ? 58 : text.length === 2 ? 72 : 84}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-      ctx.shadowColor = darkDie ? 'rgba(0,0,0,0.45)' : (sid === 'ivory' ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.45)');
-      ctx.shadowBlur = 4;
+      ctx.font = `900 ${text.length >= 3 ? 84 : text.length === 2 ? 106 : 126}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = darkDie ? 'rgba(0,0,0,0.6)' : (spec.base === 'ivory' ? 'rgba(255,255,255,0.72)' : 'rgba(0,0,0,0.58)');
+      ctx.strokeText(text, 128, 132);
       ctx.fillStyle = darkDie ? '#d4d4d8' : spec.ink;
-      ctx.fillText(text, 128, 130);
+      ctx.fillText(text, 128, 132);
       if (text === '6' || text === '9') {
-        ctx.shadowBlur = 0;
-        ctx.fillRect(106, 170, 44, 6);
+        ctx.fillRect(100, 184, 56, 8);
       }
 
       const tex = new THREE.CanvasTexture(c);
@@ -1299,9 +1430,9 @@
     function getDieTemplate(sides) {
       const s = Number(sides);
       if (dieTemplates[s]) return dieTemplates[s];
-      const R = 0.28;
+      const R = 0.34;
       if (s === 6) {
-        const geo = new THREE.BoxGeometry(0.42, 0.42, 0.42);
+        const geo = new THREE.BoxGeometry(0.50, 0.50, 0.50);
         const faceFrames = [
           { normal: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
           { normal: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 1, 0) },
@@ -1310,16 +1441,16 @@
           { normal: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0) },
           { normal: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0) }
         ];
-        dieTemplates[6] = { geo, faceFrames, labels: [1, 6, 2, 5, 3, 4], radius: 0.22 };
+        dieTemplates[6] = { geo, faceFrames, labels: [1, 6, 2, 5, 3, 4], radius: 0.265 };
         return dieTemplates[6];
       }
       if (s === 4) {
         const v = [new THREE.Vector3(1, 1, 1), new THREE.Vector3(1, -1, -1), new THREE.Vector3(-1, 1, -1), new THREE.Vector3(-1, -1, 1)];
-        dieTemplates[4] = { ...buildFacetedGeometry([[v[0], v[2], v[1]], [v[0], v[1], v[3]], [v[0], v[3], v[2]], [v[1], v[2], v[3]]], R * 1.15, 0.45, -0.06), labels: [1, 2, 3, 4], radius: 0.22 };
+        dieTemplates[4] = { ...buildFacetedGeometry([[v[0], v[2], v[1]], [v[0], v[1], v[3]], [v[0], v[3], v[2]], [v[1], v[2], v[3]]], R * 1.16, 0.45, -0.06), labels: [1, 2, 3, 4], radius: 0.265 };
         return dieTemplates[4];
       }
       if (s === 8) {
-        dieTemplates[8] = { ...buildFacetedGeometry(extractPolys(new THREE.OctahedronGeometry(R, 0)), R, 0.56), labels: [1, 2, 3, 4, 5, 6, 7, 8], radius: 0.23 };
+        dieTemplates[8] = { ...buildFacetedGeometry(extractPolys(new THREE.OctahedronGeometry(R, 0)), R, 0.56), labels: [1, 2, 3, 4, 5, 6, 7, 8], radius: 0.28 };
         return dieTemplates[8];
       }
       if (s === 10) {
@@ -1333,14 +1464,14 @@
         }
         const polys = [];
         for (let k = 0; k < 5; k++) { const n = (k + 1) % 5; polys.push([top, u[n], l[k], u[k]], [bot, l[k], u[n], l[n]]); }
-        dieTemplates[10] = { ...buildFacetedGeometry(polys, R, 0.65), labels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], radius: 0.23 };
+        dieTemplates[10] = { ...buildFacetedGeometry(polys, R, 0.65), labels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], radius: 0.28 };
         return dieTemplates[10];
       }
       if (s === 12) {
-        dieTemplates[12] = { ...buildFacetedGeometry(extractPolys(new THREE.DodecahedronGeometry(R, 0)), R, 0.68), labels: Array.from({ length: 12 }, (_, i) => i + 1), radius: 0.24 };
+        dieTemplates[12] = { ...buildFacetedGeometry(extractPolys(new THREE.DodecahedronGeometry(R, 0)), R, 0.68), labels: Array.from({ length: 12 }, (_, i) => i + 1), radius: 0.29 };
         return dieTemplates[12];
       }
-      dieTemplates[20] = { ...buildFacetedGeometry(extractPolys(new THREE.IcosahedronGeometry(R, 0)), R, 0.58), labels: Array.from({ length: 20 }, (_, i) => i + 1), radius: 0.24 };
+      dieTemplates[20] = { ...buildFacetedGeometry(extractPolys(new THREE.IcosahedronGeometry(R, 0)), R, 0.58), labels: Array.from({ length: 20 }, (_, i) => i + 1), radius: 0.29 };
       return dieTemplates[20];
     }
 
@@ -1454,7 +1585,7 @@
       mesh.castShadow = true;
       mesh.add(new THREE.LineSegments(
         new THREE.EdgesGeometry(tmpl.geo, 12),
-        new THREE.LineBasicMaterial({ color: darkDie ? 0x666666 : spec.edge, transparent: true, opacity: 0.78 })
+        new THREE.LineBasicMaterial({ color: darkDie ? 0x666666 : spec.edge, transparent: true, opacity: 0.95 })
       ));
       if (scale !== 1) mesh.scale.setScalar(scale);
       return { mesh, tmpl, radius: tmpl.radius * scale };
@@ -1484,8 +1615,8 @@
         if (d.sides === 100) {
           const tens = d.value === 100 ? 0 : Math.floor(d.value / 10) * 10;
           const units = d.value === 100 ? 0 : d.value % 10;
-          visualDice.push({ sides: 10, label: tens === 0 ? '00' : String(tens), dark: Boolean(d.dropped), styleOverride: 'd100_tens', isTens: true, dropped: d.dropped });
-          visualDice.push({ sides: 10, label: String(units), dark: Boolean(d.dropped), styleOverride: 'd100_ones', dropped: d.dropped });
+          visualDice.push({ sides: 10, label: tens === 0 ? '00' : String(tens), dark: Boolean(d.dropped), styleOverride: resolveD100StyleId(styleId, 'tens'), isTens: true, dropped: d.dropped });
+          visualDice.push({ sides: 10, label: String(units), dark: Boolean(d.dropped), styleOverride: resolveD100StyleId(styleId, 'ones'), dropped: d.dropped });
         } else {
           visualDice.push({ sides: d.sides, label: String(d.value), dark: Boolean(d.dropped), dropped: d.dropped });
         }
@@ -1605,10 +1736,10 @@
         const tmpl10 = getDieTemplate(10);
         const tensLabels = tmpl10.labels.map((_, i) => String((i * 10) % 100).padStart(2, '0'));
         const onesLabels = tmpl10.labels.map((_, i) => String(i % 10));
-        const dTens = createDieMesh(10, tensLabels, 'd100_tens', false, 0.92);
-        const dOnes = createDieMesh(10, onesLabels, 'd100_ones', false, 0.92);
-        dTens.mesh.position.set(-0.22, 0, 0);
-        dOnes.mesh.position.set(0.22, 0, 0);
+        const dTens = createDieMesh(10, tensLabels, resolveD100StyleId(state.diceStyle, 'tens'), false, 0.94);
+        const dOnes = createDieMesh(10, onesLabels, resolveD100StyleId(state.diceStyle, 'ones'), false, 0.94);
+        dTens.mesh.position.set(-0.28, 0, 0);
+        dOnes.mesh.position.set(0.28, 0, 0);
         grp.add(dTens.mesh, dOnes.mesh);
         scene.add(grp);
         heldDie = { mesh: grp, sides: 100, radius: tmpl10.radius * 0.92 };
@@ -1719,16 +1850,16 @@
           broadcastMessage(payload);
         };
         spawnPhysicsDie({
-          ownerId: clientId, sides: 10, styleId: 'd100_tens',
-          ox: startPos.x - rightX * 0.24, oy: startPos.y, oz: startPos.z - rightZ * 0.24,
-          vx: vx - rightX * 0.45, vy, vz: vz - rightZ * 0.45, ax, ay, az,
+          ownerId: clientId, sides: 10, styleId: resolveD100StyleId(state.diceStyle, 'tens'),
+          ox: startPos.x - rightX * 0.30, oy: startPos.y, oz: startPos.z - rightZ * 0.30,
+          vx: vx - rightX * 0.50, vy, vz: vz - rightZ * 0.50, ax, ay, az,
           clearPrev: true, labelsOverride: tensLabels, isD100Part: true,
           onSettle: (val) => { tensRes = val; finishD100(); }
         });
         spawnPhysicsDie({
-          ownerId: clientId, sides: 10, styleId: 'd100_ones',
-          ox: startPos.x + rightX * 0.24, oy: startPos.y, oz: startPos.z + rightZ * 0.24,
-          vx: vx + rightX * 0.45, vy: vy + 0.3, vz: vz + rightZ * 0.45,
+          ownerId: clientId, sides: 10, styleId: resolveD100StyleId(state.diceStyle, 'ones'),
+          ox: startPos.x + rightX * 0.30, oy: startPos.y, oz: startPos.z + rightZ * 0.30,
+          vx: vx + rightX * 0.50, vy: vy + 0.32, vz: vz + rightZ * 0.50,
           ax: -ax, ay: -ay, az: -az,
           clearPrev: false, labelsOverride: onesLabels, isD100Part: true,
           onSettle: (val) => { onesRes = val; finishD100(); }
@@ -2518,49 +2649,93 @@
     lyricMesh.visible = false;
     scene.add(lyricMesh);
 
-    // --- Giant 3D Fluffy Cloud Sky Lyrics (Character-by-character scrolling across the distant sky!) ---
+    // --- Curated Music Player & Big Screen Themes (Free User Selection) ---
+    const MUSIC_THEMES = {
+      ocean:  { bg1: '#0b2545', bg2: '#134074', accent: '#2dd4bf', accentInk: '#042f2e', text: '#f8fafc', sub: 'rgba(226,232,240,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(94,234,212,0.42)', glow: 'rgba(45,212,191,0.55)', isLight: false },
+      sunset: { bg1: '#3b1530', bg2: '#7a2e42', accent: '#fbbf24', accentInk: '#3b1506', text: '#fff7ed', sub: 'rgba(255,237,213,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(251,191,36,0.45)', glow: 'rgba(251,113,133,0.58)', isLight: false },
+      forest: { bg1: '#0d2920', bg2: '#1d523f', accent: '#6ee7b7', accentInk: '#052e16', text: '#f0fdf4', sub: 'rgba(209,250,229,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(110,231,183,0.42)', glow: 'rgba(52,211,153,0.55)', isLight: false },
+      sakura: { bg1: '#351c36', bg2: '#5f3159', accent: '#f9a8d4', accentInk: '#4a044e', text: '#fdf2f8', sub: 'rgba(252,231,243,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(249,168,212,0.44)', glow: 'rgba(244,114,182,0.56)', isLight: false },
+      aurora: { bg1: '#141e42', bg2: '#25356e', accent: '#a78bfa', accentInk: '#1e1b4b', text: '#f8fafc', sub: 'rgba(224,231,255,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(167,139,250,0.46)', glow: 'rgba(139,92,246,0.56)', isLight: false },
+      ivory:  { bg1: '#f4f7fa', bg2: '#dde6f0', accent: '#0284c7', accentInk: '#ffffff', text: '#0f172a', sub: 'rgba(30,41,59,0.72)',    panel: 'rgba(15,23,42,0.06)',    border: 'rgba(2,132,199,0.34)',   glow: 'rgba(14,165,233,0.32)',  isLight: true }
+    };
+    const BAR_THEMES = {
+      aqua:    ['#38bdf8', '#2dd4bf'],
+      coral:   ['#fb7185', '#fbbf24'],
+      emerald: ['#34d399', '#a3e635'],
+      rose:    ['#f472b6', '#c084fc'],
+      neon:    ['#22d3ee', '#a78bfa'],
+      pearl:   ['#ffffff', '#94a3b8'],
+      slate:   ['#0284c7', '#334155']
+    };
+
+    // --- Single Giant Horizon Cloud Sky Lyric (Scheme B Timing, VERY LARGE, Far Sea Horizon z=-126, Left -> Right) ---
     const skyCloudChars = [];
-    let skyCharQueue = [];
-    let skyCharSpawnTimer = 0;
-    let skyLastLineKey = '';
+    let skyLineKey = '';
+    let skyLineSchedule = [];
+    let skyLastSpawnIdx = -1;
+    let skyLastCurTime = 0;
     const skyCharTexCache = new Map();
 
+    function buildSchemeBSchedule(lineText, startTime, endTime) {
+      const chars = Array.from(String(lineText || '').trim()).slice(0, 32);
+      if (!chars.length) return [];
+      const dur = Math.max(0.8, Math.min(14, (endTime > startTime ? endTime - startTime : 4.5)));
+      const usableDur = dur * 0.90; // Leave 10% natural breath at end of line
+      const weights = chars.map((ch) => {
+        if (!ch.trim() || /[，。！？、；：,.!?;:·—~～…]/.test(ch)) return 0.55;
+        if (/[一-鿿぀-ヿ가-힯]/.test(ch)) return 1.0;
+        return 0.52;
+      });
+      const totalW = weights.reduce((a, b) => a + b, 0) || 1;
+      let cursor = startTime;
+      const out = [];
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        const slice = (weights[i] / totalW) * usableDur;
+        if (ch.trim() && !/[，。！？、；：,.!?;:·—~～…]/.test(ch)) {
+          out.push({ ch, tStart: cursor, tEnd: cursor + slice });
+        }
+        cursor += slice;
+      }
+      return out;
+    }
+
     function getCloudCharMaterial(ch, mapMode) {
-      const key = `${ch}_${mapMode}`;
+      const key = `${ch}_${mapMode}_v17`;
       if (skyCharTexCache.has(key)) return skyCharTexCache.get(key);
 
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
+      c.width = 512;
+      c.height = 512;
       const ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, 256, 256);
+      ctx.clearRect(0, 0, 512, 512);
 
       const isMono = mapMode === 'mono';
       const isForest = mapMode === 'forest';
 
-      // Fluffy cloud puffs behind the giant character
+      // Lush giant fluffy cloud pillow behind the monumental horizon character
       const puffs = [
-        { x: 128, y: 132, r: 72 },
-        { x: 82,  y: 142, r: 52 },
-        { x: 174, y: 142, r: 52 },
-        { x: 100, y: 98,  r: 46 },
-        { x: 158, y: 100, r: 44 },
-        { x: 128, y: 162, r: 48 }
+        { x: 256, y: 266, r: 150 },
+        { x: 156, y: 292, r: 108 },
+        { x: 356, y: 292, r: 108 },
+        { x: 196, y: 198, r: 96 },
+        { x: 316, y: 204, r: 92 },
+        { x: 256, y: 332, r: 100 }
       ];
       ctx.save();
-      ctx.shadowColor = isMono ? 'rgba(255,255,255,0.45)' : (isForest ? 'rgba(255,214,128,0.55)' : 'rgba(186,238,255,0.65)');
-      ctx.shadowBlur = 24;
+      ctx.shadowColor = isMono ? 'rgba(255,255,255,0.55)' : (isForest ? 'rgba(255,216,130,0.62)' : 'rgba(186,238,255,0.72)');
+      ctx.shadowBlur = 40;
       puffs.forEach((p) => {
-        const g = ctx.createRadialGradient(p.x - 10, p.y - 12, p.r * 0.15, p.x, p.y, p.r);
+        const g = ctx.createRadialGradient(p.x - 18, p.y - 22, p.r * 0.14, p.x, p.y, p.r);
         if (isMono) {
           g.addColorStop(0, 'rgba(255,255,255,0.92)');
-          g.addColorStop(1, 'rgba(210,215,225,0.22)');
+          g.addColorStop(1, 'rgba(210,215,225,0.0)');
         } else if (isForest) {
           g.addColorStop(0, 'rgba(255,248,220,0.94)');
-          g.addColorStop(1, 'rgba(255,205,120,0.20)');
+          g.addColorStop(1, 'rgba(255,205,120,0.0)');
         } else {
-          g.addColorStop(0, 'rgba(255,255,255,0.96)');
-          g.addColorStop(0.65, 'rgba(235,248,255,0.78)');
+          g.addColorStop(0, 'rgba(255,255,255,0.95)');
+          g.addColorStop(0.55, 'rgba(232,248,255,0.72)');
           g.addColorStop(1, 'rgba(186,230,253,0.0)');
         }
         ctx.fillStyle = g;
@@ -2570,21 +2745,21 @@
       });
       ctx.restore();
 
-      // Huge crisp character carved into the cloud
+      // Monumental ultra-crisp character
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 128px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = isMono ? 'rgba(20,20,24,0.65)' : (isForest ? 'rgba(85,48,12,0.55)' : 'rgba(12,74,110,0.48)');
-      ctx.strokeText(ch, 128, 134);
+      ctx.font = '900 300px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.lineWidth = 18;
+      ctx.strokeStyle = isMono ? 'rgba(15,15,20,0.65)' : (isForest ? 'rgba(80,45,10,0.58)' : 'rgba(12,74,110,0.52)');
+      ctx.strokeText(ch, 256, 270);
       ctx.fillStyle = isMono ? '#ffffff' : (isForest ? '#fff8df' : '#ffffff');
-      ctx.fillText(ch, 128, 134);
+      ctx.fillText(ch, 256, 270);
 
       const tex = new THREE.CanvasTexture(c);
       const mat = new THREE.SpriteMaterial({
         map: tex,
         transparent: true,
-        opacity: 0.96,
+        opacity: 0,
         depthWrite: false,
         fog: false
       });
@@ -2594,10 +2769,38 @@
 
     function clearSkyCloudLyrics() {
       while (skyCloudChars.length > 0) {
-        scene.remove(skyCloudChars.pop().sprite);
+        const it = skyCloudChars.pop();
+        scene.remove(it.sprite);
+        it.sprite.material.dispose();
       }
-      skyCharQueue = [];
-      skyLastLineKey = '';
+      skyLineKey = '';
+      skyLineSchedule = [];
+      skyLastSpawnIdx = -1;
+    }
+
+    function spawnHorizonChar(ch, sec) {
+      // Gently accelerate fade-out of any previous character so one monumental character owns the horizon
+      skyCloudChars.forEach((it) => { it.fadingOut = true; });
+      const mat = getCloudCharMaterial(ch, state.currentMap);
+      const sp = new THREE.Sprite(mat.clone());
+      const baseScale = 48; // Monumental 48m sprite hovering out at the far sea horizon!
+      sp.scale.set(baseScale * 0.6, baseScale * 0.6, 1);
+      sp.renderOrder = 2;
+      // Place VERY far out at the sea-sky horizon (z=-126, y=27) — nowhere near the doorway!
+      const startX = -42;
+      const startY = 27 + Math.sin(sec * 1.1) * 1.6;
+      sp.position.set(startX, startY, -126);
+      scene.add(sp);
+      skyCloudChars.push({
+        sprite: sp,
+        age: 0,
+        life: 3.4,
+        baseX: startX,
+        baseY: startY,
+        baseScale,
+        fadingOut: false,
+        alpha: 0
+      });
     }
 
     function stepSkyCloudLyrics(dt, sec) {
@@ -2606,45 +2809,32 @@
         return;
       }
 
-      // Spawn next character from the queue at right sky horizon
-      skyCharSpawnTimer -= dt;
-      if (skyCharQueue.length > 0 && skyCharSpawnTimer <= 0) {
-        const ch = skyCharQueue.shift();
-        if (ch && ch.trim()) {
-          const mat = getCloudCharMaterial(ch, state.currentMap);
-          const sp = new THREE.Sprite(mat.clone());
-          const size = 6.2 + Math.random() * 0.6;
-          sp.scale.set(size, size, 1);
-          const startY = 12.8 + Math.sin(sec * 1.4) * 1.1;
-          sp.position.set(36, startY, -34 + (Math.random() - 0.5) * 4);
-          scene.add(sp);
-          skyCloudChars.push({
-            sprite: sp,
-            vx: -8.6,
-            baseY: startY,
-            phase: sec + Math.random() * 2,
-            baseScale: size
-          });
-        }
-        skyCharSpawnTimer = 0.36;
-      }
-
-      // Move all giant cloud characters smoothly toward the left horizon edge
       for (let i = skyCloudChars.length - 1; i >= 0; i--) {
         const item = skyCloudChars[i];
-        item.sprite.position.x += item.vx * dt;
-        item.sprite.position.y = item.baseY + Math.sin(sec * 1.25 + item.phase) * 0.45 + audioBeat * 0.55;
-        const beatScale = item.baseScale * (1 + audioBeat * 0.08);
-        item.sprite.scale.set(beatScale, beatScale, 1);
+        item.age += dt;
+        const t = item.age / item.life;
 
-        // Smooth fade-in at right horizon and fade-out at left horizon
-        const x = item.sprite.position.x;
-        let alpha = 0.96;
-        if (x > 26) alpha = Math.max(0, (36 - x) / 10);
-        else if (x < -26) alpha = Math.max(0, (x + 38) / 12);
-        item.sprite.material.opacity = alpha;
+        // Smooth glide from LEFT -> RIGHT across the distant sea horizon
+        item.sprite.position.x = item.baseX + item.age * 24;
+        item.sprite.position.y = item.baseY + Math.sin(item.age * 2.2) * 1.8 + audioBeat * 1.4;
 
-        if (x < -38) {
+        // Bloom emerge scale 0.6 -> 1.0 -> gentle drift
+        const bloom = Math.min(1, item.age / 0.28);
+        const eased = 1 - Math.pow(1 - bloom, 3);
+        const sc = item.baseScale * (0.62 + 0.38 * eased) * (1 + audioBeat * 0.06);
+        item.sprite.scale.set(sc, sc, 1);
+
+        // Smooth alpha curve (quick fade in, fast fade when next char arrives)
+        if (item.fadingOut) {
+          item.alpha = Math.max(0, item.alpha - dt * 2.8);
+        } else {
+          const fadeIn = Math.min(1, item.age / 0.22);
+          const fadeOut = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
+          item.alpha = Math.min(0.97, fadeIn * fadeOut * 0.97);
+        }
+        item.sprite.material.opacity = item.alpha;
+
+        if ((item.fadingOut && item.alpha <= 0.01) || t >= 1.05 || item.sprite.position.x > 64) {
           scene.remove(item.sprite);
           item.sprite.material.dispose();
           skyCloudChars.splice(i, 1);
@@ -2652,7 +2842,7 @@
       }
     }
 
-    // --- Redesigned Aesthetic Big Screen Music Player (Vinyl + Aurora Glassmorphism) ---
+    // --- Classic Centered-Lyrics + Bottom-Bars Big Screen (Custom Themes, Lyrics Color & Bar Colors) ---
     function drawBigScreenMusicOverlay(sec) {
       const nowMs = performance.now();
       if (nowMs - lastBigScreenMusicDrawMs < 40) return;
@@ -2667,161 +2857,92 @@
       if (state.screen.mode === 'empty') state.screen.mode = 'lyrics';
       if (state.screen.mode !== 'lyrics') return;
 
-      // Deep ambient aurora background
-      const bgGrad = scCtx.createLinearGradient(0, 0, 1280, 720);
-      bgGrad.addColorStop(0, '#090d16');
-      bgGrad.addColorStop(0.5, '#111827');
-      bgGrad.addColorStop(1, '#0b1426');
-      scCtx.fillStyle = bgGrad;
+      const theme = MUSIC_THEMES[state.musicTheme] || MUSIC_THEMES.ocean;
+      const barColors = BAR_THEMES[state.barTheme] || BAR_THEMES.aqua;
+      const lyricCol = state.lyricColor || '#ffffff';
+
+      // Clean themed gradient background
+      const grad = scCtx.createLinearGradient(0, 0, 1280, 720);
+      grad.addColorStop(0, theme.bg1);
+      grad.addColorStop(1, theme.bg2);
+      scCtx.fillStyle = grad;
       scCtx.fillRect(0, 0, 1280, 720);
 
-      // Breathing Aurora Orbs
-      const orb1 = scCtx.createRadialGradient(280 + Math.sin(sec * 0.45) * 40, 260, 20, 280, 260, 360 + audioBeat * 90);
-      orb1.addColorStop(0, `rgba(56, 189, 248, ${0.26 + audioBeat * 0.22})`);
-      orb1.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      scCtx.fillStyle = orb1;
+      // Subtle breathing ambient glow behind center lyrics
+      const amb = scCtx.createRadialGradient(640, 315, 30, 640, 315, 420 + audioBeat * 110);
+      amb.addColorStop(0, theme.glow.replace(/[\d.]+\)$/, `${0.18 + audioBeat * 0.16})`));
+      amb.addColorStop(1, 'rgba(0,0,0,0)');
+      scCtx.fillStyle = amb;
       scCtx.fillRect(0, 0, 1280, 720);
 
-      const orb2 = scCtx.createRadialGradient(980, 420 + Math.cos(sec * 0.4) * 35, 20, 980, 420, 380 + audioMid * 85);
-      orb2.addColorStop(0, `rgba(167, 139, 250, ${0.22 + audioMid * 0.2})`);
-      orb2.addColorStop(1, 'rgba(167, 139, 250, 0)');
-      scCtx.fillStyle = orb2;
-      scCtx.fillRect(0, 0, 1280, 720);
+      // Beat-reactive crisp outer border glow
+      scCtx.strokeStyle = theme.border;
+      scCtx.lineWidth = 4 + audioBeat * 5;
+      scCtx.strokeRect(22, 22, 1236, 676);
 
-      // Frosted glass frame
-      scCtx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-      scCtx.beginPath();
-      scCtx.roundRect(38, 34, 1204, 652, 28);
-      scCtx.fill();
-      scCtx.strokeStyle = `rgba(255, 255, 255, ${0.12 + audioBeat * 0.22})`;
-      scCtx.lineWidth = 2.5;
-      scCtx.stroke();
-
-      // LEFT: Spinning Vinyl Disc with Beat Glow Ring
-      const vx = 290;
-      const vy = 320;
-      const vr = 158;
-      scCtx.save();
-      scCtx.translate(vx, vy);
-      // Outer beat aura
-      scCtx.beginPath();
-      scCtx.arc(0, 0, vr + 14 + audioBeat * 18, 0, Math.PI * 2);
-      scCtx.strokeStyle = `rgba(56, 189, 248, ${0.28 + audioBeat * 0.45})`;
-      scCtx.lineWidth = 4;
-      scCtx.stroke();
-
-      scCtx.rotate(sec * (state.music.playing ? 0.65 : 0));
-      const discGrad = scCtx.createRadialGradient(0, 0, 18, 0, 0, vr);
-      discGrad.addColorStop(0, '#0f172a');
-      discGrad.addColorStop(0.55, '#1e293b');
-      discGrad.addColorStop(1, '#020617');
-      scCtx.fillStyle = discGrad;
-      scCtx.beginPath();
-      scCtx.arc(0, 0, vr, 0, Math.PI * 2);
-      scCtx.fill();
-
-      // Vinyl grooves
-      scCtx.strokeStyle = 'rgba(255,255,255,0.06)';
-      scCtx.lineWidth = 2;
-      for (let r = 74; r < vr - 10; r += 16) {
-        scCtx.beginPath();
-        scCtx.arc(0, 0, r, 0, Math.PI * 2);
-        scCtx.stroke();
-      }
-
-      // Center album emblem
-      const labelGrad = scCtx.createLinearGradient(-56, -56, 56, 56);
-      labelGrad.addColorStop(0, '#38bdf8');
-      labelGrad.addColorStop(1, '#a855f7');
-      scCtx.fillStyle = labelGrad;
-      scCtx.beginPath();
-      scCtx.arc(0, 0, 58, 0, Math.PI * 2);
-      scCtx.fill();
-
-      scCtx.fillStyle = '#090d16';
-      scCtx.beginPath();
-      scCtx.arc(0, 0, 14, 0, Math.PI * 2);
-      scCtx.fill();
-      scCtx.restore();
-
-      // RIGHT: Clean Editorial Typography & Live Lyrics
-      scCtx.textAlign = 'left';
+      // Top Header: Now Playing
+      scCtx.textAlign = 'center';
       scCtx.textBaseline = 'top';
-      scCtx.fillStyle = 'rgba(125, 211, 252, 0.9)';
-      scCtx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      scCtx.fillText('NOW PLAYING · 全房同步音乐', 520, 96);
+      scCtx.fillStyle = theme.accent;
+      scCtx.font = '800 30px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      const titleLine = `♪ ${state.music.title || '正在播放'}${state.music.artist ? ` — ${state.music.artist}` : ''}`;
+      scCtx.fillText(titleLine.slice(0, 42), 640, 62);
 
-      scCtx.fillStyle = '#ffffff';
-      scCtx.font = '900 46px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      scCtx.fillText((state.music.title || '未播放音乐').slice(0, 18), 520, 134);
-
-      scCtx.fillStyle = 'rgba(226, 232, 240, 0.72)';
-      scCtx.font = '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      scCtx.fillText((state.music.artist || '房间同步播放').slice(0, 26), 520, 198);
-
-      // Lyric showcase card
-      scCtx.fillStyle = 'rgba(255, 255, 255, 0.055)';
-      scCtx.beginPath();
-      scCtx.roundRect(516, 264, 678, 178, 20);
-      scCtx.fill();
-
+      // CENTER: Large Beat-Reactive Lyrics (Classic v15 Layout)
       scCtx.save();
-      scCtx.shadowColor = `rgba(56, 189, 248, ${0.4 + audioBeat * 0.45})`;
-      scCtx.shadowBlur = 14 + audioBeat * 18;
-      scCtx.fillStyle = '#ffffff';
-      scCtx.font = `800 ${Math.round(38 + audioBeat * 4)}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
-      scCtx.fillText((bsCurLine || state.music.title || '♪ 享受音乐时刻').slice(0, 20), 548, 304);
-      scCtx.restore();
+      const pulseScale = 1 + audioBeat * 0.055;
+      scCtx.translate(640, 318);
+      scCtx.scale(pulseScale, pulseScale);
+      scCtx.textAlign = 'center';
+      scCtx.textBaseline = 'middle';
+      scCtx.shadowColor = theme.isLight ? 'rgba(15,23,42,0.18)' : theme.glow;
+      scCtx.shadowBlur = theme.isLight ? 8 : (16 + audioBeat * 22);
+      scCtx.fillStyle = lyricCol;
+      scCtx.font = '900 58px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      scCtx.fillText((bsCurLine || state.music.title || '♪ 音乐律动中').slice(0, 30), 0, -28);
 
       if (bsNextLine) {
-        scCtx.fillStyle = '#7dd3fc';
-        scCtx.font = '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        scCtx.fillText(bsNextLine.slice(0, 26), 548, 376);
+        scCtx.shadowBlur = theme.isLight ? 0 : 6;
+        scCtx.fillStyle = theme.sub;
+        scCtx.font = '600 33px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+        scCtx.fillText(bsNextLine.slice(0, 40), 0, 56);
       }
+      scCtx.restore();
 
-      // Progress Bar
-      const dur = musicAudio?.duration || 0;
-      const cur = musicAudio?.currentTime || 0;
-      const pct = dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0;
-      scCtx.fillStyle = 'rgba(255,255,255,0.16)';
-      scCtx.beginPath();
-      scCtx.roundRect(520, 488, 670, 10, 5);
-      scCtx.fill();
-      if (pct > 0) {
-        const pGrad = scCtx.createLinearGradient(520, 0, 1190, 0);
-        pGrad.addColorStop(0, '#38bdf8');
-        pGrad.addColorStop(1, '#c084fc');
-        scCtx.fillStyle = pGrad;
-        scCtx.beginPath();
-        scCtx.roundRect(520, 488, Math.max(12, 670 * pct), 10, 5);
-        scCtx.fill();
-      }
-      scCtx.fillStyle = 'rgba(226,232,240,0.72)';
-      scCtx.font = '600 20px monospace';
-      scCtx.fillText(formatTime(cur), 520, 512);
-      scCtx.textAlign = 'right';
-      scCtx.fillText(formatTime(dur), 1190, 512);
-
-      // 24-bar Sleek Equalizer along bottom
-      const barCount = 24;
-      const barW = 28;
-      const gap = 16;
+      // BOTTOM: Sleek 18-bar Live Spectrum Equalizer in custom bar color theme
+      const barCount = 18;
+      const barW = 38;
+      const gap = 18;
       const totalW = barCount * barW + (barCount - 1) * gap;
       const startX = (1280 - totalW) / 2;
-      const baseY = 656;
+      const baseY = 636;
       for (let i = 0; i < barCount; i++) {
-        const binIdx = i < 12 ? i : (23 - i);
-        const val = Math.max(0.08, audioBins[binIdx] || (0.1 + Math.abs(Math.sin(sec * 2.8 + i * 0.4)) * 0.14));
-        const bh = Math.round(10 + val * 86);
+        const binIdx = i < 9 ? i : (17 - i);
+        const val = Math.max(0.08, audioBins[binIdx] || (0.1 + Math.abs(Math.sin(sec * 3 + i * 0.5)) * 0.16));
+        const bh = Math.round(16 + val * 150);
         const bx = startX + i * (barW + gap);
         const by = baseY - bh;
         const barGrad = scCtx.createLinearGradient(0, by, 0, baseY);
-        barGrad.addColorStop(0, '#38bdf8');
-        barGrad.addColorStop(1, '#a855f7');
+        barGrad.addColorStop(0, barColors[0]);
+        barGrad.addColorStop(1, barColors[1]);
         scCtx.fillStyle = barGrad;
         scCtx.beginPath();
-        scCtx.roundRect(bx, by, barW, bh, 6);
+        scCtx.roundRect(bx, by, barW, bh, 8);
         scCtx.fill();
+      }
+
+      // Slim minimal progress line at the very bottom
+      const dur = musicAudio?.duration || 0;
+      const cur = musicAudio?.currentTime || 0;
+      const pct = dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0;
+      scCtx.fillStyle = theme.isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.14)';
+      scCtx.fillRect(120, 662, 1040, 6);
+      if (pct > 0) {
+        const pGrad = scCtx.createLinearGradient(120, 0, 1160, 0);
+        pGrad.addColorStop(0, barColors[0]);
+        pGrad.addColorStop(1, barColors[1]);
+        scCtx.fillStyle = pGrad;
+        scCtx.fillRect(120, 662, Math.max(8, 1040 * pct), 6);
       }
 
       screenDisplayMat.map = screenCanvasTex;
@@ -2829,11 +2950,11 @@
       screenDisplayMat.needsUpdate = true;
     }
 
-    function update3DLyrics(currentLine, nextLine, visible = true) {
+    function update3DLyrics(currentLine, nextLine, visible = true, timing = null) {
       bsCurLine = currentLine || '';
       bsNextLine = nextLine || '';
       const show = Boolean(visible && state.lyrics3dEnabled && (currentLine || nextLine));
-      lyricMesh.visible = false; // Replaced by giant scrolling 3D sky cloud characters!
+      lyricMesh.visible = false; // Replaced by single giant distant horizon cloud character!
 
       if (!show) {
         clearSkyCloudLyrics();
@@ -2844,12 +2965,35 @@
         return;
       }
 
-      // Queue each character of the newly active line into the giant sky cloud scroller
+      // Scheme B exact per-character timing synced to musicAudio.currentTime
       const lineKey = String(currentLine || '').trim();
-      if (lineKey && lineKey !== skyLastLineKey) {
-        skyLastLineKey = lineKey;
-        const chars = Array.from(lineKey).slice(0, 26);
-        skyCharQueue.push(...chars);
+      if (lineKey && timing) {
+        const curT = Number(timing.curTime) || 0;
+        const jumpedBack = curT < skyLastCurTime - 0.8;
+        skyLastCurTime = curT;
+
+        if (lineKey !== skyLineKey || jumpedBack) {
+          skyLineKey = lineKey;
+          skyLineSchedule = buildSchemeBSchedule(lineKey, Number(timing.lineStart) || curT, Number(timing.lineEnd) || (curT + 4.5));
+          skyLastSpawnIdx = -1;
+          // If user jumped mid-line, jump directly to current char rather than replaying earlier ones
+          for (let i = 0; i < skyLineSchedule.length; i++) {
+            if (curT >= skyLineSchedule[i].tStart && curT <= skyLineSchedule[i].tEnd + 0.15) {
+              skyLastSpawnIdx = i - 1;
+              break;
+            } else if (curT > skyLineSchedule[i].tEnd) {
+              skyLastSpawnIdx = i;
+            }
+          }
+        }
+
+        if (state.music.playing && skyLineSchedule.length > 0) {
+          const nextIdx = skyLastSpawnIdx + 1;
+          if (nextIdx < skyLineSchedule.length && curT >= skyLineSchedule[nextIdx].tStart) {
+            skyLastSpawnIdx = nextIdx;
+            spawnHorizonChar(skyLineSchedule[nextIdx].ch, performance.now() * 0.001);
+          }
+        }
       }
 
       drawBigScreenMusicOverlay(performance.now() * 0.001);
@@ -3479,22 +3623,40 @@
       applyIncomingVideo(msg);
     } else if (msg.type === 'hand_throw') {
       if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
-      SFX.play('roll', 1);
-      World3D.spawnPhysicsDie({
-        ownerId: msg.senderId,
-        sides: Number(msg.sides) || 20,
-        styleId: msg.diceStyle || 'ivory',
-        ox: Number(msg.ox) || 0,
-        oy: Number(msg.oy) || 1.2,
-        oz: Number(msg.oz) || 4,
-        vx: Number(msg.vx) || 0,
-        vy: Number(msg.vy) || 2,
-        vz: Number(msg.vz) || -5,
-        ax: Number(msg.ax) || 8,
-        ay: Number(msg.ay) || 8,
-        az: Number(msg.az) || 8,
-        onSettle: null
-      });
+      const rSides = Number(msg.sides) || 20;
+      const rStyle = msg.diceStyle || 'ivory';
+      SFX.play('roll', rSides === 100 ? 2 : 1);
+      if (rSides === 100) {
+        const base = ['ivory', 'obsidian', 'jade', 'bronze', 'galaxy', 'walnut'].includes(rStyle) ? rStyle : 'ivory';
+        World3D.spawnPhysicsDie({
+          ownerId: msg.senderId, sides: 10, styleId: `${base}_tens`, isD100Part: true, clearPrev: true,
+          ox: (Number(msg.ox) || 0) - 0.25, oy: Number(msg.oy) || 1.2, oz: Number(msg.oz) || 4,
+          vx: (Number(msg.vx) || 0) - 0.35, vy: Number(msg.vy) || 2, vz: Number(msg.vz) || -5,
+          ax: Number(msg.ax) || 8, ay: Number(msg.ay) || 8, az: Number(msg.az) || 8, onSettle: null
+        });
+        World3D.spawnPhysicsDie({
+          ownerId: msg.senderId, sides: 10, styleId: `${base}_ones`, isD100Part: true, clearPrev: false,
+          ox: (Number(msg.ox) || 0) + 0.25, oy: Number(msg.oy) || 1.2, oz: Number(msg.oz) || 4,
+          vx: (Number(msg.vx) || 0) + 0.35, vy: (Number(msg.vy) || 2) + 0.3, vz: Number(msg.vz) || -5,
+          ax: -(Number(msg.ax) || 8), ay: -(Number(msg.ay) || 8), az: -(Number(msg.az) || 8), onSettle: null
+        });
+      } else {
+        World3D.spawnPhysicsDie({
+          ownerId: msg.senderId,
+          sides: rSides,
+          styleId: rStyle,
+          ox: Number(msg.ox) || 0,
+          oy: Number(msg.oy) || 1.2,
+          oz: Number(msg.oz) || 4,
+          vx: Number(msg.vx) || 0,
+          vy: Number(msg.vy) || 2,
+          vz: Number(msg.vz) || -5,
+          ax: Number(msg.ax) || 8,
+          ay: Number(msg.ay) || 8,
+          az: Number(msg.az) || 8,
+          onSettle: null
+        });
+      }
     } else if (msg.type === 'hand_result') {
       if (state.banAllDice || state.bannedPlayers.has(msg.senderId)) return;
       showHandThrowResult(msg, true);
@@ -4233,12 +4395,16 @@
     if (el.mediaLyricSub) el.mediaLyricSub.textContent = subLine || '♪';
 
     if (state.lyrics3dEnabled) {
-      World3D.update3DLyrics(cur, subLine, state.music.playing || t > 0);
+      const lStart = idx >= 0 ? lines[idx].time : 0;
+      const lEnd = (idx >= 0 && idx + 1 < lines.length)
+        ? lines[idx + 1].time
+        : (musicAudio.duration && musicAudio.duration > lStart ? Math.min(lStart + 8, musicAudio.duration) : lStart + 5);
+      World3D.update3DLyrics(cur, subLine, state.music.playing || t > 0, idx >= 0 ? { lineStart: lStart, lineEnd: lEnd, curTime: t } : null);
     } else {
-      World3D.update3DLyrics('', '', false);
+      World3D.update3DLyrics('', '', false, null);
     }
   }
-  setInterval(updateLyricsTicker, 220);
+  setInterval(updateLyricsTicker, 80);
 
   function broadcastMusicSync() {
     if (!canUseMedia()) return;
@@ -4361,6 +4527,96 @@
     el.btnToggle3dLyrics.classList.toggle('active', state.lyrics3dEnabled);
     updateLyricsTicker();
   });
+
+  // Apply custom music player + Big Screen palettes independently
+  const MUSIC_CARD_THEMES = {
+    ocean:  { bg1: '#0b2545', bg2: '#134074', accent: '#2dd4bf', accentInk: '#042f2e', text: '#f8fafc', sub: 'rgba(226,232,240,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(94,234,212,0.34)' },
+    sunset: { bg1: '#3b1530', bg2: '#7a2e42', accent: '#fbbf24', accentInk: '#3b1506', text: '#fff7ed', sub: 'rgba(255,237,213,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(251,191,36,0.36)' },
+    forest: { bg1: '#0d2920', bg2: '#1d523f', accent: '#6ee7b7', accentInk: '#052e16', text: '#f0fdf4', sub: 'rgba(209,250,229,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(110,231,183,0.34)' },
+    sakura: { bg1: '#351c36', bg2: '#5f3159', accent: '#f9a8d4', accentInk: '#4a044e', text: '#fdf2f8', sub: 'rgba(252,231,243,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(249,168,212,0.36)' },
+    aurora: { bg1: '#141e42', bg2: '#25356e', accent: '#a78bfa', accentInk: '#1e1b4b', text: '#f8fafc', sub: 'rgba(224,231,255,0.80)', panel: 'rgba(255,255,255,0.09)', border: 'rgba(167,139,250,0.36)' },
+    ivory:  { bg1: '#f4f7fa', bg2: '#dde6f0', accent: '#0284c7', accentInk: '#ffffff', text: '#0f172a', sub: 'rgba(30,41,59,0.72)',    panel: 'rgba(15,23,42,0.06)',    border: 'rgba(2,132,199,0.28)' }
+  };
+  const MUSIC_CARD_BARS = {
+    aqua:    ['#38bdf8', '#2dd4bf'],
+    coral:   ['#fb7185', '#fbbf24'],
+    emerald: ['#34d399', '#a3e635'],
+    rose:    ['#f472b6', '#c084fc'],
+    neon:    ['#22d3ee', '#a78bfa'],
+    pearl:   ['#ffffff', '#94a3b8'],
+    slate:   ['#0284c7', '#334155']
+  };
+
+  function applyMusicPaletteUI() {
+    const t = MUSIC_CARD_THEMES[state.musicTheme] || MUSIC_CARD_THEMES.ocean;
+    const b = MUSIC_CARD_BARS[state.barTheme] || MUSIC_CARD_BARS.aqua;
+    if (el.nowPlayingCard) {
+      el.nowPlayingCard.style.setProperty('--mp-bg1', t.bg1);
+      el.nowPlayingCard.style.setProperty('--mp-bg2', t.bg2);
+      el.nowPlayingCard.style.setProperty('--mp-accent', t.accent);
+      el.nowPlayingCard.style.setProperty('--mp-accent-ink', t.accentInk);
+      el.nowPlayingCard.style.setProperty('--mp-text', t.text);
+      el.nowPlayingCard.style.setProperty('--mp-sub', t.sub);
+      el.nowPlayingCard.style.setProperty('--mp-panel', t.panel);
+      el.nowPlayingCard.style.setProperty('--mp-border', t.border);
+      el.nowPlayingCard.style.setProperty('--mp-lyric', state.lyricColor || (state.musicTheme === 'ivory' ? '#0f172a' : '#ffffff'));
+      el.nowPlayingCard.style.setProperty('--mp-bar1', b[0]);
+      el.nowPlayingCard.style.setProperty('--mp-bar2', b[1]);
+    }
+    if (el.musicThemeSwatches) {
+      el.musicThemeSwatches.querySelectorAll('[data-music-theme]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-music-theme') === state.musicTheme);
+      });
+    }
+    if (el.lyricColorSwatches) {
+      el.lyricColorSwatches.querySelectorAll('[data-lyric-color]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-lyric-color') === state.lyricColor);
+      });
+    }
+    if (el.barColorSwatches) {
+      el.barColorSwatches.querySelectorAll('[data-bar-theme]').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-bar-theme') === state.barTheme);
+      });
+    }
+    if (state.music.url) updateLyricsTicker();
+  }
+
+  if (el.musicThemeSwatches) {
+    el.musicThemeSwatches.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-music-theme]');
+      if (!btn) return;
+      state.musicTheme = btn.getAttribute('data-music-theme');
+      localStorage.setItem('trpg3d_music_theme', state.musicTheme);
+      // Auto-pick readable default lyric ink when toggling light ivory vs dark themes
+      if (state.musicTheme === 'ivory' && state.lyricColor === '#ffffff') {
+        state.lyricColor = '#0f172a';
+        localStorage.setItem('trpg3d_lyric_color', state.lyricColor);
+      } else if (state.musicTheme !== 'ivory' && state.lyricColor === '#0f172a') {
+        state.lyricColor = '#ffffff';
+        localStorage.setItem('trpg3d_lyric_color', state.lyricColor);
+      }
+      applyMusicPaletteUI();
+    });
+  }
+  if (el.lyricColorSwatches) {
+    el.lyricColorSwatches.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-lyric-color]');
+      if (!btn) return;
+      state.lyricColor = btn.getAttribute('data-lyric-color');
+      localStorage.setItem('trpg3d_lyric_color', state.lyricColor);
+      applyMusicPaletteUI();
+    });
+  }
+  if (el.barColorSwatches) {
+    el.barColorSwatches.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-bar-theme]');
+      if (!btn) return;
+      state.barTheme = btn.getAttribute('data-bar-theme');
+      localStorage.setItem('trpg3d_bar_theme', state.barTheme);
+      applyMusicPaletteUI();
+    });
+  }
+  applyMusicPaletteUI();
 
   // --- Cloudflare Worker NetEase Cloud Music Integration ---
   el.ncmWorkerUrl.value = state.ncmWorkerUrl;

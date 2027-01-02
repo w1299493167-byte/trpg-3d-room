@@ -8,7 +8,7 @@
   <title>3D 在线骰子空间 · 自由漫步与桌游</title>
   <meta name="description" content="黑白极简 UI 的 3D 多人联机空间：海滨别墅/森林木屋/极简空间三地图切换、可坐椅子、跑跳蹲、桌面 3D 投骰。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 29,9.5 29,22.5 16,30 3,22.5 3,9.5' fill='%23111111' stroke='%23ffffff' stroke-width='2.2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=16" />
+  <link rel="stylesheet" href="style.css?v=17" />
 </head>
 <body class="hand-split">
   <!-- Fullscreen 3D Canvas -->
@@ -231,6 +231,45 @@
             <button type="button" class="np-ctrl-btn" id="btn-music-next" title="下一首">⏭</button>
             <button type="button" class="np-chip active" id="btn-toggle-3d-lyrics">3D歌词</button>
           </div>
+
+          <!-- Custom Color Pickers: Player/Screen Theme, Lyrics Color, Equalizer Bars -->
+          <div class="np-palette-row" id="np-palette-row">
+            <div class="palette-group">
+              <span class="palette-label">主题</span>
+              <div class="palette-swatches" id="music-theme-swatches">
+                <button type="button" class="swatch-btn active" data-music-theme="ocean" title="晴海蓝" style="background:linear-gradient(135deg,#0b2545,#2dd4bf)"></button>
+                <button type="button" class="swatch-btn" data-music-theme="sunset" title="落日珊瑚" style="background:linear-gradient(135deg,#4a1932,#fbbf24)"></button>
+                <button type="button" class="swatch-btn" data-music-theme="forest" title="翡翠森语" style="background:linear-gradient(135deg,#0f3327,#6ee7b7)"></button>
+                <button type="button" class="swatch-btn" data-music-theme="sakura" title="樱粉雾语" style="background:linear-gradient(135deg,#3d203d,#f9a8d4)"></button>
+                <button type="button" class="swatch-btn" data-music-theme="aurora" title="极光紫青" style="background:linear-gradient(135deg,#18244f,#a78bfa)"></button>
+                <button type="button" class="swatch-btn" data-music-theme="ivory" title="极简象牙" style="background:linear-gradient(135deg,#f8fafc,#94a3b8)"></button>
+              </div>
+            </div>
+            <div class="palette-group">
+              <span class="palette-label">歌词</span>
+              <div class="palette-swatches" id="lyric-color-swatches">
+                <button type="button" class="swatch-btn active" data-lyric-color="#ffffff" title="纯白" style="background:#ffffff"></button>
+                <button type="button" class="swatch-btn" data-lyric-color="#fde68a" title="暖金" style="background:#fde68a"></button>
+                <button type="button" class="swatch-btn" data-lyric-color="#7dd3fc" title="冰蓝" style="background:#7dd3fc"></button>
+                <button type="button" class="swatch-btn" data-lyric-color="#6ee7b7" title="薄荷" style="background:#6ee7b7"></button>
+                <button type="button" class="swatch-btn" data-lyric-color="#f9a8d4" title="樱粉" style="background:#f9a8d4"></button>
+                <button type="button" class="swatch-btn" data-lyric-color="#c4b5fd" title="星紫" style="background:#c4b5fd"></button>
+                <button type="button" class="swatch-btn" data-lyric-color="#0f172a" title="墨黑" style="background:#0f172a"></button>
+              </div>
+            </div>
+            <div class="palette-group">
+              <span class="palette-label">律动</span>
+              <div class="palette-swatches" id="bar-color-swatches">
+                <button type="button" class="swatch-btn active" data-bar-theme="aqua" title="海蓝青" style="background:linear-gradient(135deg,#38bdf8,#2dd4bf)"></button>
+                <button type="button" class="swatch-btn" data-bar-theme="coral" title="珊瑚金" style="background:linear-gradient(135deg,#fb7185,#fbbf24)"></button>
+                <button type="button" class="swatch-btn" data-bar-theme="emerald" title="翡翠绿" style="background:linear-gradient(135deg,#34d399,#a3e635)"></button>
+                <button type="button" class="swatch-btn" data-bar-theme="rose" title="樱粉紫" style="background:linear-gradient(135deg,#f472b6,#c084fc)"></button>
+                <button type="button" class="swatch-btn" data-bar-theme="neon" title="电光紫" style="background:linear-gradient(135deg,#22d3ee,#a78bfa)"></button>
+                <button type="button" class="swatch-btn" data-bar-theme="pearl" title="银白" style="background:linear-gradient(135deg,#ffffff,#94a3b8)"></button>
+                <button type="button" class="swatch-btn" data-bar-theme="slate" title="深黛蓝" style="background:linear-gradient(135deg,#0284c7,#334155)"></button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="host-only-media" id="music-host-controls">
@@ -413,6 +452,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
 </body>
 </html>

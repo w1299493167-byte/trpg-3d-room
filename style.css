@@ -778,17 +778,29 @@ body.dice-banned .formula-inline {
   gap: 12px;
 }
 
-/* Dark Obsidian Hero Now-Playing Card */
+/* Themeable Hero Now-Playing Card */
 .now-playing-card {
-  background: linear-gradient(145deg, #10141d 0%, #1d2433 100%);
-  color: #f8fafc;
-  border-radius: 15px;
-  padding: 14px 16px;
+  --mp-bg1: #0b2545;
+  --mp-bg2: #134074;
+  --mp-accent: #2dd4bf;
+  --mp-accent-ink: #042f2e;
+  --mp-text: #f8fafc;
+  --mp-sub: rgba(226, 232, 240, 0.78);
+  --mp-lyric: #ffffff;
+  --mp-panel: rgba(255, 255, 255, 0.09);
+  --mp-border: rgba(255, 255, 255, 0.14);
+  --mp-bar1: #38bdf8;
+  --mp-bar2: #2dd4bf;
+  background: linear-gradient(140deg, var(--mp-bg1) 0%, var(--mp-bg2) 100%);
+  color: var(--mp-text);
+  border-radius: 16px;
+  padding: 13px 15px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--mp-border);
+  transition: background 0.25s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .np-top {
@@ -798,18 +810,18 @@ body.dice-banned .formula-inline {
 }
 
 .np-cover {
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  background: linear-gradient(135deg, var(--mp-bar1), var(--mp-bar2));
   color: #ffffff;
-  font-size: 1.4rem;
+  font-size: 1.35rem;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
 }
 
 .np-cover.playing {
@@ -830,17 +842,17 @@ body.dice-banned .formula-inline {
 }
 
 .np-meta strong {
-  font-size: 1.02rem;
+  font-size: 1rem;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--mp-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .np-meta span {
-  font-size: 0.8rem;
-  color: rgba(226, 232, 240, 0.72);
+  font-size: 0.78rem;
+  color: var(--mp-sub);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -848,11 +860,11 @@ body.dice-banned .formula-inline {
 
 /* Bilingual / Chinese Lyrics Box */
 .np-lyrics-box {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: var(--mp-panel);
+  border: 1px solid var(--mp-border);
   border-radius: 11px;
-  padding: 9px 12px;
-  min-height: 54px;
+  padding: 8px 12px;
+  min-height: 50px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -863,15 +875,15 @@ body.dice-banned .formula-inline {
 
 .np-lyric-main {
   font-size: 0.94rem;
-  font-weight: 700;
-  color: #ffffff;
-  line-height: 1.35;
+  font-weight: 800;
+  color: var(--mp-lyric);
+  line-height: 1.32;
 }
 
 .np-lyric-sub {
-  font-size: 0.82rem;
-  color: #7dd3fc;
-  line-height: 1.3;
+  font-size: 0.8rem;
+  color: var(--mp-accent);
+  line-height: 1.28;
 }
 
 /* Interactive Progress Seek Bar */
@@ -883,8 +895,8 @@ body.dice-banned .formula-inline {
 
 .np-time {
   font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: rgba(226, 232, 240, 0.78);
+  font-size: 0.75rem;
+  color: var(--mp-sub);
   min-width: 38px;
   text-align: center;
 }
@@ -892,7 +904,7 @@ body.dice-banned .formula-inline {
 .np-seek {
   flex: 1;
   height: 6px;
-  accent-color: #38bdf8;
+  accent-color: var(--mp-accent);
   cursor: pointer;
 }
 
@@ -905,13 +917,13 @@ body.dice-banned .formula-inline {
 }
 
 .np-ctrl-btn {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 1rem;
+  border: 1px solid var(--mp-border);
+  background: var(--mp-panel);
+  color: var(--mp-text);
+  font-size: 0.95rem;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -920,21 +932,21 @@ body.dice-banned .formula-inline {
 }
 
 .np-ctrl-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
+  filter: brightness(1.15);
 }
 
 .np-play-btn {
-  height: 40px;
-  padding: 0 24px;
+  height: 38px;
+  padding: 0 22px;
   border-radius: 999px;
   border: none;
-  background: #ffffff;
-  color: #111111;
+  background: var(--mp-accent);
+  color: var(--mp-accent-ink);
   font-family: inherit;
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
   transition: transform 0.1s;
 }
 
@@ -944,9 +956,9 @@ body.dice-banned .formula-inline {
 }
 
 .np-chip {
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(255, 255, 255, 0.08);
-  color: #e2e8f0;
+  border: 1px solid var(--mp-border);
+  background: var(--mp-panel);
+  color: var(--mp-text);
   padding: 5px 11px;
   border-radius: 999px;
   font-family: inherit;
@@ -956,9 +968,60 @@ body.dice-banned .formula-inline {
 }
 
 .np-chip.active {
-  background: #38bdf8;
-  color: #082f49;
-  border-color: #38bdf8;
+  background: var(--mp-accent);
+  color: var(--mp-accent-ink);
+  border-color: var(--mp-accent);
+}
+
+/* Custom Theme / Lyrics / Equalizer Bar Color Swatches */
+.np-palette-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--mp-border);
+}
+
+.palette-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.palette-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--mp-sub);
+  white-space: nowrap;
+}
+
+.palette-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+
+.swatch-btn:hover {
+  transform: scale(1.18);
+}
+
+.swatch-btn.active {
+  transform: scale(1.2);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35), 0 0 8px var(--mp-accent);
 }
 
 .music-source-bar {
@@ -1062,6 +1125,8 @@ body.dice-banned .formula-inline {
 .ncm-track-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: 7px;
   max-height: 340px;
   overflow-y: auto;
@@ -1102,6 +1167,7 @@ body.dice-banned .formula-inline {
   gap: 10px;
   padding: 8px 11px;
   min-width: 0;
+  min-height: 48px;
   max-width: 100%;
   box-sizing: border-box;
   overflow: hidden;
@@ -1638,29 +1704,76 @@ body.hand-left .action-dock { left: 158px; right: auto; }
   .log-drawer {
     max-height: calc(100vh - 340px);
   }
+  .media-drawer.hidden,
+  .media-pane.hidden {
+    display: none !important;
+  }
   .media-drawer {
-    top: 96px;
-    right: 10px;
-    width: calc(100vw - 20px);
-    max-height: calc(100vh - 488px);
-    padding: 11px 12px 12px;
-    gap: 9px;
+    top: 52px;
+    bottom: 10px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    height: auto;
+    max-height: none;
+    padding: 12px 12px 14px;
+    gap: 8px;
+    z-index: 65;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .media-drawer .media-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+  }
+  .media-drawer .host-only-media {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .media-drawer .media-head,
+  .media-drawer .music-source-bar,
+  .media-drawer .ncm-search-row,
+  .media-drawer .ncm-playlist-bar,
+  .media-drawer .media-accordions {
+    flex: 0 0 auto;
   }
   .ncm-track-list {
     grid-template-columns: minmax(0, 1fr);
-    max-height: 150px;
+    grid-auto-rows: max-content;
+    align-content: start;
+    flex: 1 1 auto;
+    min-height: 260px;
+    max-height: none;
+    overflow-y: auto;
     overflow-x: hidden;
   }
   .guest-music-fab {
     top: 96px;
   }
   .now-playing-card {
-    padding: 11px 12px;
-    gap: 8px;
+    padding: 10px 11px;
+    gap: 7px;
+    flex: 0 0 auto;
   }
   .np-lyrics-box {
-    padding: 7px 9px;
-    min-height: 44px;
+    padding: 6px 9px;
+    min-height: 40px;
+  }
+  .np-palette-row {
+    gap: 5px 8px;
+    padding-top: 5px;
+  }
+  .swatch-btn {
+    width: 17px;
+    height: 17px;
   }
   .movement-dock,
   .action-dock {
