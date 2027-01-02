@@ -1023,11 +1023,11 @@
     interiorFill.position.set(0, 4.35, 0);
     scene.add(interiorFill);
 
-    const poolOverheadLight = new THREE.PointLight(0xffdfaa, 0, 15, 1.35);
+    const poolOverheadLight = new THREE.PointLight(0xffdfaa, 0, 12, 1.5);
     poolOverheadLight.position.set(7.4, 2.38, -1.6);
     scene.add(poolOverheadLight);
 
-    const poolSideLight = new THREE.PointLight(0xffc478, 0, 14, 1.35);
+    const poolSideLight = new THREE.PointLight(0xffc478, 0, 10, 1.55);
     poolSideLight.position.set(5.4, 2.7, -0.2);
     scene.add(poolSideLight);
 
@@ -1386,79 +1386,15 @@
 
     const islandMat = new THREE.MeshStandardMaterial({ color: 0x5c7c66, roughness: 0.95 });
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x867e75, roughness: 0.92 });
-    const rockDarkMat = new THREE.MeshStandardMaterial({ color: 0x67625c, roughness: 0.94 });
     [[-46, -85, 16, 11], [38, -94, 22, 14], [72, -72, 14, 9]].forEach(([ix, iz, ir, ih]) => {
       const isl = new THREE.Mesh(new THREE.ConeGeometry(ir, ih, 10), islandMat);
       isl.position.set(ix, ih * 0.35 - 0.5, iz);
       seasideGroup.add(isl);
     });
-
-    // --- Rolling Coastal Hills, Sand Dunes & Tropical Garden Turf Framing Sides & Back of Villa ---
-    const coastalHillMat1 = new THREE.MeshStandardMaterial({ color: 0x598c4a, roughness: 0.94 });
-    const coastalHillMat2 = new THREE.MeshStandardMaterial({ color: 0x48783e, roughness: 0.95 });
-    const coastalDuneMat  = new THREE.MeshStandardMaterial({ color: 0xe6d7b9, roughness: 0.96 });
-    const coastalTurfMat  = new THREE.MeshStandardMaterial({
-      color: 0x679a52, roughness: 0.94,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
-    });
-
-    // Soft rolling coastal hills & dunes behind (z > 25) and flanking (|x| > 24) the villa
-    [
-      // Rear backdrop hills (makes looking out back glass wall & backyard lush and enclosed)
-      [-26, 44, 24, 9.5, coastalHillMat1], [0, 48, 28, 11.2, coastalHillMat2], [28, 43, 25, 9.8, coastalHillMat1],
-      [-48, 34, 22, 8.2, coastalHillMat2], [48, 33, 23, 8.6, coastalHillMat2],
-      // Gentle grassy foothills closer to backyard (outside walkable inner yard)
-      [-18, 32, 13, 3.6, coastalHillMat1], [17, 33, 14, 3.8, coastalHillMat1], [1, 35, 16, 4.2, coastalHillMat2],
-      // Left & right flank dunes & hills
-      [-38, 10, 18, 5.8, coastalHillMat1], [-42, -8, 17, 4.8, coastalDuneMat], [-34, -18, 12, 2.5, coastalDuneMat],
-      [38, 12, 19, 6.0, coastalHillMat1],  [42, -7, 17, 4.6, coastalDuneMat],  [34, -17, 13, 2.6, coastalDuneMat]
-    ].forEach(([hx, hz, hr, hh, mat]) => {
-      const mound = new THREE.Mesh(new THREE.SphereGeometry(hr, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), mat);
-      mound.scale.set(1.15, hh / hr, 0.92);
-      mound.position.set(hx, -0.35, hz);
-      mound.receiveShadow = true;
-      seasideGroup.add(mound);
-    });
-
-    // Organic tropical lawn turf patches around the villa's sides & backyard
-    [
-      [-15.5, 1.5, 6.2, 11.5], [15.5, 1.5, 6.2, 11.5],
-      [0, 17.5, 17.5, 7.8], [-11.5, 14.5, 7.5, 6.5], [11.5, 14.5, 7.5, 6.5],
-      [-16.5, -10.5, 4.8, 5.2], [16.5, -10.5, 4.8, 5.2]
-    ].forEach(([gx, gz, rx, rz]) => {
-      const patch = new THREE.Mesh(new THREE.CircleGeometry(1, 20), coastalTurfMat);
-      patch.rotation.x = -Math.PI / 2;
-      patch.scale.set(rx, rz, 1);
-      patch.position.set(gx, -0.025, gz);
-      patch.receiveShadow = true;
-      seasideGroup.add(patch);
-    });
-
-    // Winding natural stepping-stone garden path around the sides & back of the villa
-    const gardenStoneMat = new THREE.MeshStandardMaterial({ color: 0xc4beb2, roughness: 0.9 });
-    [
-      [-12.8, -9.5], [-13.3, -7.2], [-13.6, -4.8], [-13.5, -2.2], [-13.8, 0.4], [-13.6, 3.0], [-13.3, 5.6], [-13.0, 8.2], [-12.6, 10.8],
-      [-10.4, 12.8], [-7.8, 13.6], [-5.2, 13.9], [-2.6, 13.8], [0, 13.7], [2.6, 13.8], [5.2, 13.9], [7.8, 13.6], [10.4, 12.8],
-      [12.6, 10.8], [13.1, 8.2], [13.5, 5.6], [13.6, 3.0], [13.5, 0.4], [13.4, -2.2], [13.5, -4.8], [13.2, -7.2], [12.8, -9.5]
-    ].forEach(([sx, sz], idx) => {
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.52 + (idx % 3) * 0.08, 0.58 + (idx % 3) * 0.08, 0.045, 7), gardenStoneMat);
-      st.position.set(sx, -0.012, sz);
-      st.rotation.y = idx * 0.9;
-      st.receiveShadow = true;
-      seasideGroup.add(st);
-    });
-
-    // Weathered Coastal Boulders & Backyard Garden Rock Clusters
-    [
-      [-16, -21, 1.8], [-19, -23, 2.5], [16, -20, 2.1], [21, -24, 2.7],
-      [-23, -15, 1.9], [24, -14, 2.0], [-21, 6, 1.7], [-22.5, 8.2, 1.2],
-      [21.5, 5.5, 1.8], [23, 7.8, 1.1], [-13.5, 19.5, 1.6], [-15.2, 20.8, 1.1],
-      [13.8, 19.2, 1.7], [15.5, 20.6, 1.2], [-6.5, 23.2, 1.5], [6.8, 22.8, 1.6]
-    ].forEach(([rx, rz, rs], idx) => {
-      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), idx % 3 === 0 ? rockDarkMat : rockMat);
-      b.position.set(rx, rs * 0.32 - 0.22, rz);
-      b.scale.set(1.25 + (idx % 3) * 0.12, 0.70, 1.08);
-      b.rotation.set(idx * 0.4, idx * 1.1, 0);
+    [[-16, -21, 1.8], [-19, -23, 2.5], [16, -20, 2.1], [21, -24, 2.7]].forEach(([rx, rz, rs]) => {
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), rockMat);
+      b.position.set(rx, rs * 0.35 - 0.2, rz);
+      b.scale.set(1.3, 0.75, 1.1);
       b.castShadow = true; b.receiveShadow = true;
       seasideGroup.add(b);
     });
@@ -1482,20 +1418,15 @@
     addSailboat(-28, -56, 1.1);
     addSailboat(22, -72, -0.8);
 
-    // --- Upgraded Lush Palm Trees (With Coconuts, Layered Fronds & Natural Lean Directions) ---
     const palms = [];
     const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6443, roughness: 0.9 });
     const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x4b9345, roughness: 0.78 });
-    const palmLeafLightMat = new THREE.MeshStandardMaterial({ color: 0x5ea94e, roughness: 0.76 });
-    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.85 });
-
-    function addPalmTree(px, pz, scale = 1, lean = 0.12, rotY = 0, baseY = -0.04) {
+    function addPalmTree(px, pz, scale = 1, lean = 0.12) {
       const pg = new THREE.Group();
-      pg.position.set(px, baseY, pz);
-      pg.rotation.y = rotY;
+      pg.position.set(px, -0.04, pz);
       const trunkGroup = new THREE.Group();
       for (let i = 0; i < 6; i++) {
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry((0.25 - i * 0.024) * scale, (0.30 - i * 0.024) * scale, 0.96 * scale, 7), palmTrunkMat);
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry((0.26 - i * 0.025) * scale, (0.3 - i * 0.025) * scale, 0.95 * scale, 7), palmTrunkMat);
         seg.position.set(Math.sin(i * 0.25) * lean * i * 0.45, (i + 0.5) * 0.85 * scale, 0);
         seg.rotation.z = -lean * 0.6;
         seg.castShadow = true;
@@ -1503,226 +1434,22 @@
       }
       const crown = new THREE.Group();
       crown.position.set(Math.sin(5 * 0.25) * lean * 2.2, 5.1 * scale, 0);
-      // 3 Coconuts tucked under the crown
-      for (let c = 0; c < 3; c++) {
-        const ca = (c * Math.PI * 2) / 3 + 0.4;
-        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.16 * scale, 7, 6), coconutMat);
-        nut.position.set(Math.cos(ca) * 0.22 * scale, -0.22 * scale, Math.sin(ca) * 0.22 * scale);
-        crown.add(nut);
-      }
-      // 7 Outer drooping fronds + 4 upper lush fronds
-      for (let f = 0; f < 7; f++) {
-        const a = (f * Math.PI * 2) / 7;
-        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.46 * scale, 2.75 * scale, 4), f % 2 === 0 ? palmLeafMat : palmLeafLightMat);
-        frond.rotation.z = Math.PI / 2.22;
-        frond.rotation.y = a;
-        frond.position.set(Math.cos(a) * 1.18 * scale, -0.18 * scale, Math.sin(a) * 1.18 * scale);
+      for (let f = 0; f < 6; f++) {
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.45 * scale, 2.5 * scale, 4), palmLeafMat);
+        frond.rotation.z = Math.PI / 2.3;
+        frond.rotation.y = (f * Math.PI * 2) / 6;
+        frond.position.set(Math.cos((f * Math.PI * 2) / 6) * 1.1 * scale, -0.15, Math.sin((f * Math.PI * 2) / 6) * 1.1 * scale);
         frond.castShadow = true;
         crown.add(frond);
-      }
-      for (let f = 0; f < 4; f++) {
-        const a = (f * Math.PI * 2) / 4 + 0.45;
-        const topFrond = new THREE.Mesh(new THREE.ConeGeometry(0.36 * scale, 1.95 * scale, 4), palmLeafLightMat);
-        topFrond.rotation.z = Math.PI / 3.1;
-        topFrond.rotation.y = a;
-        topFrond.position.set(Math.cos(a) * 0.78 * scale, 0.28 * scale, Math.sin(a) * 0.78 * scale);
-        crown.add(topFrond);
       }
       pg.add(trunkGroup, crown);
       seasideGroup.add(pg);
       palms.push({ crown, phase: Math.random() * 6 });
     }
-
-    // 32 Palm Trees Framing the Beach, Both Flanks, Backyard & Surrounding Coastal Hills
     [
-      // Beachfront flanks (clear of doorway & dock)
-      [-14, -17, 1.12, 0.16, 0.2],   [14, -16.5, 1.18, -0.14, -0.3],
-      [-21.5, -18.5, 1.25, 0.18, 0.6], [21, -18, 1.10, -0.16, -0.5],
-      [-28.5, -17.5, 1.05, 0.15, 0.1], [28.5, -18.5, 1.22, -0.15, -0.2],
-      // Left side of villa
-      [-16.2, -9.5, 1.05, 0.14, 0.8],  [-19.5, -3.5, 1.24, 0.12, -0.4],
-      [-16.0, 3.8, 1.02, 0.15, 1.2],   [-22.5, 7.5, 1.28, 0.11, 0.4],
-      [-16.5, 12.2, 1.12, 0.13, 1.7],  [-26.5, -6.5, 1.18, 0.14, 0.3],
-      [-28.5, 3.2, 1.32, 0.12, 0.9],
-      // Right side of villa
-      [16.2, -8.8, 1.15, -0.14, -0.7], [20.2, -2.0, 1.26, -0.13, 0.4],
-      [16.0, 4.8, 1.04, -0.15, -1.1],  [22.8, 8.8, 1.25, -0.12, -0.5],
-      [16.6, 13.0, 1.15, -0.12, -1.6], [27.0, -5.5, 1.20, -0.15, -0.2],
-      [28.5, 4.5, 1.30, -0.11, -0.8],
-      // Lush Backyard Grove (directly behind the villa so the south view is rich & full!)
-      [-11.2, 16.2, 1.18, 0.13, 2.4],  [-5.2, 19.8, 1.28, 0.11, 3.0],
-      [4.8, 19.5, 1.22, -0.12, -2.8],  [11.0, 16.4, 1.14, -0.14, -2.3],
-      [-15.2, 22.5, 1.32, 0.12, 2.1],  [15.4, 22.2, 1.26, -0.12, -2.0],
-      [-8.5, 25.8, 1.15, 0.14, 2.8],   [0.6, 26.8, 1.34, 0.09, 3.1],
-      [8.8, 25.5, 1.20, -0.13, -2.7],
-      // Elevated Palms on the Rear & Flank Foothills
-      [-23.5, 26.5, 1.35, 0.12, 2.2, 1.2], [23.0, 27.0, 1.32, -0.12, -2.2, 1.2],
-      [-31.5, 15.5, 1.28, 0.13, 1.4, 1.0], [32.0, 16.5, 1.30, -0.13, -1.4, 1.0]
-    ].forEach(([x, z, s, l, r, by]) => addPalmTree(x, z, s, l, r || 0, by !== undefined ? by : -0.04));
-
-    // --- Tropical Bushes, Ferns & Hibiscus Flowers Around Villa Walls, Rocks & Backyard ---
-    const bushDarkMat  = new THREE.MeshStandardMaterial({ color: 0x2f6b36, roughness: 0.88 });
-    const bushLightMat = new THREE.MeshStandardMaterial({ color: 0x458b43, roughness: 0.84 });
-    const flowerMats = [
-      new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.6 }),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.6 }),
-      new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.6 })
-    ];
-    function addTropicalBush(bx, bz, scale = 1, hasFlowers = true) {
-      const bg = new THREE.Group();
-      bg.position.set(bx, -0.03, bz);
-      for (let i = 0; i < 4; i++) {
-        const r = (0.42 + (i % 2) * 0.16) * scale;
-        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), i % 2 === 0 ? bushDarkMat : bushLightMat);
-        const a = (i * Math.PI * 2) / 4 + bx;
-        puff.position.set(Math.cos(a) * 0.34 * scale, r * 0.62, Math.sin(a) * 0.34 * scale);
-        puff.scale.set(1.15, 0.78, 1.1);
-        puff.castShadow = true; puff.receiveShadow = true;
-        bg.add(puff);
-      }
-      if (hasFlowers) {
-        const fm = flowerMats[Math.abs(Math.round(bx + bz)) % flowerMats.length];
-        for (let k = 0; k < 3; k++) {
-          const fl = new THREE.Mesh(new THREE.SphereGeometry(0.085 * scale, 6, 5), fm);
-          fl.position.set((k - 1) * 0.28 * scale, (0.52 + (k % 2) * 0.14) * scale, (k === 1 ? 0.22 : -0.15) * scale);
-          bg.add(fl);
-        }
-      }
-      seasideGroup.add(bg);
-    }
-    [
-      // Hug villa exterior walls gently (outside ±11.6)
-      [-12.1, -9.8, 1.0], [-12.2, -3.5, 1.15], [-12.1, 4.2, 1.05], [-12.0, 9.8, 1.1],
-      [12.1, -9.8, 1.05], [12.2, -3.2, 1.1],   [12.1, 4.6, 1.15],  [12.0, 9.8, 1.0],
-      [-8.5, 12.1, 1.15], [-3.2, 12.2, 0.95],  [3.4, 12.2, 0.95],  [8.6, 12.1, 1.15],
-      // Scattered around palms, boulders & backyard garden
-      [-16.8, -14.8, 1.2], [16.8, -14.5, 1.2], [-18.5, 1.5, 1.3], [18.5, 2.2, 1.25],
-      [-14.5, 16.5, 1.35], [14.5, 16.8, 1.3],  [-8.2, 20.5, 1.4], [8.5, 20.2, 1.35],
-      [-1.5, 23.8, 1.45],  [3.2, 24.0, 1.3],   [-20.5, 14.5, 1.4], [20.5, 14.8, 1.4]
-    ].forEach(([bx, bz, s], idx) => addTropicalBush(bx, bz, s, idx % 2 === 0));
-
-    // --- Backyard Cozy Stone Campfire Pit & Log Benches (Behind Villa at z = 16.6) ---
-    const campfireGroup = new THREE.Group();
-    campfireGroup.position.set(0, -0.02, 16.6);
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI * 2) / 10;
-      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), i % 2 === 0 ? rockMat : rockDarkMat);
-      stone.position.set(Math.cos(a) * 0.78, 0.12, Math.sin(a) * 0.78);
-      stone.scale.set(1.15, 0.72, 1.0);
-      stone.castShadow = true; stone.receiveShadow = true;
-      campfireGroup.add(stone);
-    }
-    for (let i = 0; i < 4; i++) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.92, 6), dockPilingMat);
-      log.position.set(0, 0.14, 0);
-      log.rotation.z = Math.PI / 2.6;
-      log.rotation.y = (i * Math.PI) / 4;
-      campfireGroup.add(log);
-    }
-    const fireEmberMat = new THREE.MeshStandardMaterial({ color: 0xff8c32, emissive: 0xff6214, emissiveIntensity: 0.4, roughness: 0.5 });
-    const fireCore = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.62, 7), fireEmberMat);
-    fireCore.position.y = 0.36;
-    const fireHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: fireflyGlowTex, color: 0xff9436, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
-    }));
-    fireHalo.position.y = 0.55; fireHalo.scale.set(3.4, 3.4, 1);
-    const firePool = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.8, 5.8),
-      new THREE.MeshBasicMaterial({
-        map: fireflyGlowTex, color: 0xff9e44, transparent: true, opacity: 0,
-        depthWrite: false, blending: THREE.AdditiveBlending,
-        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
-      })
-    );
-    firePool.rotation.x = -Math.PI / 2; firePool.position.y = 0.04;
-    campfireGroup.add(fireCore, fireHalo, firePool);
-    dockLanternMats.push(fireEmberMat);
-    dockLanternHalos.push(fireHalo);
-    dockLanternPools.push(firePool.material);
-
-    // 3 Rustic Log Benches curving around the backyard firepit
-    [[-2.4, 0.4, 0.45], [2.4, 0.4, -0.45], [0, 2.5, 0]].forEach(([bx, bz, rot]) => {
-      const bench = new THREE.Group();
-      const seatLog = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 1.85, 8), dockPlankMat);
-      seatLog.rotation.z = Math.PI / 2; seatLog.position.y = 0.34; seatLog.castShadow = true; seatLog.receiveShadow = true;
-      [-0.65, 0.65].forEach((sx) => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.30, 7), dockPilingMat);
-        leg.position.set(sx, 0.15, 0); leg.castShadow = true;
-        bench.add(leg);
-      });
-      bench.add(seatLog);
-      bench.position.set(bx, 0, bz);
-      bench.rotation.y = rot;
-      campfireGroup.add(bench);
-    });
-    seasideGroup.add(campfireGroup);
-
-    // --- Side-Yard Cozy Beach Hammock (Left Yard) & Surfboards (Right Beach) ---
-    const hammockGroup = new THREE.Group();
-    hammockGroup.position.set(-16.2, -0.02, -0.8);
-    [-1.45, 1.45].forEach((hz) => {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 1.75, 7), dockPilingMat);
-      post.position.set(0, 0.85, hz); post.rotation.x = hz > 0 ? 0.14 : -0.14; post.castShadow = true;
-      hammockGroup.add(post);
-    });
-    const hammockCloth = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.45, 2.5, 10, 1, true, 0, Math.PI),
-      new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: 0.88, side: THREE.DoubleSide })
-    );
-    hammockCloth.rotation.z = Math.PI / 2;
-    hammockCloth.rotation.y = Math.PI / 2;
-    hammockCloth.scale.set(1.0, 1.0, 0.52);
-    hammockCloth.position.set(0, 0.92, 0);
-    hammockGroup.add(hammockCloth);
-    seasideGroup.add(hammockGroup);
-
-    // Two Colorful Surfboards planted in the sand on the right beachfront
-    [
-      [15.4, -14.2, 0x2dd4bf, 0.16, -0.25],
-      [16.3, -13.8, 0xfb923c, -0.12, 0.18]
-    ].forEach(([sx, sz, col, rz, ry]) => {
-      const board = new THREE.Mesh(
-        new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.24, 1.5, 6, 10) : new THREE.CylinderGeometry(0.22, 0.20, 1.9, 10),
-        new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 })
-      );
-      board.scale.set(1.0, 1.0, 0.22);
-      board.position.set(sx, 0.92, sz);
-      board.rotation.set(0.08, ry, rz);
-      board.castShadow = true;
-      seasideGroup.add(board);
-    });
-
-    // --- 8 Warm Wooden Garden Path Lanterns Around Sides & Backyard (Auto-Glow at Dusk/Night!) ---
-    [
-      [-14.2, -10.5], [-14.4, 2.2], [-14.0, 12.2],
-      [-6.8, 14.8],   [6.8, 14.8],
-      [14.0, 12.2],   [14.4, 2.2],  [14.2, -10.5]
-    ].forEach(([lx, lz]) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), dockTrimMat);
-      post.position.set(lx, 0.44, lz); post.castShadow = true;
-      const gBulbMat = new THREE.MeshStandardMaterial({ color: 0xffefc2, emissive: 0xffb347, emissiveIntensity: 0.15, roughness: 0.25 });
-      const gBulb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.12), gBulbMat);
-      gBulb.position.set(lx, 1.0, lz);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.11, 4), dockPilingMat);
-      cap.rotation.y = Math.PI / 4; cap.position.set(lx, 1.14, lz);
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: fireflyGlowTex, color: 0xffbe55, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
-      }));
-      halo.position.set(lx, 1.0, lz); halo.scale.set(1.9, 1.9, 1);
-      const gPool = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.0, 3.0),
-        new THREE.MeshBasicMaterial({
-          map: fireflyGlowTex, color: 0xffb347, transparent: true, opacity: 0,
-          depthWrite: false, blending: THREE.AdditiveBlending,
-          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
-        })
-      );
-      gPool.rotation.x = -Math.PI / 2; gPool.position.set(lx, 0.012, lz);
-      seasideGroup.add(post, gBulb, cap, halo, gPool);
-      dockLanternMats.push(gBulbMat);
-      dockLanternHalos.push(halo);
-      dockLanternPools.push(gPool.material);
-    });
+      [-14, -17, 1.1, 0.16], [14, -16.5, 1.2, -0.14], [-18, -8, 1.0, 0.12],
+      [17, -7, 1.15, -0.15], [-16, 10, 1.05, 0.1], [16, 12, 1.15, -0.12]
+    ].forEach(([x, z, s, l]) => addPalmTree(x, z, s, l));
 
     // --- 2. FOREST MEADOW SCENERY (Lawn, Hills, Pond, Pine Trees, Stone Path) ---
     const forestLawn = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), new THREE.MeshStandardMaterial({ color: 0x6ca354, roughness: 0.95 }));
@@ -1745,9 +1472,16 @@
       st.receiveShadow = true;
       forestGroup.add(st);
     }
+    const pondBed = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.85, 3.85, 0.04, 22),
+      new THREE.MeshStandardMaterial({ color: 0x265466, roughness: 0.96 })
+    );
+    pondBed.position.set(11.5, -0.34, -22);
+    forestGroup.add(pondBed);
+
     const pondWater = new THREE.Mesh(
       new THREE.CylinderGeometry(3.8, 3.8, 0.04, 22),
-      new THREE.MeshStandardMaterial({ color: 0x5ab2cf, roughness: 0.15, metalness: 0.2 })
+      new THREE.MeshStandardMaterial({ color: 0x5ab2cf, roughness: 0.14, metalness: 0.18, transparent: true, opacity: 0.72 })
     );
     pondWater.position.set(11.5, -0.01, -22);
     forestGroup.add(pondWater);
@@ -2198,14 +1932,14 @@
       shade.position.set(0, 2.88, pz);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.014, 8, 24), brassMat);
       rim.rotation.x = Math.PI / 2; rim.position.set(0, 2.76, pz);
-      const pBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff8df, emissive: 0xffcf70, emissiveIntensity: 1.1, roughness: 0.2 });
+      const pBulbMat = new THREE.MeshStandardMaterial({ color: 0xffecc2, emissive: 0xffb347, emissiveIntensity: 0.65, roughness: 0.25 });
       const pBulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), pBulbMat);
       pBulb.position.set(0, 2.78, pz);
       const pHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: fireflyGlowTex, color: 0xffd788, transparent: true, opacity: 0.65, depthWrite: false, blending: THREE.AdditiveBlending
+        map: fireflyGlowTex, color: 0xffd788, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending
       }));
       pHalo.position.set(0, 2.72, pz);
-      pHalo.scale.set(2.5, 2.5, 1);
+      pHalo.scale.set(2.1, 2.1, 1);
       const coneMat = new THREE.MeshBasicMaterial({
         color: 0xffd896, transparent: true, opacity: 0, depthWrite: false,
         blending: THREE.AdditiveBlending, side: THREE.DoubleSide
@@ -2214,12 +1948,12 @@
       cone.position.set(0, 1.84, pz);
       poolPendant.add(shade, rim, pBulb, pHalo, cone);
       villaLightEmissives.push(pBulbMat);
-      villaLightHalos.push({ sprite: pHalo, baseOp: 0.68 });
-      villaWarmPools.push({ mat: coneMat, baseOp: 0.095 });
+      villaLightHalos.push({ sprite: pHalo, baseOp: 0.36 });
+      villaWarmPools.push({ mat: coneMat, baseOp: 0.04 });
     });
     ceilingGroup.add(poolPendant);
 
-    // Soft Additive Warm Light Pools (v26 Cozy Warm Night Glow on Floor, Tables & Open Oceanfront Porch)
+    // Soft Additive Warm Light Pools (Cozy Warm Night Glow on Floor, Tables & Open Oceanfront Porch)
     function addWarmGlowPool(x, y, z, w, h, colorHex, baseOp) {
       const mat = new THREE.MeshBasicMaterial({
         map: fireflyGlowTex, color: colorHex, transparent: true, opacity: 0,
@@ -2235,7 +1969,7 @@
     }
     addWarmGlowPool(0, 0.025, 0, 11.5, 11.5, 0xffc675, 0.24);             // Center living room warm floor pool
     addWarmGlowPool(0, TABLE_TOP_Y + 0.012, 0, 5.4, 5.4, 0xffd899, 0.20); // Gaming table felt warm glow
-    addWarmGlowPool(7.4, 0.865, -1.6, 2.3, 4.1, 0xffe0a3, 0.16);          // Pool table baize warm glow
+    addWarmGlowPool(7.4, 0.865, -1.6, 2.3, 4.1, 0xffe0a3, 0.06);          // Pool table baize gentle glow
     addWarmGlowPool(-7.3, 0.025, 0.4, 6.8, 6.8, 0xffb866, 0.24);          // Lounge sofa & floor lamp cozy pool
     addWarmGlowPool(0, 0.148, -13.1, 9.6, 6.2, 0xffbe6e, 0.22);           // Warm amber glow spilling onto terrace deck
 
@@ -2243,8 +1977,8 @@
       const on = Boolean(state.villaLightsOn);
       const boost = 1 + nightFactor * 1.65;
       interiorFill.intensity = on ? (0.68 + nightFactor * 2.15) : 0.0;
-      poolOverheadLight.intensity = on ? (0.55 + nightFactor * 2.65) : 0.0;
-      poolSideLight.intensity = on ? (0.35 + nightFactor * 1.45) : 0.0;
+      poolOverheadLight.intensity = on ? (0.24 + nightFactor * 0.88) : 0.0;
+      poolSideLight.intensity = on ? (0.14 + nightFactor * 0.48) : 0.0;
       loungeLampLight.intensity = on ? (0.20 + nightFactor * 1.65) : 0.0;
       villaLightEmissives.forEach((m) => {
         m.emissiveIntensity = on ? (0.85 * boost) : 0.0;
@@ -5169,8 +4903,94 @@
     // GLTF model loader cache (uses THREE.GLTFLoader + THREE.SkeletonUtils for independent per-fish animations)
     const fishGltfLoader = (typeof THREE.GLTFLoader === 'function') ? new THREE.GLTFLoader() : null;
     const fishGltfCache = new Map();
-    // Nose-axis yaw corrections (verified against Quaternius Armature orientation: +Y -> -Z after -90° X)
-    const FISH_PACK_YAW = { fish: Math.PI, cute: Math.PI };
+    // All 28 Quaternius GLBs naturally face +Z after Armature -90° X transform
+    const FISH_PACK_YAW = { fish: 0, cute: 0 };
+
+    // Position-welded smooth normal averaging: eliminates low-poly faceting while keeping UVs & SkinnedMesh rigging intact
+    function smoothFishGeometryNormals(geo) {
+      const pos = geo && geo.attributes && geo.attributes.position;
+      if (!pos || pos.count < 3) return;
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      const norm = geo.attributes.normal;
+      const idx = geo.index;
+      const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+      const bucket = new Map();
+      const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+      const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+
+      function keyAt(i) {
+        return `${Math.round(pos.getX(i) * 1e5)}_${Math.round(pos.getY(i) * 1e5)}_${Math.round(pos.getZ(i) * 1e5)}`;
+      }
+      function addNormal(i, nVec) {
+        const k = keyAt(i);
+        let acc = bucket.get(k);
+        if (!acc) { acc = [0, 0, 0]; bucket.set(k, acc); }
+        acc[0] += nVec.x; acc[1] += nVec.y; acc[2] += nVec.z;
+      }
+
+      for (let t = 0; t < triCount; t++) {
+        const i0 = idx ? idx.getX(t * 3) : t * 3;
+        const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+        v0.fromBufferAttribute(pos, i0);
+        v1.fromBufferAttribute(pos, i1);
+        v2.fromBufferAttribute(pos, i2);
+        e1.subVectors(v1, v0);
+        e2.subVectors(v2, v0);
+        fn.crossVectors(e1, e2); // Area-weighted normal for cleanest organic smoothing
+        addNormal(i0, fn);
+        addNormal(i1, fn);
+        addNormal(i2, fn);
+      }
+
+      for (let i = 0; i < pos.count; i++) {
+        const acc = bucket.get(keyAt(i));
+        if (acc) {
+          const len = Math.hypot(acc[0], acc[1], acc[2]) || 1;
+          norm.setXYZ(i, acc[0] / len, acc[1] / len, acc[2] / len);
+        }
+      }
+      norm.needsUpdate = true;
+    }
+
+    function enhanceFishTemplateOnce(sceneRoot) {
+      const processedMats = new Set();
+      sceneRoot.traverse((obj) => {
+        if ((obj.isMesh || obj.isSkinnedMesh) && obj.geometry) {
+          smoothFishGeometryNormals(obj.geometry);
+          const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+          mats.forEach((mat) => {
+            if (!mat || processedMats.has(mat)) return;
+            processedMats.add(mat);
+            const mName = (mat.name || '').toLowerCase();
+            if (mName.includes('eye')) {
+              mat.roughness = 0.12;
+              mat.metalness = 0.05;
+              mat.flatShading = false;
+              mat.needsUpdate = true;
+              return;
+            }
+            mat.flatShading = false;
+            mat.roughness = 0.16;
+            mat.metalness = 0.08;
+            if (typeof oceanEnvTex !== 'undefined' && oceanEnvTex) {
+              mat.envMap = oceanEnvTex;
+              mat.envMapIntensity = 1.45;
+            }
+            if (mat.color) {
+              // Brighten aquatic colors cleanly so fish pop vividly both underwater & on land
+              mat.color.offsetHSL(0, 0.07, 0.13);
+              mat.color.lerp(new THREE.Color(0xffffff), 0.10);
+              if (mat.emissive) {
+                mat.emissive.copy(mat.color).multiplyScalar(0.32);
+                mat.emissiveIntensity = 1.0;
+              }
+            }
+            mat.needsUpdate = true;
+          });
+        }
+      });
+    }
 
     function loadFishGltf(speciesId, cb) {
       const sp = getSpecies(speciesId);
@@ -5182,22 +5002,58 @@
         else if (rec.status === 'loading') rec.waiters.push(cb);
         return;
       }
-      rec = { status: 'loading', gltf: null, waiters: [cb] };
+      rec = { status: 'loading', gltf: null, waiters: [cb], retried: false };
       fishGltfCache.set(key, rec);
-      fishGltfLoader.load(
-        `models/fish/${sp.glb}`,
-        (gltf) => {
-          rec.status = 'loaded';
-          rec.gltf = gltf;
-          const waiters = rec.waiters.splice(0, rec.waiters.length);
-          waiters.forEach((fn) => { try { fn(gltf, sp); } catch (_) {} });
-        },
-        undefined,
-        () => {
-          rec.status = 'error';
-          rec.waiters.length = 0;
+      const attemptLoad = () => {
+        fishGltfLoader.load(
+          `models/fish/${sp.glb}`,
+          (gltf) => {
+            try { enhanceFishTemplateOnce(gltf.scene); } catch (_) {}
+            rec.status = 'loaded';
+            rec.gltf = gltf;
+            const waiters = rec.waiters.splice(0, rec.waiters.length);
+            waiters.forEach((fn) => { try { fn(gltf, sp); } catch (_) {} });
+          },
+          undefined,
+          () => {
+            if (!rec.retried) {
+              rec.retried = true;
+              setTimeout(attemptLoad, 600);
+              return;
+            }
+            rec.status = 'error';
+            rec.waiters.length = 0;
+          }
+        );
+      };
+      attemptLoad();
+    }
+
+    function computeExactFishBounds(rootObj) {
+      rootObj.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      const v = new THREE.Vector3();
+      rootObj.traverse((obj) => {
+        if (!(obj.isMesh || obj.isSkinnedMesh) || !obj.geometry || !obj.geometry.attributes.position) return;
+        const pos = obj.geometry.attributes.position;
+        if (obj.isSkinnedMesh && typeof obj.boneTransform === 'function') {
+          if (obj.skeleton) obj.skeleton.update();
+          for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i);
+            obj.boneTransform(i, v);
+            v.applyMatrix4(obj.matrixWorld);
+            box.expandByPoint(v);
+          }
+        } else {
+          for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i);
+            v.applyMatrix4(obj.matrixWorld);
+            box.expandByPoint(v);
+          }
         }
-      );
+      });
+      if (box.isEmpty()) box.setFromObject(rootObj);
+      return box;
     }
 
     function buildGltfFishInstance(gltf, sp, extraScale) {
@@ -5210,41 +5066,12 @@
         if (obj.isMesh || obj.isSkinnedMesh) {
           obj.castShadow = true;
           obj.receiveShadow = false;
-          if (obj.material) {
-            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-            mats.forEach((mat) => {
-              if ('roughness' in mat) mat.roughness = Math.min(0.65, Math.max(0.28, mat.roughness ?? 0.45));
-              if ('metalness' in mat) mat.metalness = Math.min(0.22, mat.metalness ?? 0.08);
-            });
-          }
           // Prevent SkinnedMesh frustum culling pop when bone anim moves beyond initial bbox
           if (obj.isSkinnedMesh) obj.frustumCulled = false;
         }
       });
 
       wrapper.add(rawClone);
-      wrapper.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(rawClone);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-
-      // Rotate so the longest horizontal axis aligns with Z
-      const yawFix = (size.x > size.z * 1.15 ? Math.PI * 0.5 : 0) + (FISH_PACK_YAW[sp.pack] || 0);
-      const pivot = new THREE.Group();
-      rawClone.position.set(-center.x, -center.y, -center.z);
-      pivot.add(rawClone);
-      pivot.rotation.y = yawFix;
-
-      const maxHoriz = Math.max(size.x, size.z, 0.001);
-      const targetLen = (sp.glbLen || 0.72) * extraScale;
-      const normScale = targetLen / maxHoriz;
-      pivot.scale.setScalar(normScale);
-
-      const finalGroup = new THREE.Group();
-      finalGroup.add(pivot);
-
       let mixer = null;
       const actions = {};
       if (Array.isArray(gltf.animations) && gltf.animations.length > 0) {
@@ -5262,17 +5089,42 @@
         if (!actions.swim) actions.swim = actions.fast || mixer.clipAction(gltf.animations[0]);
         if (!actions.flop) actions.flop = actions.swim;
         if (actions.swim) actions.swim.play();
+        mixer.update(0);
       }
 
+      const box = computeExactFishBounds(rawClone);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      // Rotate yaw only if pack override requires it (0 = already faces +Z nose-forward)
+      const yawFix = FISH_PACK_YAW[sp.pack] || 0;
+      const pivot = new THREE.Group();
+      rawClone.position.set(-center.x, -center.y, -center.z);
+      pivot.add(rawClone);
+      pivot.rotation.y = yawFix;
+
+      const maxHoriz = Math.max(size.z, size.x, 0.001);
+      const targetLen = (sp.glbLen || 0.72) * extraScale;
+      const normScale = targetLen / maxHoriz;
+      pivot.scale.setScalar(normScale);
+
+      const finalGroup = new THREE.Group();
+      finalGroup.add(pivot);
+
       const scaledHeight = Math.max(0.18, size.y * normScale);
-      const scaledWidth = Math.max(0.18, Math.min(size.x, size.z) * normScale);
+      const scaledWidth = Math.max(0.18, size.x * normScale);
+      // When lying on its side on land (rotation.z = Math.PI/2), vertical half-thickness is scaledWidth * 0.5 + fin/flop margin
+      const sideGroundOffset = Math.max(0.18, scaledWidth * 0.5) + 0.08;
       return {
         node: finalGroup,
         mixer,
         actions,
         activeKey: 'swim',
         radius: Math.max(0.20, Math.min(1.15, Math.max(scaledHeight, scaledWidth) * 0.45)),
-        halfHeight: Math.max(0.12, Math.min(0.85, scaledHeight * 0.45))
+        halfHeight: Math.max(0.14, Math.min(0.95, scaledHeight * 0.5)),
+        sideGroundOffset
       };
     }
 
@@ -5280,10 +5132,9 @@
       const sp = getSpecies(speciesId);
       const root = new THREE.Group();
       const placeholder = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: sp.body, roughness: 0.36, metalness: 0.14 });
-      const bellyMat = new THREE.MeshStandardMaterial({ color: sp.belly, roughness: 0.45, metalness: 0.06 });
-      const finMat = new THREE.MeshStandardMaterial({ color: sp.fin, roughness: 0.45, side: THREE.DoubleSide });
-      const stripeMat = new THREE.MeshStandardMaterial({ color: sp.stripe, roughness: 0.42 });
+      const bodyMat = new THREE.MeshStandardMaterial({ color: sp.body, roughness: 0.22, metalness: 0.08, emissive: sp.body, emissiveIntensity: 0.22 });
+      const bellyMat = new THREE.MeshStandardMaterial({ color: sp.belly, roughness: 0.28, metalness: 0.06, emissive: sp.belly, emissiveIntensity: 0.18 });
+      const finMat = new THREE.MeshStandardMaterial({ color: sp.fin, roughness: 0.28, side: THREE.DoubleSide, emissive: sp.fin, emissiveIntensity: 0.18 });
       const eyeWMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const eyePMat = new THREE.MeshBasicMaterial({ color: 0x090b10 });
 
@@ -5310,7 +5161,7 @@
         midPivot.add(tailPivot);
         placeholder.add(midPivot);
       } else if (sp.shape === 'manta') {
-        const glowMat = new THREE.MeshStandardMaterial({ color: sp.body, emissive: 0x1d4ed8, emissiveIntensity: 0.3, roughness: 0.3 });
+        const glowMat = new THREE.MeshStandardMaterial({ color: sp.body, emissive: 0x1d4ed8, emissiveIntensity: 0.35, roughness: 0.22 });
         const core = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), glowMat);
         core.scale.set(1.25, 0.36, 1.55);
         placeholder.add(core);
@@ -5358,6 +5209,7 @@
         glbInst: null,
         radius: Math.max(0.20, Math.min(0.95, 0.30 * phScale)),
         halfHeight: Math.max(0.14, Math.min(0.65, 0.20 * phScale)),
+        sideGroundOffset: Math.max(0.20, Math.min(0.75, 0.24 * phScale)),
         lastAnimTime: null,
         animate(t, mode) {
           if (handle.glbInst && handle.glbInst.mixer) {
@@ -5404,18 +5256,19 @@
         handle.isGlb = true;
         handle.radius = inst.radius;
         handle.halfHeight = inst.halfHeight;
+        handle.sideGroundOffset = inst.sideGroundOffset;
       });
 
       return handle;
     }
 
-    // --- Ambient Cruising Sea Fish (Visible to ALL Players off the Dock, incl. Giant Great White Shark!) ---
+    // --- Naturally Spawning & Synchronized Water Fish (Seaside Giants + Reef Schools + Pond Fish) ---
     const ambientSeaFishGroup = new THREE.Group();
     seasideGroup.add(ambientSeaFishGroup);
     const AMBIENT_FISH_CONFIGS = [
       // Giant Great White Shark cruising right past the wooden fishing dock (dorsal fin breaches -0.34 surface!)
       { id: 'shark',          scale: 1.32, cx: 4.5,  cz: -41.5, rx: 14.5, rz: 4.2,  y: -1.04, speed: 0.24, phase: 0.0,  bob: 0.08, finBreach: true },
-      // Giant Blue Whale gliding cleanly beneath the outer waves (back just below surface)
+      // Giant Blue Whale gliding cleanly beneath the outer waves
       { id: 'whale',          scale: 1.35, cx: -6.0, cz: -55.0, rx: 24.0, rz: 6.5,  y: -1.78, speed: 0.14, phase: 1.4,  bob: 0.14 },
       // Deep-sea Goblin Shark patrolling west flank
       { id: 'goblin_shark',   scale: 1.05, cx: -14.0,cz: -44.5, rx: 11.0, rz: 4.0,  y: -1.32, speed: 0.22, phase: 3.1,  bob: 0.10 },
@@ -5425,22 +5278,67 @@
       { id: 'dolphin',        scale: 1.00, cx: -1.5, cz: -36.8, rx: 9.0,  rz: 3.2,  y: -0.96, speed: 0.36, phase: 0.8,  bob: 0.14, leap: true },
       // Swordfish & Tuna cruising mid-sea
       { id: 'swordfish',      scale: 0.95, cx: 16.0, cz: -45.5, rx: 10.5, rz: 3.8,  y: -1.18, speed: 0.34, phase: 4.2,  bob: 0.08 },
-      { id: 'tuna',           scale: 0.92, cx: -7.5, cz: -39.5, rx: 7.5,  rz: 2.8,  y: -1.16, speed: 0.42, phase: 5.0,  bob: 0.07 },
-      // Colorful tropical reef school swimming clearly in the shallows around the dock pilings
-      { id: 'clownfish',      scale: 1.15, cx: 3.2,  cz: -31.0, rx: 2.4,  rz: 1.8,  y: -0.78, speed: 0.55, phase: 0.4,  bob: 0.05 },
-      { id: 'bluetang',       scale: 1.10, cx: 7.6,  cz: -32.2, rx: 2.8,  rz: 2.0,  y: -0.82, speed: 0.48, phase: 1.9,  bob: 0.06 },
-      { id: 'yellowtang',     scale: 1.10, cx: 2.0,  cz: -34.2, rx: 2.6,  rz: 1.7,  y: -0.84, speed: 0.52, phase: 3.6,  bob: 0.05 },
-      { id: 'butterflyfish',  scale: 1.10, cx: 8.8,  cz: -34.8, rx: 3.0,  rz: 2.2,  y: -0.86, speed: 0.46, phase: 2.7,  bob: 0.05 },
-      { id: 'moorish_idol',   scale: 1.10, cx: 4.8,  cz: -37.2, rx: 3.2,  rz: 2.0,  y: -0.92, speed: 0.44, phase: 4.8,  bob: 0.06 },
-      { id: 'parrotfish',     scale: 1.05, cx: 0.2,  cz: -30.5, rx: 3.4,  rz: 2.1,  y: -0.82, speed: 0.40, phase: 1.1,  bob: 0.05 },
-      { id: 'lionfish',       scale: 1.05, cx: 10.5, cz: -31.8, rx: 2.8,  rz: 1.9,  y: -0.88, speed: 0.30, phase: 5.5,  bob: 0.05 },
-      { id: 'koi',            scale: 1.05, cx: 6.2,  cz: -29.8, rx: 2.2,  rz: 1.4,  y: -0.74, speed: 0.46, phase: 0.9,  bob: 0.05 }
+      { id: 'tuna',           scale: 0.92, cx: -7.5, cz: -39.5, rx: 7.5,  rz: 2.8,  y: -1.16, speed: 0.42, phase: 5.0,  bob: 0.07 }
     ];
     const ambientSeaFish = AMBIENT_FISH_CONFIGS.map((cfg) => {
       const model = createFishModel(cfg.id, cfg.scale);
       ambientSeaFishGroup.add(model.mesh);
       return { cfg, model };
     });
+
+    // Dynamic Natural Water Fish Spawner (fish spawn naturally in ocean & forest pond, roam organically, and can inspect/approach fishing hooks)
+    const naturalWaterFish = [];
+    const REEF_AND_SEA_POOL = ['clownfish', 'bluetang', 'yellowtang', 'butterflyfish', 'moorish_idol', 'parrotfish', 'lionfish', 'black_lionfish', 'koi', 'snapper', 'puffer', 'goldfish', 'mandarin', 'cowfish', 'grouper', 'betta', 'tetra', 'tuna'];
+    const POND_SPECIES_POOL = ['koi', 'goldfish', 'betta', 'tetra', 'clownfish', 'puffer'];
+
+    function spawnNaturalWaterFish(mapType = 'seaside', nearPos = null) {
+      const isForest = mapType === 'forest';
+      const pool = isForest ? POND_SPECIES_POOL : REEF_AND_SEA_POOL;
+      const speciesId = pool[Math.floor(Math.random() * pool.length)];
+      const scale = isForest ? (0.58 + Math.random() * 0.22) : (0.92 + Math.random() * 0.32);
+      const model = createFishModel(speciesId, scale);
+      let x, y, z;
+      if (isForest) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 0.6 + Math.random() * 2.2;
+        x = 11.5 + Math.cos(ang) * dist;
+        z = -22 + Math.sin(ang) * dist;
+        y = -0.14;
+      } else if (nearPos) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 4.2 + Math.random() * 3.4;
+        x = nearPos.x + Math.cos(ang) * dist;
+        z = Math.min(getShoreLineZ(x) - 1.6, nearPos.z + Math.sin(ang) * dist);
+        y = -0.78 - Math.random() * 0.35;
+      } else {
+        x = -20 + Math.random() * 40;
+        z = -28.5 - Math.random() * 22;
+        y = -0.72 - Math.random() * 0.48;
+      }
+      model.mesh.position.set(x, y, z);
+      model.mesh.scale.setScalar(0.08);
+      (isForest ? forestGroup : ambientSeaFishGroup).add(model.mesh);
+      const heading = Math.random() * Math.PI * 2;
+      const rec = {
+        mapType,
+        speciesId,
+        model,
+        x, y, z,
+        targetX: x + Math.cos(heading) * 4,
+        targetZ: z + Math.sin(heading) * 4,
+        heading,
+        speed: isForest ? (0.55 + Math.random() * 0.35) : (0.85 + Math.random() * 0.65),
+        wanderTimer: 2 + Math.random() * 4,
+        age: 0,
+        maxAge: 28 + Math.random() * 24,
+        engaged: false
+      };
+      naturalWaterFish.push(rec);
+      return rec;
+    }
+
+    for (let i = 0; i < 14; i++) spawnNaturalWaterFish('seaside');
+    for (let i = 0; i < 5; i++) spawnNaturalWaterFish('forest');
 
 
     // --- 3D Fishing Rod, Line, Bobber & MC Bubble Trail ---
@@ -5501,16 +5399,33 @@
       bobberPos: new THREE.Vector3(),
       waitTimer: 0,
       approachTimer: 0,
+      approachDur: 2.2,
       approachStart: new THREE.Vector3(),
       bubbleTick: 0,
       biteTimer: 0,
       waterY: -0.34,
-      deepBonus: false
+      deepBonus: false,
+      hookFish: null,
+      pendingEntry: null,
+      willCommit: true,
+      teaseCount: 0
     };
 
+    const escapingFish = [];
     let heldFish = null;
     const worldFish = [];
     const flyingFish = [];
+
+    function releaseHookFishToSwimAway() {
+      if (!fishState.hookFish) return;
+      const hf = fishState.hookFish;
+      fishState.hookFish = null;
+      const p = hf.model.mesh.position;
+      const dx = p.x - fishState.bobberPos.x;
+      const dz = p.z - fishState.bobberPos.z;
+      const dir = new THREE.Vector3(Math.abs(dx) < 0.05 ? (Math.random() - 0.5) : dx, 0, Math.abs(dz) < 0.05 ? -1 : dz).normalize();
+      escapingFish.push({ model: hf.model, dir, age: 0, dur: 2.4 });
+    }
 
     function saveFishBasket() {
       try { localStorage.setItem('trpg3d_fish_basket', JSON.stringify(state.fishBasket.slice(0, 60))); } catch (_) {}
@@ -5755,7 +5670,9 @@
     }
 
     function stowFishingAll(silent = false) {
+      releaseHookFishToSwimAway();
       fishState.phase = 'idle';
+      fishState.pendingEntry = null;
       state.fishingActive = false;
       rodGroup.visible = false;
       bobberGroup.visible = false;
@@ -5767,6 +5684,7 @@
     }
 
     function castFishingLine() {
+      releaseHookFishToSwimAway();
       const fwdX = -Math.sin(state.yaw);
       const fwdZ = -Math.cos(state.yaw);
       let landX = 0, landZ = 0, found = false;
@@ -5789,9 +5707,11 @@
       fishState.waterY = waterY;
       fishState.deepBonus = state.currentMap === 'seaside' && landZ < -31.0;
       fishState.phase = 'cast';
-      fishState.waitTimer = (fishState.deepBonus ? 5.8 : 6.8) + Math.random() * 6.8;
+      fishState.waitTimer = (fishState.deepBonus ? 2.2 : 2.8) + Math.random() * 2.8;
       fishState.approachTimer = 0;
       fishState.biteTimer = 0;
+      fishState.pendingEntry = null;
+      fishState.teaseCount = 0;
       bobberGroup.position.copy(fishState.bobberPos);
       bobberGroup.visible = true;
       fishingLine.visible = true;
@@ -5804,7 +5724,49 @@
           spawnWaterSplash(landX, waterY + 0.05, landZ, 7, false);
         }
       }, 140);
-      updateFishStatusUI(fishState.deepBonus ? '深水区已抛杆 · 静候大鱼靠近...' : '已抛杆 · 静候鱼儿靠近...');
+      updateFishStatusUI(fishState.deepBonus ? '深水区已抛杆 · 水中鱼儿正在聚拢...' : '已抛杆 · 水中鱼儿概率游近中...');
+    }
+
+    function startHookApproach(bp) {
+      releaseHookFishToSwimAway();
+      const entry = pickRandomFish(fishState.deepBonus);
+      const sp = getSpecies(entry.speciesId);
+      const sizeRatio = Math.max(0.85, Math.min(1.20, entry.lengthCm / ((sp.minCm + sp.maxCm) * 0.5)));
+      const isForest = state.currentMap === 'forest';
+      const fishScale = isForest ? Math.min(0.85, sizeRatio) : sizeRatio;
+      const model = createFishModel(entry.speciesId, fishScale);
+
+      let sx = bp.x, sz = bp.z;
+      if (isForest) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = 1.8 + Math.random() * 1.4;
+        sx = 11.5 + Math.cos(ang) * r;
+        sz = -22 + Math.sin(ang) * r;
+      } else {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 4.5 + Math.random() * 3.0;
+        sx = bp.x + Math.cos(ang) * dist;
+        sz = Math.min(getShoreLineZ(sx) - 1.5, bp.z + Math.sin(ang) * dist);
+      }
+      const sy = isForest ? -0.18 : (fishState.waterY - (sp.glbLen > 2.5 ? 0.55 : 0.36));
+      model.mesh.position.set(sx, sy, sz);
+      scene.add(model.mesh);
+
+      // Probabilistic commit (72% bites hook; 28% teases/inspects then swims away, max 1 tease before guaranteed commit)
+      const willCommit = fishState.teaseCount >= 1 || Math.random() < 0.72;
+      if (!willCommit) fishState.teaseCount += 1;
+      const dur = willCommit ? (2.1 + Math.random() * 1.1) : (1.9 + Math.random() * 0.8);
+
+      fishState.hookFish = { entry, model, startX: sx, startY: sy, startZ: sz, yaw: Math.atan2(bp.x - sx, bp.z - sz) };
+      fishState.pendingEntry = entry;
+      fishState.willCommit = willCommit;
+      fishState.approachDur = dur;
+      fishState.approachTimer = dur;
+      fishState.approachStart.set(sx, sy, sz);
+      fishState.bubbleTick = 0;
+      fishState.phase = 'approaching';
+      const bigLabel = (sp.rarity === '传说' || sp.rarity === '史诗') ? '巨物鱼影' : '鱼儿';
+      updateFishStatusUI(`水下有${bigLabel}正在游向鱼钩...`);
     }
 
     function handleFishingAction() {
@@ -5824,11 +5786,16 @@
         return;
       }
       if (fishState.phase === 'biting') {
-        const entry = pickRandomFish(fishState.deepBonus);
+        const entry = fishState.pendingEntry || pickRandomFish(fishState.deepBonus);
         const startPos = fishState.bobberPos.clone();
         const sp = getSpecies(entry.speciesId);
+        if (fishState.hookFish) {
+          scene.remove(fishState.hookFish.model.mesh);
+          fishState.hookFish = null;
+        }
+        fishState.pendingEntry = null;
         SFX.playFish('catch');
-        spawnWaterSplash(startPos.x, startPos.y + 0.06, startPos.z, sp.id === 'shark' ? 22 : 12, true);
+        spawnWaterSplash(startPos.x, startPos.y + 0.06, startPos.z, (sp.id === 'shark' || sp.id === 'whale') ? 24 : 12, true);
 
         fishState.phase = 'equipped';
         bobberGroup.visible = false;
@@ -5837,14 +5804,21 @@
         updateFishStatusUI('');
         if (el.btnFishAction) el.btnFishAction.classList.remove('fish-bite');
 
-        const leapModel = createFishModel(entry.speciesId, 1.0);
+        const leapRatio = Math.max(0.85, Math.min(1.22, entry.lengthCm / ((sp.minCm + sp.maxCm) * 0.5)));
+        const leapModel = createFishModel(entry.speciesId, leapRatio);
         leapModel.mesh.position.copy(startPos);
         scene.add(leapModel.mesh);
         flyingFish.push({ entry, model: leapModel, start: startPos, age: 0, dur: 0.72 });
         broadcastMessage({ type: 'fish_catch', senderId: clientId, playerName: state.playerName, entry });
         showToast(`钓到了【${entry.rarity}】${entry.name} (${entry.lengthCm}cm · ${entry.weightKg}kg)！`);
+        // Naturally spawn a replacement fish in water to replenish ecosystem
+        if (naturalWaterFish.length < 22) {
+          spawnNaturalWaterFish(state.currentMap === 'forest' ? 'forest' : 'seaside');
+        }
         return;
       }
+      releaseHookFishToSwimAway();
+      fishState.pendingEntry = null;
       fishState.phase = 'equipped';
       bobberGroup.visible = false;
       fishingLine.visible = false;
@@ -5882,38 +5856,72 @@
           if (fishState.phase === 'cast') {
             fishState.waitTimer -= dt;
             if (fishState.waitTimer <= 0) {
-              fishState.phase = 'approaching';
-              fishState.approachTimer = 1.65;
-              const ang = Math.random() * Math.PI * 2;
-              fishState.approachStart.set(bp.x + Math.cos(ang) * 2.8, fishState.waterY + 0.03, bp.z + Math.sin(ang) * 2.8);
-              fishState.bubbleTick = 0;
-              updateFishStatusUI('水面有气泡游向浮标...');
+              // Probabilistic trigger: 78% chance a fish takes notice right now, otherwise brief extra wait
+              if (Math.random() < 0.78 || fishState.teaseCount > 0) {
+                startHookApproach(bp);
+              } else {
+                fishState.waitTimer = 1.4 + Math.random() * 1.8;
+                updateFishStatusUI('海面平静 · 鱼儿正在四处巡游...');
+              }
             }
           } else if (fishState.phase === 'approaching') {
             fishState.approachTimer -= dt;
             fishState.bubbleTick -= dt;
-            const prog = 1 - Math.max(0, fishState.approachTimer / 1.65);
+            const dur = Math.max(0.5, fishState.approachDur || 2.1);
+            const prog = Math.min(1, 1 - Math.max(0, fishState.approachTimer / dur));
+            const ease = 1 - Math.pow(1 - prog, 2);
+            const targetStop = fishState.willCommit ? 0.92 : 0.72;
+            const bx = fishState.approachStart.x + (bp.x - fishState.approachStart.x) * (ease * targetStop);
+            const bz = fishState.approachStart.z + (bp.z - fishState.approachStart.z) * (ease * targetStop);
+            if (fishState.hookFish) {
+              const hf = fishState.hookFish;
+              const targetY = fishState.waterY - 0.16;
+              const by = hf.startY + (targetY - hf.startY) * ease;
+              hf.model.mesh.position.set(bx, by, bz);
+              const headingYaw = Math.atan2(bp.x - bx, bp.z - bz);
+              hf.model.mesh.rotation.set(0.10 * (1 - prog), headingYaw, 0);
+              hf.model.animate(sec + 2.1, 'swim');
+            }
             if (fishState.bubbleTick <= 0) {
-              fishState.bubbleTick = 0.18;
-              const bx = fishState.approachStart.x + (bp.x - fishState.approachStart.x) * prog;
-              const bz = fishState.approachStart.z + (bp.z - fishState.approachStart.z) * prog;
+              fishState.bubbleTick = 0.22;
               spawnWaterSplash(bx, fishState.waterY + 0.03, bz, 2, false);
               SFX.playFish('bubble');
             }
             if (fishState.approachTimer <= 0) {
-              fishState.phase = 'biting';
-              fishState.biteTimer = 1.85;
-              SFX.playFish('bite');
-              spawnWaterSplash(bp.x, fishState.waterY + 0.05, bp.z, 10, true);
-              updateFishStatusUI('咬钩了！立即点「收杆!」', true);
+              if (!fishState.willCommit) {
+                // Curious fish inspected the hook & swam away probabilistically
+                spawnWaterSplash(bx, fishState.waterY + 0.04, bz, 4, false);
+                releaseHookFishToSwimAway();
+                fishState.pendingEntry = null;
+                fishState.phase = 'cast';
+                fishState.waitTimer = 1.6 + Math.random() * 2.2;
+                updateFishStatusUI('有鱼游近试探了一下 · 等待下一条靠近...');
+              } else {
+                fishState.phase = 'biting';
+                fishState.biteTimer = 2.35;
+                SFX.playFish('bite');
+                spawnWaterSplash(bp.x, fishState.waterY + 0.05, bp.z, 12, true);
+                updateFishStatusUI('咬钩了！立即点「收杆!」', true);
+              }
             }
           } else if (fishState.phase === 'biting') {
             fishState.biteTimer -= dt;
             bobY = fishState.waterY - 0.24 + Math.sin(sec * 28) * 0.05;
+            if (fishState.hookFish) {
+              const hf = fishState.hookFish;
+              const orbAng = sec * 5.2;
+              const ox = bp.x + Math.cos(orbAng) * 0.32;
+              const oz = bp.z + Math.sin(orbAng) * 0.32;
+              hf.model.mesh.position.set(ox, fishState.waterY - 0.12 + Math.sin(sec * 18) * 0.04, oz);
+              hf.model.mesh.rotation.set(-0.18, Math.atan2(-Math.sin(orbAng), Math.cos(orbAng)), 0);
+              hf.model.animate(sec + 5.0, 'flop');
+            }
             if (fishState.biteTimer <= 0) {
+              releaseHookFishToSwimAway();
+              fishState.pendingEntry = null;
               fishState.phase = 'cast';
-              fishState.waitTimer = 6.2 + Math.random() * 5.8;
-              updateFishStatusUI('鱼儿溜走了 · 继续静候咬钩...');
+              fishState.waitTimer = 2.6 + Math.random() * 3.0;
+              updateFishStatusUI('鱼儿挣脱游走了 · 继续等待鱼儿靠近...');
               showToast('错过时机，鱼游走了，继续等待下一条');
             }
           }
@@ -5935,6 +5943,24 @@
             lPos.setXYZ(i, lx, ly, lz);
           }
           lPos.needsUpdate = true;
+        }
+      }
+
+      // Escaping fish (spooked / missed fish swimming back into deep water nose-forward)
+      for (let i = escapingFish.length - 1; i >= 0; i--) {
+        const ef = escapingFish[i];
+        ef.age += dt;
+        const p = ef.model.mesh.position;
+        p.x += ef.dir.x * 3.2 * dt;
+        p.z += ef.dir.z * 3.2 * dt;
+        p.y -= 0.55 * dt;
+        ef.model.mesh.rotation.set(0.18, Math.atan2(ef.dir.x, ef.dir.z), 0);
+        ef.model.animate(sec + i, 'swim');
+        const fade = Math.max(0.05, 1 - Math.max(0, (ef.age - ef.dur * 0.65) / (ef.dur * 0.35)));
+        ef.model.mesh.scale.setScalar(fade);
+        if (ef.age >= ef.dur) {
+          scene.remove(ef.model.mesh);
+          escapingFish.splice(i, 1);
         }
       }
 
@@ -5961,7 +5987,46 @@
         }
       }
 
-      // Animate ambient sea fish (synchronized wall-clock orbit so all players see the giant Great White Shark together!)
+      // Animate naturally spawning meandering water fish (seaside ocean & forest pond)
+      for (let i = naturalWaterFish.length - 1; i >= 0; i--) {
+        const nf = naturalWaterFish[i];
+        const isForest = nf.mapType === 'forest';
+        if ((isForest && state.currentMap !== 'forest') || (!isForest && state.currentMap !== 'seaside')) continue;
+        nf.age += dt;
+        nf.wanderTimer -= dt;
+        if (nf.wanderTimer <= 0 || Math.hypot(nf.targetX - nf.x, nf.targetZ - nf.z) < 0.7) {
+          nf.wanderTimer = 2.5 + Math.random() * 4.5;
+          if (isForest) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 0.5 + Math.random() * 2.5;
+            nf.targetX = 11.5 + Math.cos(ang) * rad;
+            nf.targetZ = -22 + Math.sin(ang) * rad;
+          } else {
+            nf.targetX = Math.max(-24, Math.min(24, nf.x + (Math.random() - 0.5) * 14));
+            nf.targetZ = Math.min(getShoreLineZ(nf.targetX) - 1.8, Math.max(-56, nf.z + (Math.random() - 0.5) * 14));
+          }
+        }
+        const desired = Math.atan2(nf.targetX - nf.x, nf.targetZ - nf.z);
+        let diff = desired - nf.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        nf.heading += diff * Math.min(1, dt * 2.2);
+        nf.x += Math.sin(nf.heading) * nf.speed * dt;
+        nf.z += Math.cos(nf.heading) * nf.speed * dt;
+        const bobY = nf.y + Math.sin(sec * 1.4 + i) * 0.04;
+        nf.model.mesh.position.set(nf.x, bobY, nf.z);
+        nf.model.mesh.rotation.set(0, nf.heading, 0);
+        const grow = nf.age < 0.9 ? (0.1 + 0.9 * (nf.age / 0.9)) : (nf.age > nf.maxAge - 1.0 ? Math.max(0.05, nf.maxAge - nf.age) : 1.0);
+        nf.model.mesh.scale.setScalar(grow);
+        nf.model.animate(sec + i * 0.51, 'swim');
+        if (nf.age >= nf.maxAge) {
+          (isForest ? forestGroup : ambientSeaFishGroup).remove(nf.model.mesh);
+          naturalWaterFish.splice(i, 1);
+          spawnNaturalWaterFish(nf.mapType);
+        }
+      }
+
+      // Animate ambient sea giants (synchronized wall-clock orbit so all players see Giant Great White Shark together!)
       if (state.currentMap === 'seaside' && ambientSeaFishGroup.visible) {
         const epochSec = Date.now() * 0.001;
         for (let i = 0; i < ambientSeaFish.length; i++) {
@@ -6043,7 +6108,7 @@
         wf.age += dt;
         const p = wf.model.mesh.position;
         const r = wf.model.radius;
-        const hOff = wf.model.halfHeight || r * 0.65;
+        const hOff = wf.model.sideGroundOffset || wf.model.halfHeight || (r * 0.78 + 0.06);
 
         if (wf.inSea) {
           wf.swimAge += dt;
@@ -6136,6 +6201,12 @@
             p.x += nx * ov; p.z += nz * ov;
             ob.model.mesh.position.x -= nx * ov; ob.model.mesh.position.z -= nz * ov;
           }
+        }
+
+        // Final ground clamp so no horizontal bump or flop anim dips below floor/dock/sand
+        const finalGY = getGroundHeight(p.x, p.z, p.y);
+        if (!isPointInFishableWater(p.x, p.z) || isOnDock(p.x, p.z, p.y)) {
+          if (p.y < finalGY + hOff) p.y = finalGY + hOff;
         }
 
         wf.model.mesh.rotation.z = Math.PI * 0.5;
@@ -6568,7 +6639,6 @@
         mooredBoat.rotation.x = Math.cos(sec * 1.1) * 0.03;
 
         palms.forEach((p) => { p.crown.rotation.z = Math.sin(sec * 1.3 + p.phase) * 0.045; });
-        fireCore.scale.set(1 + Math.sin(sec * 11) * 0.08, 1 + Math.cos(sec * 15) * 0.14, 1 + Math.sin(sec * 13) * 0.08);
         sailboats.forEach((sb) => {
           sb.mesh.position.x += sb.speed * dt;
           sb.mesh.position.y = -0.22 + Math.sin(sec * 1.5 + sb.baseZ) * 0.06;
