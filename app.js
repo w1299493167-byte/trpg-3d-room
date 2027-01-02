@@ -446,23 +446,33 @@
     interiorFill.position.set(0, 4.9, 0);
     scene.add(interiorFill);
 
-    // Bright Sun Disc + Double Warm Glow Halos clearly visible over the Horizon
+    // Bright Sun Disc + Warm Golden Glow Halos + Beat Corona (high upper-right sky, NEVER blocking 3D lyrics)
     const sunDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(4.5, 24, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfff8d6, fog: false })
+      new THREE.SphereGeometry(5.0, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false, depthWrite: false })
     );
-    sunDisc.position.set(8, 12.5, -88);
+    sunDisc.position.set(78, 56, -162);
+    sunDisc.renderOrder = 0;
     const sunHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(7.6, 24, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.42, fog: false })
+      new THREE.SphereGeometry(7.8, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.34, depthWrite: false, fog: false })
     );
     sunHalo.position.copy(sunDisc.position);
+    sunHalo.renderOrder = 0;
     const sunOuterHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(12.2, 24, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffc668, transparent: true, opacity: 0.18, fog: false })
+      new THREE.SphereGeometry(11.4, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffa630, transparent: true, opacity: 0.16, depthWrite: false, fog: false })
     );
     sunOuterHalo.position.copy(sunDisc.position);
-    scene.add(sunDisc, sunHalo, sunOuterHalo);
+    sunOuterHalo.renderOrder = 0;
+    const sunCorona = new THREE.Mesh(
+      new THREE.RingGeometry(6.8, 9.2, 48),
+      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false, fog: false })
+    );
+    sunCorona.position.copy(sunDisc.position);
+    sunCorona.lookAt(0, 12, 0);
+    sunCorona.renderOrder = 0;
+    scene.add(sunDisc, sunHalo, sunOuterHalo, sunCorona);
 
     // Drifting Layered Clouds
     const clouds = [];
@@ -973,6 +983,7 @@
         sunDisc.visible = false;
         sunHalo.visible = false;
         sunOuterHalo.visible = false;
+        sunCorona.visible = false;
         clouds.forEach((c) => { c.visible = false; });
         scene.background.setHex(0xf0f0f0);
         deckMat.color.setHex(0xe2e2e2);
@@ -990,6 +1001,7 @@
         sunDisc.visible = true;
         sunHalo.visible = true;
         sunOuterHalo.visible = true;
+        sunCorona.visible = true;
         clouds.forEach((c) => { c.visible = true; });
         scene.background.setHex(0x7bc6f2);
         deckMat.color.setHex(0x9c6e44);
@@ -1007,6 +1019,7 @@
         sunDisc.visible = true;
         sunHalo.visible = true;
         sunOuterHalo.visible = true;
+        sunCorona.visible = true;
         clouds.forEach((c) => { c.visible = true; });
         scene.background.setHex(0x6ec3f4);
         deckMat.color.setHex(0xb98d61);
@@ -2422,10 +2435,19 @@
         });
       }
       if (state.currentMap !== 'mono') {
-        sunHalo.scale.setScalar(1 + Math.sin(sec * 1.4) * 0.04 + audioBeat * 0.18);
-        sunHalo.material.opacity = Math.min(0.75, 0.40 + audioBeat * 0.24);
-        sunOuterHalo.scale.setScalar(1 + Math.cos(sec * 1.1) * 0.05 + audioBeat * 0.26 + audioMid * 0.08);
-        sunOuterHalo.material.opacity = Math.min(0.45, 0.16 + audioBeat * 0.18);
+        const beat = audioBeat;
+        const mid = audioMid;
+        sunDisc.scale.setScalar(1 + Math.sin(sec * 1.6) * 0.03 + beat * 0.34 + mid * 0.08);
+        sunDisc.material.color.setRGB(1.0, Math.max(0.80, 0.97 - beat * 0.14), Math.max(0.45, 0.84 - beat * 0.34));
+        sunHalo.scale.setScalar(1 + Math.sin(sec * 1.4) * 0.06 + beat * 0.65 + mid * 0.18);
+        sunHalo.material.opacity = Math.min(0.88, 0.34 + beat * 0.48);
+        sunOuterHalo.scale.setScalar(1 + Math.cos(sec * 1.1) * 0.08 + beat * 0.95 + mid * 0.28);
+        sunOuterHalo.material.opacity = Math.min(0.62, 0.14 + beat * 0.40);
+        sunCorona.scale.setScalar(1 + beat * 1.35 + mid * 0.25);
+        sunCorona.material.opacity = Math.min(0.82, 0.10 + beat * 0.58);
+        sunCorona.lookAt(camera.position);
+        const baseSunInt = state.currentMap === 'forest' ? 1.55 : 1.75;
+        sunLight.intensity = baseSunInt + beat * 0.75;
         clouds.forEach((c) => {
           c.position.x += dt * 0.35;
           if (c.position.x > 65) c.position.x = -65;
