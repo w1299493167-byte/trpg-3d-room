@@ -100,6 +100,7 @@
   const el = {
     canvas: document.getElementById('world-canvas'),
     underwaterTint: document.getElementById('underwater-tint'),
+    critFlash: document.getElementById('crit-flash'),
     oxygenPill: document.getElementById('oxygen-pill'),
     oxygenFill: document.getElementById('oxygen-fill'),
     oxygenText: document.getElementById('oxygen-text'),
@@ -1495,71 +1496,126 @@
       const targetDie = tableDice.find((d) => d.ownerId === ownerId) || tableDice[tableDice.length - 1];
       const origin = targetDie
         ? targetDie.mesh.position.clone()
-        : new THREE.Vector3(0, TABLE_TOP_Y + 0.25, 0);
-      origin.y = Math.max(origin.y, 0.2);
+        : new THREE.Vector3(0, TABLE_TOP_Y + 0.32, 0);
+      origin.y = Math.max(origin.y, 0.25);
 
       const isSuccess = kind === 'success';
       const primaryColor = isSuccess ? 0xffd700 : 0xff3b5c;
-      const secondaryColor = isSuccess ? 0xfff4b8 : 0xff8fa3;
+      const secondaryColor = isSuccess ? 0xfff8c4 : 0xff8fa3;
 
       const group = new THREE.Group();
       group.position.copy(origin);
 
-      // Expanding shockwave ring
-      const ringGeo = new THREE.RingGeometry(0.28, 0.44, 32);
+      // Dynamic flash PointLight illuminating the die, table, and room walls
+      const flashLight = new THREE.PointLight(primaryColor, isSuccess ? 16 : 9, 20, 1.4);
+      flashLight.position.set(0, 0.75, 0);
+      group.add(flashLight);
+
+      // Additive glowing starburst core sphere right on the die
+      const coreGeo = new THREE.SphereGeometry(isSuccess ? 0.55 : 0.36, 18, 18);
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: isSuccess ? 0xfff5b0 : 0xff6b81,
+        transparent: true,
+        opacity: 0.96,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const core = new THREE.Mesh(coreGeo, coreMat);
+      core.position.y = 0.24;
+      group.add(core);
+
+      // Outer golden shockwave ring
+      const ringGeo = new THREE.RingGeometry(0.30, 0.52, 40);
       const ringMat = new THREE.MeshBasicMaterial({
         color: primaryColor,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.95,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
         depthWrite: false
       });
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.05;
+      ring.position.y = 0.08;
       group.add(ring);
 
-      // Upward radiant golden pillar on crit success
+      // Secondary inner crisp white-gold ring
+      const ring2Geo = new THREE.RingGeometry(0.18, 0.32, 32);
+      const ring2Mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const ring2 = new THREE.Mesh(ring2Geo, ring2Mat);
+      ring2.rotation.x = -Math.PI / 2;
+      ring2.position.y = 0.14;
+      group.add(ring2);
+
+      // Dual-layer radiant upward light pillar on critical success
       let pillar = null;
+      let pillarCore = null;
       if (isSuccess) {
-        const pilGeo = new THREE.CylinderGeometry(0.45, 0.72, 3.6, 20, 1, true);
+        const pilGeo = new THREE.CylinderGeometry(0.55, 0.92, 6.2, 24, 1, true);
         const pilMat = new THREE.MeshBasicMaterial({
-          color: 0xffdf70,
+          color: 0xffd23f,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.36,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
           depthWrite: false
         });
         pillar = new THREE.Mesh(pilGeo, pilMat);
-        pillar.position.y = 1.8;
+        pillar.position.y = 3.1;
         group.add(pillar);
+
+        const pcGeo = new THREE.CylinderGeometry(0.22, 0.42, 6.6, 16, 1, true);
+        const pcMat = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        pillarCore = new THREE.Mesh(pcGeo, pcMat);
+        pillarCore.position.y = 3.3;
+        group.add(pillarCore);
       }
 
-      // 3D Confetti / Sparkle Burst
+      // 3D Sparkle / Star Diamond Burst
       const particles = [];
-      const count = isSuccess ? 34 : 18;
-      const pGeo = new THREE.OctahedronGeometry(isSuccess ? 0.075 : 0.06, 0);
+      const count = isSuccess ? 52 : 24;
+      const pGeo = new THREE.OctahedronGeometry(isSuccess ? 0.105 : 0.075, 0);
       for (let i = 0; i < count; i++) {
         const pMat = new THREE.MeshBasicMaterial({
-          color: i % 2 === 0 ? primaryColor : secondaryColor,
+          color: i % 3 === 0 ? 0xffffff : (i % 2 === 0 ? primaryColor : secondaryColor),
           transparent: true,
-          opacity: 1
+          opacity: 1,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
         });
         const mesh = new THREE.Mesh(pGeo, pMat);
         const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-        const spd = (isSuccess ? 2.2 : 1.4) + Math.random() * 2.2;
+        const spd = (isSuccess ? 2.4 : 1.5) + Math.random() * 2.8;
         const vel = new THREE.Vector3(
           Math.cos(ang) * spd,
-          (isSuccess ? 3.4 : 1.9) + Math.random() * 2.8,
+          (isSuccess ? 3.8 : 2.1) + Math.random() * 3.4,
           Math.sin(ang) * spd
         );
-        mesh.position.set(0, 0.12, 0);
+        mesh.position.set(0, 0.18, 0);
         group.add(mesh);
         particles.push({ mesh, vel });
       }
 
       scene.add(group);
-      critEffects.push({ group, ring, pillar, particles, age: 0, life: isSuccess ? 2.2 : 1.3 });
+      critEffects.push({
+        group, flashLight, core, ring, ring2, pillar, pillarCore, particles,
+        age: 0, life: isSuccess ? 2.6 : 1.45,
+        lightPeak: isSuccess ? 16 : 9
+      });
     }
 
     function clearTableDice(ownerId = clientId) {
@@ -2531,7 +2587,7 @@
         camera.lookAt(state.pos.x, state.pos.y + (state.sitting ? 0.96 : (state.crouching ? 1.0 : 1.32)), state.pos.z);
       }
 
-      // Update Critical Success / Fail Particle Bursts & Shockwave Rings
+      // Update Critical Success / Fail Flash Lights, Starburst, Twin Rings, Pillars & Sparkles
       for (let i = critEffects.length - 1; i >= 0; i--) {
         const fx = critEffects[i];
         fx.age += dt;
@@ -2541,18 +2597,35 @@
           critEffects.splice(i, 1);
           continue;
         }
-        fx.ring.scale.setScalar(1 + p * 3.6);
-        fx.ring.material.opacity = (1 - p) * 0.9;
+        if (fx.flashLight) {
+          const pulse = Math.max(0, Math.pow(1 - p, 1.8));
+          fx.flashLight.intensity = fx.lightPeak * pulse * (1 + Math.sin(fx.age * 28) * 0.25);
+        }
+        if (fx.core) {
+          fx.core.scale.setScalar(1 + p * 4.2);
+          fx.core.material.opacity = Math.max(0, Math.pow(1 - p * 1.5, 2));
+        }
+        fx.ring.scale.setScalar(1 + p * 5.2);
+        fx.ring.material.opacity = Math.max(0, (1 - p));
+        if (fx.ring2) {
+          fx.ring2.scale.setScalar(1 + p * 3.4);
+          fx.ring2.material.opacity = Math.max(0, 1 - p * 1.25);
+        }
         if (fx.pillar) {
-          fx.pillar.scale.set(1 + p * 0.45, 1 + p * 1.4, 1 + p * 0.45);
-          fx.pillar.material.opacity = (1 - p) * 0.34;
+          fx.pillar.scale.set(1 + p * 0.55, 1 + p * 1.35, 1 + p * 0.55);
+          fx.pillar.material.opacity = Math.max(0, (1 - p) * 0.62);
+        }
+        if (fx.pillarCore) {
+          fx.pillarCore.scale.set(1 + p * 0.25, 1 + p * 1.35, 1 + p * 0.25);
+          fx.pillarCore.material.opacity = Math.max(0, (1 - p * 1.15) * 0.72);
         }
         fx.particles.forEach((pt) => {
           pt.mesh.position.addScaledVector(pt.vel, dt);
-          pt.vel.y -= 5.2 * dt;
-          pt.mesh.rotation.x += dt * 4;
-          pt.mesh.rotation.y += dt * 5;
-          pt.mesh.material.opacity = Math.max(0, 1 - p * 1.1);
+          pt.vel.y -= 5.4 * dt;
+          pt.mesh.rotation.x += dt * 5;
+          pt.mesh.rotation.y += dt * 6;
+          pt.mesh.scale.setScalar(Math.max(0.15, (1 - p * 0.75) * (0.85 + Math.sin(fx.age * 24) * 0.22)));
+          pt.mesh.material.opacity = Math.max(0, 1 - p * 1.05);
         });
       }
 
@@ -2668,22 +2741,160 @@
       slate:   ['#0284c7', '#334155']
     };
 
-    // --- Single Giant Horizon Cloud Sky Lyric (Scheme B Timing, VERY LARGE, Far Sea Horizon z=-126, Left -> Right) ---
-    const skyCloudChars = [];
+    // --- True 3D Volumetric Extruded Sky Lyrics (Word-by-Word In-Place Sentence Formation at Far Sea Horizon z=-124!) ---
+    const skySentenceChars = [];
     let skyLineKey = '';
     let skyLineSchedule = [];
     let skyLastSpawnIdx = -1;
     let skyLastCurTime = 0;
-    const skyCharTexCache = new Map();
+    const sky3DTexCache = new Map();
+    const skyQuadGeo = new THREE.PlaneGeometry(1, 1);
+
+    function get3DSkyCharTextures(ch, mapMode) {
+      const key = `${ch}_${mapMode}_3d_v18`;
+      if (sky3DTexCache.has(key)) return sky3DTexCache.get(key);
+
+      const isMono = mapMode === 'mono';
+      const isForest = mapMode === 'forest';
+      const fontSpec = '900 320px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+
+      // Front Glossy Beveled Face Texture
+      const fc = document.createElement('canvas');
+      fc.width = 512; fc.height = 512;
+      const fctx = fc.getContext('2d');
+      fctx.clearRect(0, 0, 512, 512);
+      fctx.textAlign = 'center';
+      fctx.textBaseline = 'middle';
+      fctx.font = fontSpec;
+      const faceGrad = fctx.createLinearGradient(0, 100, 0, 420);
+      if (isMono) {
+        faceGrad.addColorStop(0, '#ffffff');
+        faceGrad.addColorStop(0.55, '#e8ecf2');
+        faceGrad.addColorStop(1, '#bcc6d4');
+      } else if (isForest) {
+        faceGrad.addColorStop(0, '#fffdf2');
+        faceGrad.addColorStop(0.55, '#ffeab0');
+        faceGrad.addColorStop(1, '#f5c45e');
+      } else {
+        faceGrad.addColorStop(0, '#ffffff');
+        faceGrad.addColorStop(0.58, '#edf8ff');
+        faceGrad.addColorStop(1, '#b8e2fa');
+      }
+      fctx.lineWidth = 14;
+      fctx.strokeStyle = isMono ? 'rgba(30,34,42,0.7)' : (isForest ? 'rgba(110,65,12,0.55)' : 'rgba(14,88,136,0.52)');
+      fctx.strokeText(ch, 256, 266);
+      fctx.fillStyle = faceGrad;
+      fctx.fillText(ch, 256, 266);
+
+      // Solid Sculpted Extrusion Side Texture (Alpha silhouette tinted per depth layer!)
+      const sc = document.createElement('canvas');
+      sc.width = 512; sc.height = 512;
+      const sctx = sc.getContext('2d');
+      sctx.clearRect(0, 0, 512, 512);
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      sctx.font = fontSpec;
+      sctx.lineWidth = 18;
+      sctx.strokeStyle = '#ffffff';
+      sctx.strokeText(ch, 256, 266);
+      sctx.fillStyle = '#ffffff';
+      sctx.fillText(ch, 256, 266);
+
+      // Soft Fluffy Sky Cloud Aura Backing Texture
+      const hc = document.createElement('canvas');
+      hc.width = 256; hc.height = 256;
+      const hctx = hc.getContext('2d');
+      const hg = hctx.createRadialGradient(128, 128, 16, 128, 128, 122);
+      hg.addColorStop(0, isForest ? 'rgba(255,226,155,0.68)' : 'rgba(220,245,255,0.68)');
+      hg.addColorStop(0.55, isForest ? 'rgba(255,205,115,0.24)' : 'rgba(147,215,255,0.26)');
+      hg.addColorStop(1, 'rgba(255,255,255,0)');
+      hctx.fillStyle = hg;
+      hctx.fillRect(0, 0, 256, 256);
+
+      const bundle = {
+        frontTex: new THREE.CanvasTexture(fc),
+        sideTex: new THREE.CanvasTexture(sc),
+        haloTex: new THREE.CanvasTexture(hc)
+      };
+      sky3DTexCache.set(key, bundle);
+      return bundle;
+    }
+
+    function create3DExtrudedCharGroup(ch, size, mapMode) {
+      const tex = get3DSkyCharTextures(ch, mapMode);
+      const isMono = mapMode === 'mono';
+      const isForest = mapMode === 'forest';
+      const group = new THREE.Group();
+      const mats = [];
+
+      // Soft sky halo glow behind the 3D character
+      const haloMat = new THREE.MeshBasicMaterial({
+        map: tex.haloTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        fog: false,
+        side: THREE.DoubleSide
+      });
+      const haloMesh = new THREE.Mesh(skyQuadGeo, haloMat);
+      haloMesh.scale.set(1.55, 1.55, 1);
+      haloMesh.position.z = -0.26;
+      haloMesh.renderOrder = 1;
+      group.add(haloMesh);
+      mats.push({ mat: haloMat, baseOpacity: 0.72 });
+
+      // 14 physically stacked 3D extrusion depth layers (real 3D side walls & parallax!)
+      const depthSlices = 14;
+      const totalDepth = 0.24; // Relative to char size -> ~4.4m thick for an 18m tall letter!
+      const backColor = new THREE.Color(isMono ? 0x1e222b : (isForest ? 0x5c3410 : 0x0c426e));
+      const midColor  = new THREE.Color(isMono ? 0x6b7280 : (isForest ? 0xd49635 : 0x3898cf));
+
+      for (let i = 0; i < depthSlices; i++) {
+        const frac = i / (depthSlices - 1); // 0 = back, 1 = just behind front cap
+        const sliceCol = backColor.clone().lerp(midColor, Math.pow(frac, 0.85));
+        const sMat = new THREE.MeshBasicMaterial({
+          map: tex.sideTex,
+          color: sliceCol,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          fog: false,
+          side: THREE.DoubleSide
+        });
+        const slice = new THREE.Mesh(skyQuadGeo, sMat);
+        slice.position.z = -totalDepth + frac * totalDepth;
+        slice.renderOrder = 2;
+        group.add(slice);
+        mats.push({ mat: sMat, baseOpacity: 0.94 });
+      }
+
+      // Glossy sculpted front bevel face cap
+      const fMat = new THREE.MeshBasicMaterial({
+        map: tex.frontTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        fog: false,
+        side: THREE.DoubleSide
+      });
+      const frontMesh = new THREE.Mesh(skyQuadGeo, fMat);
+      frontMesh.position.z = 0.015;
+      frontMesh.renderOrder = 3;
+      group.add(frontMesh);
+      mats.push({ mat: fMat, baseOpacity: 1.0 });
+
+      group.scale.setScalar(size);
+      return { group, mats, baseSize: size };
+    }
 
     function buildSchemeBSchedule(lineText, startTime, endTime) {
-      const chars = Array.from(String(lineText || '').trim()).slice(0, 32);
+      const chars = Array.from(String(lineText || '').trim()).slice(0, 26);
       if (!chars.length) return [];
       const dur = Math.max(0.8, Math.min(14, (endTime > startTime ? endTime - startTime : 4.5)));
-      const usableDur = dur * 0.90; // Leave 10% natural breath at end of line
+      const usableDur = dur * 0.88; // Leave 12% breath so full sentence lingers clearly before next line
       const weights = chars.map((ch) => {
         if (!ch.trim() || /[，。！？、；：,.!?;:·—~～…]/.test(ch)) return 0.55;
-        if (/[一-鿿぀-ヿ가-힯]/.test(ch)) return 1.0;
+        if (/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(ch)) return 1.0;
         return 0.52;
       });
       const totalW = weights.reduce((a, b) => a + b, 0) || 1;
@@ -2697,107 +2908,55 @@
         }
         cursor += slice;
       }
+
+      // Compute fixed horizontal horizon arc slot for EVERY character so they form a FULL sentence in place!
+      const N = out.length;
+      const cellW = N <= 5 ? 20 : N <= 8 ? 17.5 : N <= 12 ? 14.2 : N <= 16 ? 11.2 : Math.max(8.2, 174 / N);
+      const charSize = cellW * 1.18;
+      for (let i = 0; i < N; i++) {
+        const offsetIdx = i - (N - 1) / 2;
+        const slotX = offsetIdx * cellW;
+        const slotZ = -124 + Math.pow(offsetIdx * 0.14, 2) * 2.2;
+        const rotY = -slotX / 155; // Slight inward arc so player sees crisp 3D extruded side depth!
+        out[i].slotX = slotX;
+        out[i].slotY = 26.5;
+        out[i].slotZ = slotZ;
+        out[i].rotY = rotY;
+        out[i].size = charSize;
+      }
       return out;
     }
 
-    function getCloudCharMaterial(ch, mapMode) {
-      const key = `${ch}_${mapMode}_v17`;
-      if (skyCharTexCache.has(key)) return skyCharTexCache.get(key);
-
-      const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 512;
-      const ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, 512, 512);
-
-      const isMono = mapMode === 'mono';
-      const isForest = mapMode === 'forest';
-
-      // Lush giant fluffy cloud pillow behind the monumental horizon character
-      const puffs = [
-        { x: 256, y: 266, r: 150 },
-        { x: 156, y: 292, r: 108 },
-        { x: 356, y: 292, r: 108 },
-        { x: 196, y: 198, r: 96 },
-        { x: 316, y: 204, r: 92 },
-        { x: 256, y: 332, r: 100 }
-      ];
-      ctx.save();
-      ctx.shadowColor = isMono ? 'rgba(255,255,255,0.55)' : (isForest ? 'rgba(255,216,130,0.62)' : 'rgba(186,238,255,0.72)');
-      ctx.shadowBlur = 40;
-      puffs.forEach((p) => {
-        const g = ctx.createRadialGradient(p.x - 18, p.y - 22, p.r * 0.14, p.x, p.y, p.r);
-        if (isMono) {
-          g.addColorStop(0, 'rgba(255,255,255,0.92)');
-          g.addColorStop(1, 'rgba(210,215,225,0.0)');
-        } else if (isForest) {
-          g.addColorStop(0, 'rgba(255,248,220,0.94)');
-          g.addColorStop(1, 'rgba(255,205,120,0.0)');
-        } else {
-          g.addColorStop(0, 'rgba(255,255,255,0.95)');
-          g.addColorStop(0.55, 'rgba(232,248,255,0.72)');
-          g.addColorStop(1, 'rgba(186,230,253,0.0)');
-        }
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.restore();
-
-      // Monumental ultra-crisp character
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = '900 300px -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.lineWidth = 18;
-      ctx.strokeStyle = isMono ? 'rgba(15,15,20,0.65)' : (isForest ? 'rgba(80,45,10,0.58)' : 'rgba(12,74,110,0.52)');
-      ctx.strokeText(ch, 256, 270);
-      ctx.fillStyle = isMono ? '#ffffff' : (isForest ? '#fff8df' : '#ffffff');
-      ctx.fillText(ch, 256, 270);
-
-      const tex = new THREE.CanvasTexture(c);
-      const mat = new THREE.SpriteMaterial({
-        map: tex,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        fog: false
-      });
-      skyCharTexCache.set(key, mat);
-      return mat;
+    function fadeOutCurrentSentence() {
+      skySentenceChars.forEach((it) => { it.fadingOut = true; });
     }
 
     function clearSkyCloudLyrics() {
-      while (skyCloudChars.length > 0) {
-        const it = skyCloudChars.pop();
-        scene.remove(it.sprite);
-        it.sprite.material.dispose();
+      while (skySentenceChars.length > 0) {
+        const it = skySentenceChars.pop();
+        scene.remove(it.group);
+        it.mats.forEach((m) => m.mat.dispose());
       }
       skyLineKey = '';
       skyLineSchedule = [];
       skyLastSpawnIdx = -1;
     }
 
-    function spawnHorizonChar(ch, sec) {
-      // Gently accelerate fade-out of any previous character so one monumental character owns the horizon
-      skyCloudChars.forEach((it) => { it.fadingOut = true; });
-      const mat = getCloudCharMaterial(ch, state.currentMap);
-      const sp = new THREE.Sprite(mat.clone());
-      const baseScale = 48; // Monumental 48m sprite hovering out at the far sea horizon!
-      sp.scale.set(baseScale * 0.6, baseScale * 0.6, 1);
-      sp.renderOrder = 2;
-      // Place VERY far out at the sea-sky horizon (z=-126, y=27) — nowhere near the doorway!
-      const startX = -42;
-      const startY = 27 + Math.sin(sec * 1.1) * 1.6;
-      sp.position.set(startX, startY, -126);
-      scene.add(sp);
-      skyCloudChars.push({
-        sprite: sp,
+    function spawnSentenceChar(entry) {
+      const { group, mats, baseSize } = create3DExtrudedCharGroup(entry.ch, entry.size, state.currentMap);
+      group.position.set(entry.slotX, entry.slotY - 3.8, entry.slotZ);
+      group.rotation.set(0.06, entry.rotY, 0);
+      group.scale.setScalar(baseSize * 0.25);
+      scene.add(group);
+      skySentenceChars.push({
+        group,
+        mats,
+        baseX: entry.slotX,
+        baseY: entry.slotY,
+        baseZ: entry.slotZ,
+        rotY: entry.rotY,
+        baseSize,
         age: 0,
-        life: 3.4,
-        baseX: startX,
-        baseY: startY,
-        baseScale,
         fadingOut: false,
         alpha: 0
       });
@@ -2805,39 +2964,46 @@
 
     function stepSkyCloudLyrics(dt, sec) {
       if (!state.lyrics3dEnabled || !state.music.url) {
-        if (skyCloudChars.length > 0) clearSkyCloudLyrics();
+        if (skySentenceChars.length > 0) clearSkyCloudLyrics();
         return;
       }
 
-      for (let i = skyCloudChars.length - 1; i >= 0; i--) {
-        const item = skyCloudChars[i];
+      for (let i = skySentenceChars.length - 1; i >= 0; i--) {
+        const item = skySentenceChars[i];
         item.age += dt;
-        const t = item.age / item.life;
 
-        // Smooth glide from LEFT -> RIGHT across the distant sea horizon
-        item.sprite.position.x = item.baseX + item.age * 24;
-        item.sprite.position.y = item.baseY + Math.sin(item.age * 2.2) * 1.8 + audioBeat * 1.4;
+        // Crisp pop-in bloom, then STAY RIGHT IN PLACE with subtle living breath!
+        const pop = Math.min(1, item.age / 0.34);
+        const eased = 1 - Math.pow(1 - pop, 3);
+        const bob = Math.sin(sec * 1.45 + item.baseX * 0.08) * 0.55;
 
-        // Bloom emerge scale 0.6 -> 1.0 -> gentle drift
-        const bloom = Math.min(1, item.age / 0.28);
-        const eased = 1 - Math.pow(1 - bloom, 3);
-        const sc = item.baseScale * (0.62 + 0.38 * eased) * (1 + audioBeat * 0.06);
-        item.sprite.scale.set(sc, sc, 1);
-
-        // Smooth alpha curve (quick fade in, fast fade when next char arrives)
-        if (item.fadingOut) {
-          item.alpha = Math.max(0, item.alpha - dt * 2.8);
+        if (!item.fadingOut) {
+          item.alpha = Math.min(1, item.age / 0.20);
+          item.group.position.set(
+            item.baseX,
+            item.baseY - (1 - eased) * 3.8 + bob + audioBeat * 0.65,
+            item.baseZ
+          );
+          const sc = item.baseSize * (0.35 + 0.65 * eased) * (1 + audioBeat * 0.05);
+          item.group.scale.setScalar(sc);
+          // Slight alive 3D tilt showing off extruded side walls!
+          item.group.rotation.set(0.05 + Math.sin(sec * 0.9 + item.baseX * 0.04) * 0.04, item.rotY + Math.cos(sec * 0.7 + item.baseX * 0.05) * 0.06, 0);
         } else {
-          const fadeIn = Math.min(1, item.age / 0.22);
-          const fadeOut = t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1;
-          item.alpha = Math.min(0.97, fadeIn * fadeOut * 0.97);
+          // Whole sentence fades out & lifts cleanly upward/backward so it never overlaps the new sentence!
+          item.alpha = Math.max(0, item.alpha - dt * 4.2);
+          item.group.position.y += dt * 14;
+          item.group.position.z -= dt * 8;
+          item.group.scale.setScalar(item.group.scale.x * (1 + dt * 0.16));
         }
-        item.sprite.material.opacity = item.alpha;
 
-        if ((item.fadingOut && item.alpha <= 0.01) || t >= 1.05 || item.sprite.position.x > 64) {
-          scene.remove(item.sprite);
-          item.sprite.material.dispose();
-          skyCloudChars.splice(i, 1);
+        item.mats.forEach((m) => {
+          m.mat.opacity = item.alpha * m.baseOpacity;
+        });
+
+        if (item.fadingOut && item.alpha <= 0.01) {
+          scene.remove(item.group);
+          item.mats.forEach((m) => m.mat.dispose());
+          skySentenceChars.splice(i, 1);
         }
       }
     }
@@ -2965,7 +3131,7 @@
         return;
       }
 
-      // Scheme B exact per-character timing synced to musicAudio.currentTime
+      // Scheme B word-by-word in-place sentence building synced to musicAudio.currentTime
       const lineKey = String(currentLine || '').trim();
       if (lineKey && timing) {
         const curT = Number(timing.curTime) || 0;
@@ -2973,25 +3139,17 @@
         skyLastCurTime = curT;
 
         if (lineKey !== skyLineKey || jumpedBack) {
+          // Entire previous sentence fades out cleanly before the new sentence builds!
+          fadeOutCurrentSentence();
           skyLineKey = lineKey;
           skyLineSchedule = buildSchemeBSchedule(lineKey, Number(timing.lineStart) || curT, Number(timing.lineEnd) || (curT + 4.5));
           skyLastSpawnIdx = -1;
-          // If user jumped mid-line, jump directly to current char rather than replaying earlier ones
-          for (let i = 0; i < skyLineSchedule.length; i++) {
-            if (curT >= skyLineSchedule[i].tStart && curT <= skyLineSchedule[i].tEnd + 0.15) {
-              skyLastSpawnIdx = i - 1;
-              break;
-            } else if (curT > skyLineSchedule[i].tEnd) {
-              skyLastSpawnIdx = i;
-            }
-          }
         }
 
-        if (state.music.playing && skyLineSchedule.length > 0) {
-          const nextIdx = skyLastSpawnIdx + 1;
-          if (nextIdx < skyLineSchedule.length && curT >= skyLineSchedule[nextIdx].tStart) {
-            skyLastSpawnIdx = nextIdx;
-            spawnHorizonChar(skyLineSchedule[nextIdx].ch, performance.now() * 0.001);
+        if ((state.music.playing || curT > 0) && skyLineSchedule.length > 0) {
+          while (skyLastSpawnIdx + 1 < skyLineSchedule.length && curT >= skyLineSchedule[skyLastSpawnIdx + 1].tStart) {
+            skyLastSpawnIdx++;
+            spawnSentenceChar(skyLineSchedule[skyLastSpawnIdx]);
           }
         }
       }
@@ -3331,7 +3489,20 @@
     return { formula: rawFormula, dice: diceResults, modifier: modSum, total, crit };
   }
 
+  let critFlashTimer = null;
+  function triggerScreenFlash(kind) {
+    if (!el.critFlash) return;
+    if (critFlashTimer) { clearTimeout(critFlashTimer); critFlashTimer = null; }
+    el.critFlash.className = 'crit-flash hidden';
+    void el.critFlash.offsetWidth; // Restart CSS animation cleanly
+    el.critFlash.className = `crit-flash ${kind === 'fail' ? 'fail' : 'success'}`;
+    critFlashTimer = setTimeout(() => {
+      if (el.critFlash) el.critFlash.className = 'crit-flash hidden';
+    }, 1250);
+  }
+
   function showHandThrowResult(payload, isRemote = false) {
+    const ownerId = payload.senderId || clientId;
     el.resultBanner.classList.remove('hidden');
     el.critBadge.classList.add('hidden');
     el.critBadge.classList.remove('success', 'fail');
@@ -3341,8 +3512,13 @@
     el.resultTotal.textContent = payload.total;
     if (payload.crit === 'success') {
       el.critBadge.textContent = '大成功'; el.critBadge.className = 'crit-tag success'; SFX.play('crit-success');
+      World3D.triggerCritVFX(ownerId, 'success');
+      triggerScreenFlash('success');
+      showToast(`✨ ${payload.playerName} 大成功！`);
     } else if (payload.crit === 'fail') {
       el.critBadge.textContent = '大失败'; el.critBadge.className = 'crit-tag fail'; SFX.play('crit-fail');
+      World3D.triggerCritVFX(ownerId, 'fail');
+      triggerScreenFlash('fail');
     }
   }
 
@@ -3380,10 +3556,12 @@
         if (payload.crit === 'success') {
           el.critBadge.textContent = '大成功'; el.critBadge.className = 'crit-tag success'; SFX.play('crit-success');
           World3D.triggerCritVFX(ownerId, 'success');
+          triggerScreenFlash('success');
           showToast(`✨ ${payload.playerName} 大成功！`);
         } else if (payload.crit === 'fail') {
           el.critBadge.textContent = '大失败'; el.critBadge.className = 'crit-tag fail'; SFX.play('crit-fail');
           World3D.triggerCritVFX(ownerId, 'fail');
+          triggerScreenFlash('fail');
         }
       },
       payload.diceStyle || state.diceStyle,
