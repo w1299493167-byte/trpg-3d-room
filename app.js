@@ -476,16 +476,17 @@
 
     // Drifting Layered Clouds
     const clouds = [];
-    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false });
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.80, fog: false, depthWrite: false });
     for (let i = 0; i < 10; i++) {
       const cg = new THREE.Group();
       for (let b = 0; b < 3; b++) {
         const puff = new THREE.Mesh(new THREE.SphereGeometry(2.6 + b * 0.5, 10, 10), cloudMat);
         puff.position.set((b - 1) * 2.7, (b % 2) * 0.55, 0);
         puff.scale.set(1.6, 0.6, 1.0);
+        puff.renderOrder = 0;
         cg.add(puff);
       }
-      cg.position.set(-55 + i * 13, 22 + (i % 3) * 3.5, -55 - (i % 4) * 10);
+      cg.position.set(-55 + i * 13, 38 + (i % 3) * 5.0, -58 - (i % 4) * 10);
       scene.add(cg);
       clouds.push(cg);
     }
@@ -661,7 +662,7 @@
     scene.add(step1);
 
     const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x2b2520, roughness: 0.45, metalness: 0.45 });
-    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff5ff, transparent: true, opacity: 0.2, roughness: 0.06, metalness: 0.1 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xdff5ff, transparent: true, opacity: 0.16, roughness: 0.06, metalness: 0.1, depthWrite: false });
     [[-5.6, -18.3, 5.8], [5.6, -18.3, 5.8]].forEach(([rx, rz, rw]) => {
       const glassRail = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.78, 0.06), glassMat);
       glassRail.position.set(rx, 0.54, rz);
@@ -2941,7 +2942,7 @@
         const slotZ = -124 + Math.pow(offsetIdx * 0.14, 2) * 2.2;
         const rotY = -slotX / 155; // Slight inward arc so player sees crisp 3D extruded side depth!
         out[i].slotX = slotX;
-        out[i].slotY = 26.5;
+        out[i].slotY = 23.5;
         out[i].slotZ = slotZ;
         out[i].rotY = rotY;
         out[i].size = charSize;
@@ -3161,11 +3162,17 @@
         skyLastCurTime = curT;
 
         if (lineKey !== skyLineKey || jumpedBack) {
-          // Entire previous sentence fades out cleanly before the new sentence builds!
-          fadeOutCurrentSentence();
+          // Immediately clear previous sentence so zero characters ever overlap the new sentence!
+          clearSkyCloudLyrics();
           skyLineKey = lineKey;
           skyLineSchedule = buildSchemeBSchedule(lineKey, Number(timing.lineStart) || curT, Number(timing.lineEnd) || (curT + 4.5));
           skyLastSpawnIdx = -1;
+        }
+
+        // Start gentle whole-sentence fade-out during the tail breath right before the next sentence
+        const lEnd = Number(timing.lineEnd) || 0;
+        if (lEnd > 0 && curT >= lEnd - 0.32 && skySentenceChars.length > 0 && !skySentenceChars[0].fadingOut) {
+          fadeOutCurrentSentence();
         }
 
         if ((state.music.playing || curT > 0) && skyLineSchedule.length > 0) {
