@@ -24,7 +24,18 @@
     { id: 'walnut', name: '胡桃木' }
   ];
 
-  const clientId = 'u_' + Math.random().toString(36).slice(2, 10);
+  const clientId = (() => {
+    try {
+      let id = localStorage.getItem('trpg3d_client_id');
+      if (!id || !/^u_[a-z0-9_]{4,}$/i.test(id)) {
+        id = 'u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+        localStorage.setItem('trpg3d_client_id', id);
+      }
+      return id;
+    } catch (_) {
+      return 'u_' + Math.random().toString(36).slice(2, 10);
+    }
+  })();
   const spawnAngle = 0.65 + (Math.random() - 0.5) * 1.4;
   const spawnRadius = 5.1;
 
@@ -39,8 +50,30 @@
 
   const state = {
     roomId: '',
-    playerName: localStorage.getItem('trpg3d_name') || `旅人${Math.floor(10 + Math.random() * 89)}`,
-    playerColor: localStorage.getItem('trpg3d_color') || AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
+    playerName: (() => {
+      try {
+        let nm = localStorage.getItem('trpg3d_name');
+        if (!nm) {
+          nm = `旅人${Math.floor(10 + Math.random() * 89)}`;
+          localStorage.setItem('trpg3d_name', nm);
+        }
+        return nm;
+      } catch (_) {
+        return `旅人${Math.floor(10 + Math.random() * 89)}`;
+      }
+    })(),
+    playerColor: (() => {
+      try {
+        let col = localStorage.getItem('trpg3d_color');
+        if (!col) {
+          col = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
+          localStorage.setItem('trpg3d_color', col);
+        }
+        return col;
+      } catch (_) {
+        return AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
+      }
+    })(),
     currentMap: localStorage.getItem('trpg3d_map') || 'seaside', // 'seaside' | 'forest' | 'mono'
     diceStyle: localStorage.getItem('trpg3d_dice_style') || 'ivory',
     isHost: initialHostUnlocked,
@@ -1745,6 +1778,7 @@
     const palms = [];
     const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6443, roughness: 0.9 });
     const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x4b9345, roughness: 0.78 });
+    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 });
     function addPalmTree(px, pz, scale = 1, lean = 0.12) {
       const pg = new THREE.Group();
       pg.position.set(px, -0.04, pz);
@@ -1766,13 +1800,23 @@
         frond.castShadow = true;
         crown.add(frond);
       }
+      for (let c = 0; c < 3; c++) {
+        const ca = (c * Math.PI * 2) / 3 + 0.4;
+        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.14 * scale, 8, 7), coconutMat);
+        nut.position.set(Math.cos(ca) * 0.22 * scale, -0.22 * scale, Math.sin(ca) * 0.22 * scale);
+        nut.castShadow = true;
+        crown.add(nut);
+      }
       pg.add(trunkGroup, crown);
       seasideGroup.add(pg);
       palms.push({ crown, phase: Math.random() * 6 });
     }
     [
       [-14, -17, 1.1, 0.16], [14, -16.5, 1.2, -0.14], [-18, -8, 1.0, 0.12],
-      [17, -7, 1.15, -0.15], [-16, 10, 1.05, 0.1], [16, 12, 1.15, -0.12]
+      [17, -7, 1.15, -0.15], [-16, 10, 1.05, 0.1], [16, 12, 1.15, -0.12],
+      // Coconut palms framing behind the house (z > HOUSE_HALF 11.2)
+      [-10.5, 17.5, 1.18, 0.14], [-4.2, 20.5, 1.28, -0.10],
+      [2.6, 19.2, 1.12, 0.12], [8.4, 21.0, 1.24, -0.13], [12.2, 16.8, 1.05, 0.16]
     ].forEach(([x, z, s, l]) => addPalmTree(x, z, s, l));
 
     // --- 2. FOREST MEADOW SCENERY (Lawn, Hills, Pond, Pine Trees, Stone Path) ---
@@ -6859,142 +6903,287 @@
     // =========================================================================
     // --- Outdoor Charcoal BBQ Grill (All 28 Fish Species, Giant Scaling, Progressive Cook Visuals & Eat -> Luck Buff) ---
     // =========================================================================
-    const BBQ_POS_SEASIDE = new THREE.Vector3(-4.2, 0.0, -15.6);
-    const BBQ_POS_FOREST = new THREE.Vector3(6.6, 0.0, -17.8);
+    const BBQ_POS_SEASIDE = new THREE.Vector3(5.6, 0.14, -15.0);
+    const BBQ_POS_FOREST = new THREE.Vector3(5.6, 0.14, -15.0);
     const bbqActivePos = new THREE.Vector3().copy(BBQ_POS_SEASIDE);
-    const BBQ_GRATE_Y = 0.96;
+    const BBQ_GRATE_Y = 0.94;
 
     function buildBbqGrillMesh() {
       const grp = new THREE.Group();
-      const ironMat = new THREE.MeshStandardMaterial({ color: 0x22262d, roughness: 0.56, metalness: 0.58 });
-      const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.42, metalness: 0.72 });
-      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.85 });
-      const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a34, roughness: 0.78 });
-      const emberMat = new THREE.MeshStandardMaterial({ color: 0x451a03, emissive: 0xff4500, emissiveIntensity: 1.35, roughness: 0.85 });
+      const enamelMat = new THREE.MeshStandardMaterial({ color: 0x1e2229, roughness: 0.38, metalness: 0.62 });
+      const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x2f3640, roughness: 0.44, metalness: 0.72 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.90 });
+      const cedarMat = new THREE.MeshStandardMaterial({ color: 0x936239, roughness: 0.74 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.88 });
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a44a, roughness: 0.28, metalness: 0.82 });
+      const emberMat = new THREE.MeshStandardMaterial({ color: 0x3b1204, emissive: 0xff4500, emissiveIntensity: 1.4, roughness: 0.85 });
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8c1a, transparent: true, opacity: 0.78, depthWrite: false, blending: THREE.AdditiveBlending });
 
-      // Contact shadow disc
-      const shMat = new THREE.MeshBasicMaterial({ map: softRoundShadowTex, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-      const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 2.3), shMat);
-      sh.rotation.x = -Math.PI / 2; sh.position.y = 0.015; sh.renderOrder = 1;
+      // Ground contact shadow on the deck
+      const shMat = new THREE.MeshBasicMaterial({ map: softRoundShadowTex, transparent: true, opacity: 0.56, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.95, 2.05), shMat);
+      sh.rotation.x = -Math.PI / 2; sh.position.y = 0.012; sh.renderOrder = 1;
       grp.add(sh);
 
-      // Barrel grill body
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.42, 0.88), ironMat);
-      body.position.set(0, 0.76, 0); body.castShadow = true; body.receiveShadow = true;
-      grp.add(body);
+      // Curved barrel lower firebox chamber (half-cylinder trough + side caps + rolled steel lip)
+      const drumGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.42, 20, 1, false, 0, Math.PI);
+      drumGeo.rotateZ(Math.PI / 2);
+      drumGeo.rotateX(Math.PI);
+      const lowerDrum = new THREE.Mesh(drumGeo, enamelMat);
+      lowerDrum.position.set(0, 0.92, 0);
+      lowerDrum.castShadow = true; lowerDrum.receiveShadow = true;
+      grp.add(lowerDrum);
 
-      // Hinged open lid tilted back
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.14, 0.86), ironMat);
-      lid.position.set(0, 1.32, 0.48); lid.rotation.x = -1.28; lid.castShadow = true;
-      grp.add(lid);
-      const lidHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.56, 8), woodMat);
-      lidHandle.rotation.z = Math.PI / 2; lidHandle.position.set(0, 1.66, 0.55);
-      grp.add(lidHandle);
+      // Solid end caps + rolled stainless lip
+      [-0.71, 0.71].forEach((ex) => {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.425, 0.425, 0.035, 20, 1, false, 0, Math.PI), enamelMat);
+        cap.rotation.z = Math.PI / 2; cap.rotation.x = Math.PI;
+        cap.position.set(ex, 0.92, 0); cap.castShadow = true;
+        grp.add(cap);
+      });
+      const frontLip = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.036, 0.045), chromeMat);
+      frontLip.position.set(0, 0.92, -0.42);
+      const backLip = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.036, 0.045), chromeMat);
+      backLip.position.set(0, 0.92, 0.42);
+      grp.add(frontLip, backLip);
+      [-0.72, 0.72].forEach((sx) => {
+        const sideLip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.036, 0.88), chromeMat);
+        sideLip.position.set(sx, 0.92, 0);
+        grp.add(sideLip);
+      });
 
-      // 4 legs + lower shelf + wheels
-      [[-0.62, -0.34], [0.62, -0.34], [-0.62, 0.34], [0.62, 0.34]].forEach(([lx, lz]) => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.72, 8), darkSteelMat);
-        leg.position.set(lx, 0.36, lz); leg.castShadow = true;
+      // Hinged curved barrel lid tilted open at back
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0, 0.93, 0.42);
+      lidPivot.rotation.x = -1.24;
+      const lidGeo = new THREE.CylinderGeometry(0.43, 0.43, 1.44, 20, 1, false, 0, Math.PI);
+      lidGeo.rotateZ(Math.PI / 2);
+      const lidShell = new THREE.Mesh(lidGeo, enamelMat);
+      lidShell.position.set(0, 0, -0.42); lidShell.castShadow = true;
+      lidPivot.add(lidShell);
+      [-0.72, 0.72].forEach((ex) => {
+        const lCap = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.032, 20, 1, false, 0, Math.PI), enamelMat);
+        lCap.rotation.z = Math.PI / 2; lCap.position.set(ex, 0, -0.42);
+        lidPivot.add(lCap);
+      });
+      // Lid thermometer dial & chrome bezel
+      const dialBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.025, 16), chromeMat);
+      dialBezel.position.set(0, 0.34, -0.71); dialBezel.rotation.x = 0.78;
+      const dialFace = new THREE.Mesh(new THREE.CircleGeometry(0.056, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+      dialFace.position.set(0, 0.352, -0.72); dialFace.rotation.x = 0.78 - Math.PI / 2;
+      const dialNeedle = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.042, 0.006), new THREE.MeshBasicMaterial({ color: 0xdc2626 }));
+      dialNeedle.position.set(0.008, 0.358, -0.722); dialNeedle.rotation.set(0.78 - Math.PI / 2, 0, -0.55);
+      const dialPin = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.014, 8), darkSteelMat);
+      dialPin.position.set(0, 0.356, -0.723); dialPin.rotation.x = 0.78;
+      lidPivot.add(dialBezel, dialFace, dialNeedle, dialPin);
+      // Curved stainless brackets + cedar lid handle
+      [-0.26, 0.26].forEach((hx) => {
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.14, 8), chromeMat);
+        br.position.set(hx, 0.12, -0.88); br.rotation.x = 1.2;
+        lidPivot.add(br);
+      });
+      const lidHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.62, 12), cedarMat);
+      lidHandle.rotation.z = Math.PI / 2; lidHandle.position.set(0, 0.15, -0.95);
+      lidPivot.add(lidHandle);
+      // Side chrome vent damper
+      const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 12), chromeMat);
+      vent.rotation.z = Math.PI / 2; vent.position.set(-0.74, 0.14, -0.42);
+      lidPivot.add(vent);
+      grp.add(lidPivot);
+      // Rear chrome hinge brackets
+      [-0.45, 0.45].forEach((hx) => {
+        const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.10, 0.08), chromeMat);
+        hinge.position.set(hx, 0.93, 0.43);
+        grp.add(hinge);
+      });
+
+      // A-frame angled tubular steel legs + cross braces
+      [[-0.64, -0.32, -0.08, -0.06], [0.64, -0.32, 0.08, -0.06], [-0.64, 0.32, -0.08, 0.06], [0.64, 0.32, 0.08, 0.06]].forEach(([lx, lz, tx, tz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.026, 0.78, 10), darkSteelMat);
+        leg.position.set(lx + tx * 0.5, 0.37, lz + tz * 0.5);
+        leg.rotation.z = tx * 1.1; leg.rotation.x = -tz * 1.1;
+        leg.castShadow = true;
         grp.add(leg);
       });
-      const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.04, 0.68), darkSteelMat);
-      shelf.position.set(0, 0.24, 0); shelf.castShadow = true; shelf.receiveShadow = true;
-      grp.add(shelf);
-      [[-0.66, -0.36], [-0.66, 0.36]].forEach(([wx, wz]) => {
-        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.05, 12), ironMat);
-        wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.095, wz);
-        grp.add(wh);
+      // Lower slatted wooden storage shelf + charcoal bag prop
+      for (let sz = -0.26; sz <= 0.27; sz += 0.13) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.028, 0.10), cedarMat);
+        slat.position.set(0, 0.24, sz); slat.castShadow = true; slat.receiveShadow = true;
+        grp.add(slat);
+      }
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.22), new THREE.MeshStandardMaterial({ color: 0x3b2f2f, roughness: 0.92 }));
+      bag.position.set(-0.34, 0.37, 0); bag.rotation.y = 0.22; bag.castShadow = true;
+      grp.add(bag);
+      // Hanging steel grease drip bucket under right end of firebox
+      const dripBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.058, 0.14, 12), chromeMat);
+      dripBucket.position.set(0.62, 0.56, 0); dripBucket.castShadow = true;
+      const dripRim = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.008, 6, 14), chromeMat);
+      dripRim.rotation.x = Math.PI / 2; dripRim.position.set(0.62, 0.63, 0);
+      const dripSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.09, 8), darkSteelMat);
+      dripSpout.position.set(0.62, 0.66, 0);
+      grp.add(dripBucket, dripRim, dripSpout);
+
+      // Steel axle + rubberized wheels with brass hubcaps
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.86, 8), chromeMat);
+      axle.rotation.x = Math.PI / 2; axle.position.set(-0.70, 0.115, 0);
+      grp.add(axle);
+      [-0.42, 0.42].forEach((wz) => {
+        const tire = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.03, 10, 20), tireMat);
+        tire.position.set(-0.70, 0.115, wz);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.028, 12), chromeMat);
+        rim.rotation.x = Math.PI / 2; rim.position.set(-0.70, 0.115, wz);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.04, 10), brassMat);
+        hub.rotation.x = Math.PI / 2; hub.position.set(-0.70, 0.115, wz);
+        grp.add(tire, rim, hub);
       });
 
-      // Side wooden prep table + plate + seasoning bottle
-      const sideTray = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.045, 0.78), woodMat);
-      sideTray.position.set(1.06, 0.90, 0); sideTray.castShadow = true; sideTray.receiveShadow = true;
-      grp.add(sideTray);
-      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.025, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }));
-      plate.position.set(1.06, 0.935, 0.10); grp.add(plate);
-      const spice = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.042, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 }));
-      spice.position.set(1.16, 0.99, -0.22); grp.add(spice);
+      // Left-side push handle bar
+      const leftBar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.68, 8), chromeMat);
+      leftBar.rotation.x = Math.PI / 2; leftBar.position.set(-0.92, 0.88, 0);
+      [-0.28, 0.28].forEach((bz) => {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.24, 8), chromeMat);
+        arm.rotation.z = Math.PI / 2; arm.position.set(-0.81, 0.88, bz);
+        grp.add(arm);
+      });
+      grp.add(leftBar);
 
-      // Glowing charcoal bed & scattered coals
-      const coalBed = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 0.76), emberMat);
-      coalBed.position.set(0, 0.85, 0);
+      // Right-side slatted cedar prep table + plate + ketchup/mustard bottles + hanging spatula/tongs
+      for (let tz = -0.34; tz <= 0.35; tz += 0.17) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.034, 0.14), cedarMat);
+        slat.position.set(1.04, 0.90, tz); slat.castShadow = true; slat.receiveShadow = true;
+        grp.add(slat);
+      }
+      const trayFrame = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.026, 0.82), darkSteelMat);
+      trayFrame.position.set(1.04, 0.875, 0);
+      grp.add(trayFrame);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.024, 18), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 }));
+      plate.position.set(1.04, 0.93, 0.12); grp.add(plate);
+      const ketchup = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.17, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 }));
+      ketchup.position.set(1.16, 1.00, -0.22);
+      const mustard = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.15, 12), new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4 }));
+      mustard.position.set(1.03, 0.99, -0.25);
+      const kCap = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 10), new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.35 }));
+      kCap.position.set(1.16, 1.10, -0.22);
+      const mCap = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.036, 10), new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.35 }));
+      mCap.position.set(1.03, 1.08, -0.25);
+      const salt = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.09, 10), chromeMat);
+      salt.position.set(0.92, 0.96, -0.18);
+      grp.add(ketchup, mustard, kCap, mCap, salt);
+      // Hanging stainless spatula & tongs on side rail
+      const toolRail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.56, 8), chromeMat);
+      toolRail.rotation.x = Math.PI / 2; toolRail.position.set(1.36, 0.88, 0);
+      grp.add(toolRail);
+      const spatHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.34, 6), cedarMat);
+      spatHandle.position.set(1.36, 0.70, -0.10);
+      const spatBlade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.11, 0.075), chromeMat);
+      spatBlade.position.set(1.36, 0.49, -0.10);
+      const tongA = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.32, 0.016), chromeMat);
+      tongA.position.set(1.36, 0.70, 0.12); tongA.rotation.x = 0.08;
+      const tongB = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.32, 0.016), chromeMat);
+      tongB.position.set(1.36, 0.70, 0.14); tongB.rotation.x = -0.08;
+      grp.add(spatHandle, spatBlade, tongA, tongB);
+
+      // Layered glowing charcoal bed + coal lumps + subtle flame tongues
+      const coalBed = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.09, 0.72), emberMat);
+      coalBed.position.set(0, 0.78, 0);
       grp.add(coalBed);
-      for (let i = 0; i < 16; i++) {
-        const coal = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065 + (i % 3) * 0.015, 0), emberMat);
-        coal.position.set((Math.random() - 0.5) * 1.18, 0.89, (Math.random() - 0.5) * 0.62);
-        coal.scale.set(1.1, 0.55, 0.9);
+      for (let i = 0; i < 22; i++) {
+        const coal = new THREE.Mesh(new THREE.DodecahedronGeometry(0.055 + (i % 3) * 0.015, 0), emberMat);
+        coal.position.set((Math.random() - 0.5) * 1.18, 0.835, (Math.random() - 0.5) * 0.58);
+        coal.scale.set(1.15, 0.52, 0.92);
         grp.add(coal);
       }
+      const flames = [];
+      for (let i = 0; i < 5; i++) {
+        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.18, 6), flameMat);
+        fl.position.set(-0.42 + i * 0.21, 0.88, (i % 2 === 0 ? -0.08 : 0.09));
+        grp.add(fl);
+        flames.push({ mesh: fl, phase: i * 1.4 });
+      }
 
-      // Chrome metal grill grate bars
-      for (let gx = -0.64; gx <= 0.65; gx += 0.12) {
-        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.82, 6), chromeMat);
+      // Dense stainless grill grate rods
+      for (let gx = -0.66; gx <= 0.67; gx += 0.085) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.80, 6), chromeMat);
         bar.rotation.x = Math.PI / 2; bar.position.set(gx, BBQ_GRATE_Y, 0);
         grp.add(bar);
       }
-      for (const gz of [-0.36, 0, 0.36]) {
-        const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.38, 6), chromeMat);
-        cross.rotation.z = Math.PI / 2; cross.position.set(0, BBQ_GRATE_Y - 0.012, gz);
+      for (const gz of [-0.36, -0.12, 0.12, 0.36]) {
+        const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 1.38, 6), chromeMat);
+        cross.rotation.z = Math.PI / 2; cross.position.set(0, BBQ_GRATE_Y - 0.01, gz);
         grp.add(cross);
       }
 
-      // Flickering warm firelight
-      const fireLight = new THREE.PointLight(0xff7a2e, 1.6, 8.5, 1.6);
-      fireLight.position.set(0, 1.25, 0);
+      // Warm flickering firelight
+      const fireLight = new THREE.PointLight(0xff7a2e, 1.7, 9.0, 1.55);
+      fireLight.position.set(0, 1.28, 0);
       grp.add(fireLight);
 
-      // Anchor point for fish resting on the grate
       const fishSlot = new THREE.Object3D();
-      fishSlot.position.set(0, BBQ_GRATE_Y + 0.08, 0);
+      fishSlot.position.set(0, BBQ_GRATE_Y + 0.04, 0);
       grp.add(fishSlot);
 
-      return { group: grp, emberMat, fireLight, fishSlot };
+      return { group: grp, emberMat, fireLight, flames, fishSlot };
     }
 
     const bbqSeaside = buildBbqGrillMesh();
     bbqSeaside.group.position.copy(BBQ_POS_SEASIDE);
+    bbqSeaside.group.rotation.y = -0.28;
     seasideGroup.add(bbqSeaside.group);
 
     const bbqForest = buildBbqGrillMesh();
     bbqForest.group.position.copy(BBQ_POS_FOREST);
-    bbqForest.group.rotation.y = -0.45;
+    bbqForest.group.rotation.y = -0.28;
     forestGroup.add(bbqForest.group);
 
     function getActiveBbq() {
-      if (state.currentMap === 'forest') return bbqForest;
-      return bbqSeaside;
+      return state.currentMap === 'forest' ? bbqForest : bbqSeaside;
     }
 
     const bbqParticles = [];
-    const bbqSmokeGeo = new THREE.SphereGeometry(0.085, 6, 6);
-    const bbqSparkGeo = new THREE.SphereGeometry(0.025, 5, 5);
+    const bbqSmokeGeo = new THREE.SphereGeometry(0.08, 6, 6);
+    const bbqSparkGeo = new THREE.SphereGeometry(0.022, 5, 5);
     function spawnBbqParticle(wx, wy, wz, isSpark = false) {
       const mat = new THREE.MeshBasicMaterial({
         color: isSpark ? 0xffae33 : 0xe5e7eb,
         transparent: true,
-        opacity: isSpark ? 0.95 : 0.42,
+        opacity: isSpark ? 0.95 : 0.36,
         depthWrite: false
       });
       const m = new THREE.Mesh(isSpark ? bbqSparkGeo : bbqSmokeGeo, mat);
-      m.position.set(wx + (Math.random() - 0.5) * 0.95, wy, wz + (Math.random() - 0.5) * 0.52);
+      m.position.set(wx + (Math.random() - 0.5) * 0.9, wy, wz + (Math.random() - 0.5) * 0.45);
       scene.add(m);
       bbqParticles.push({
         mesh: m, isSpark,
-        vel: new THREE.Vector3((Math.random() - 0.5) * 0.25, isSpark ? (1.2 + Math.random() * 1.1) : (0.65 + Math.random() * 0.45), (Math.random() - 0.5) * 0.25),
-        age: 0, life: isSpark ? (0.45 + Math.random() * 0.35) : (1.1 + Math.random() * 0.8)
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.22, isSpark ? (1.1 + Math.random() * 1.0) : (0.62 + Math.random() * 0.42), (Math.random() - 0.5) * 0.22),
+        age: 0, life: isSpark ? (0.42 + Math.random() * 0.3) : (1.0 + Math.random() * 0.7)
       });
     }
 
     const bbqState = {
       active: false,
+      sessionId: '',
+      ownerId: '',
+      ownerName: '',
       entry: null,
       model: null,
       boundGlb: false,
-      materials: [], // { mat, origColor, origEmissive, origRoughness }
-      progress: 0,   // 0..1 cooked
-      cookDur: 10,
+      materials: [],
+      progress: 0,
+      startedAt: 0,
+      notifiedDone: false,
+      cookDur: 28,
       smokeTick: 0,
-      sparkTick: 0
+      sparkTick: 0,
+      syncTick: 0,
+      side: 0,
+      flips: 0,
+      flipAnim: 1,
+      flipDur: 0.48,
+      flipFromZ: Math.PI * 0.5,
+      flipToZ: Math.PI * 0.5,
+      flipCooldown: 0,
+      lastEatenSessionId: '',
+      lastEatenTs: 0
     };
 
     function bindGrillFishMaterials(model) {
@@ -7003,41 +7192,39 @@
       const cloneOne = (orig) => {
         if (!orig) return orig;
         const mName = (orig.name || '').toLowerCase();
-        // Keep eyes completely untouched & natural!
-        if (mName.includes('eye')) return orig;
+        const isEye = mName.includes('eye');
         if (seenMats.has(orig)) return seenMats.get(orig);
         const cloned = orig.clone();
         seenMats.set(orig, cloned);
         matList.push({
           mat: cloned,
+          isEye,
           origColor: cloned.color ? cloned.color.clone() : new THREE.Color(0xffffff),
           origEmissive: cloned.emissive ? cloned.emissive.clone() : new THREE.Color(0x000000),
-          origRoughness: typeof cloned.roughness === 'number' ? cloned.roughness : 0.4
+          origRoughness: typeof cloned.roughness === 'number' ? cloned.roughness : (isEye ? 0.15 : 0.4)
         });
         return cloned;
       };
       model.mesh.traverse((o) => {
         if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
-        if (Array.isArray(o.material)) {
-          o.material = o.material.map(cloneOne);
-        } else {
-          o.material = cloneOne(o.material);
-        }
+        o.material = Array.isArray(o.material) ? o.material.map(cloneOne) : cloneOne(o.material);
       });
       bbqState.materials = matList;
       bbqState.boundGlb = Boolean(model.isGlb);
     }
 
-    const bbqGoldColor = new THREE.Color(0xc97d2c);
-    const bbqRoastColor = new THREE.Color(0x6e3b17);
-    const bbqWarmEmissive = new THREE.Color(0x3a1806);
+    const bbqGoldColor = new THREE.Color(0x8a4812);
+    const bbqRoastColor = new THREE.Color(0x2d1205);
+    const bbqWarmEmissive = new THREE.Color(0x220a02);
+    const bbqEyeCookedColor = new THREE.Color(0xc8c0b4);
+    const bbqEyeCharColor = new THREE.Color(0x7c6a55);
 
     function getCookDurationForEntry(entry) {
-      if (!entry) return 10;
-      if (entry.rarity === '传说') return 15;
-      if (entry.rarity === '史诗') return 12.5;
-      if (entry.rarity === '稀有') return 10.5;
-      return 8.0;
+      if (!entry) return 28;
+      if (entry.rarity === '传说') return 48;
+      if (entry.rarity === '史诗') return 40;
+      if (entry.rarity === '稀有') return 32;
+      return 24;
     }
 
     function getLuckRewardForEntry(entry) {
@@ -7048,72 +7235,7 @@
       return { bonus: 1, charges: 3 };
     }
 
-    function placeFishOnGrill(entry) {
-      if (!entry) return false;
-      if (state.currentMap === 'mono') {
-        showToast('请切换到海滨别墅或森林木屋使用室外烧烤架');
-        return false;
-      }
-      if (bbqState.active && bbqState.progress < 1.0) {
-        showToast(`烧烤架上正在烤【${bbqState.entry.name}】(${Math.round(bbqState.progress * 100)}%)`);
-        return false;
-      }
-      if (bbqState.active && bbqState.progress >= 1.0) {
-        eatGrilledFish();
-      }
-      // If holding this exact fish, release it from hand
-      if (heldFish && heldFish.entry && heldFish.entry.id === entry.id) {
-        clearHeldFish();
-      }
-      // Remove previous model if any
-      if (bbqState.model) {
-        getActiveBbq().fishSlot.remove(bbqState.model.mesh);
-        bbqSeaside.fishSlot.remove(bbqState.model.mesh);
-        bbqForest.fishSlot.remove(bbqState.model.mesh);
-        bbqState.model = null;
-      }
-      bbqState.materials = [];
-
-      const sp = getSpecies(entry.speciesId);
-      // Keep the EXACT original fish model, proportions & natural size directly on the grill (even huge sharks/whales!)
-      const sizeRatio = Math.max(0.85, Math.min(1.22, entry.lengthCm / ((sp.minCm + sp.maxCm) * 0.5)));
-      const model = createFishModel(entry.speciesId, sizeRatio);
-
-      // Lay the original fish model flat on its side across the metal grill grate
-      const sideOffset = Number(model.sideGroundOffset || 0.06);
-      model.mesh.position.set(0, Math.max(0.02, sideOffset - 0.04), 0);
-      model.mesh.rotation.set(0, Math.PI * 0.5, Math.PI * 0.5);
-      getActiveBbq().fishSlot.add(model.mesh);
-
-      bbqState.active = true;
-      bbqState.entry = entry;
-      bbqState.model = model;
-      bindGrillFishMaterials(model);
-      bbqState.progress = 0;
-      bbqState.cookDur = getCookDurationForEntry(entry);
-
-      // Visual burst & toast
-      const bp = getActiveBbq().group.position;
-      for (let i = 0; i < 6; i++) spawnBbqParticle(bp.x, bp.y + 1.02, bp.z, i % 2 === 0);
-      SFX.playFish('splash');
-      showToast(`🔥 已将【${entry.name}】放上室外烧烤架！（外观将随火候渐进变色）`);
-      return true;
-    }
-
-    function eatGrilledFish() {
-      if (!bbqState.active || bbqState.progress < 1.0 || !bbqState.entry) {
-        showToast('鱼还没烤熟，再等一下哦！');
-        return false;
-      }
-      const entry = bbqState.entry;
-      // Remove from fish basket if still inside
-      const bIdx = state.fishBasket.findIndex((f) => f.id === entry.id);
-      if (bIdx >= 0) {
-        state.fishBasket.splice(bIdx, 1);
-        saveFishBasket();
-        renderFishBasketUI();
-      }
-      // Clean up grill model
+    function clearBbqMeshOnly() {
       if (bbqState.model) {
         bbqSeaside.fishSlot.remove(bbqState.model.mesh);
         bbqForest.fishSlot.remove(bbqState.model.mesh);
@@ -7121,11 +7243,224 @@
       }
       bbqState.materials = [];
       bbqState.boundGlb = false;
+    }
+
+    function saveBbqStateLocal() {
+      try {
+        if (!bbqState.active || !bbqState.entry) {
+          localStorage.removeItem('trpg3d_bbq_state');
+          return;
+        }
+        localStorage.setItem('trpg3d_bbq_state', JSON.stringify({
+          sessionId: bbqState.sessionId,
+          ownerId: bbqState.ownerId,
+          ownerName: bbqState.ownerName,
+          entry: {
+            id: bbqState.entry.id,
+            speciesId: bbqState.entry.speciesId,
+            name: bbqState.entry.name,
+            rarity: bbqState.entry.rarity,
+            lengthCm: bbqState.entry.lengthCm,
+            weightKg: bbqState.entry.weightKg
+          },
+          startedAt: bbqState.startedAt,
+          cookDur: bbqState.cookDur,
+          side: bbqState.side,
+          flips: bbqState.flips
+        }));
+      } catch (_) {}
+    }
+
+    function restoreBbqStateLocal() {
+      try {
+        const raw = localStorage.getItem('trpg3d_bbq_state');
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || !saved.entry || !saved.entry.speciesId) return;
+        if (state.currentMap === 'mono') return;
+        const dur = Number(saved.cookDur) > 0 ? Number(saved.cookDur) : getCookDurationForEntry(saved.entry);
+        const startedAt = Number(saved.startedAt) > 0 ? Number(saved.startedAt) : Date.now();
+        const prog = Math.max(0, Math.min(1, (Date.now() - startedAt) / (dur * 1000)));
+        placeFishOnGrill(saved.entry, true, {
+          sessionId: saved.sessionId,
+          ownerId: saved.ownerId,
+          ownerName: saved.ownerName,
+          startedAt,
+          cookDur: dur,
+          progress: prog,
+          side: saved.side || 0,
+          flips: saved.flips || 0,
+          silent: true
+        });
+      } catch (_) {}
+    }
+
+    function getBbqSnapshot() {
+      if (!bbqState.active || !bbqState.entry) {
+        return { active: false, sessionId: bbqState.lastEatenSessionId || '', ts: Date.now() };
+      }
+      return {
+        active: true,
+        sessionId: bbqState.sessionId,
+        ownerId: bbqState.ownerId,
+        ownerName: bbqState.ownerName,
+        entry: {
+          id: bbqState.entry.id,
+          speciesId: bbqState.entry.speciesId,
+          name: bbqState.entry.name,
+          rarity: bbqState.entry.rarity,
+          lengthCm: bbqState.entry.lengthCm,
+          weightKg: bbqState.entry.weightKg
+        },
+        progress: Number((bbqState.startedAt > 0 && bbqState.cookDur > 0 ? Math.max(0, Math.min(1, (Date.now() - bbqState.startedAt) / (bbqState.cookDur * 1000))) : bbqState.progress).toFixed(4)),
+        startedAt: bbqState.startedAt,
+        cookDur: bbqState.cookDur,
+        side: bbqState.side,
+        flips: bbqState.flips,
+        ts: Date.now()
+      };
+    }
+
+    function placeFishOnGrill(entry, isRemote = false, remoteMeta = null) {
+      if (!entry) return false;
+      if (state.currentMap === 'mono') {
+        if (!isRemote) showToast('此地图无烧烤架');
+        return false;
+      }
+      if (!isRemote) {
+        if (bbqState.active && bbqState.progress < 1.0) {
+          showToast(`${bbqState.entry.name} ${Math.round(bbqState.progress * 100)}%`);
+          return false;
+        }
+        if (bbqState.active && bbqState.progress >= 1.0) eatGrilledFish(false);
+        if (heldFish && heldFish.entry && heldFish.entry.id === entry.id) clearHeldFish();
+      }
+      clearBbqMeshOnly();
+
+      const sp = getSpecies(entry.speciesId);
+      if (!sp) return false;
+      const sizeRatio = Math.max(0.85, Math.min(1.22, (Number(entry.lengthCm) || ((sp.minCm + sp.maxCm) * 0.5)) / ((sp.minCm + sp.maxCm) * 0.5)));
+      const model = createFishModel(entry.speciesId, sizeRatio);
+
+      const sideOffset = Number(model.sideGroundOffset || 0.06);
+      const initSide = remoteMeta && Number(remoteMeta.side) === 1 ? 1 : 0;
+      const initZ = Math.PI * 0.5 + (initSide === 1 ? Math.PI : 0);
+      model.mesh.position.set(0, Math.max(0.02, sideOffset - 0.04), 0);
+      model.mesh.rotation.set(0, Math.PI * 0.5, initZ);
+      getActiveBbq().fishSlot.add(model.mesh);
+
+      bbqState.active = true;
+      bbqState.sessionId = (remoteMeta && remoteMeta.sessionId) ? String(remoteMeta.sessionId) : `${clientId}_${Date.now()}_${Math.floor(Math.random() * 999)}`;
+      bbqState.ownerId = (remoteMeta && remoteMeta.ownerId) ? String(remoteMeta.ownerId) : clientId;
+      bbqState.ownerName = (remoteMeta && remoteMeta.ownerName) ? String(remoteMeta.ownerName) : (state.playerName || '旅人');
+      bbqState.entry = entry;
+      bbqState.model = model;
+      bindGrillFishMaterials(model);
+      bbqState.cookDur = (remoteMeta && Number(remoteMeta.cookDur) > 0) ? Number(remoteMeta.cookDur) : getCookDurationForEntry(entry);
+      if (remoteMeta && Number(remoteMeta.startedAt) > 0) {
+        bbqState.startedAt = Number(remoteMeta.startedAt);
+        bbqState.progress = Math.max(0, Math.min(1, (Date.now() - bbqState.startedAt) / (bbqState.cookDur * 1000)));
+      } else {
+        const initProg = (remoteMeta && typeof remoteMeta.progress === 'number') ? Math.max(0, Math.min(1, remoteMeta.progress)) : 0;
+        bbqState.progress = initProg;
+        bbqState.startedAt = Date.now() - initProg * bbqState.cookDur * 1000;
+      }
+      bbqState.notifiedDone = bbqState.progress >= 1.0;
+      bbqState.side = initSide;
+      bbqState.flips = remoteMeta && Number(remoteMeta.flips) >= 0 ? Number(remoteMeta.flips) : 0;
+      bbqState.flipAnim = 1;
+      bbqState.flipFromZ = initZ;
+      bbqState.flipToZ = initZ;
+      bbqState.flipCooldown = 0;
+      bbqState.syncTick = 3.5;
+
+      const bp = getActiveBbq().group.position;
+      for (let i = 0; i < 6; i++) spawnBbqParticle(bp.x, bp.y + 1.0, bp.z, i % 2 === 0);
+      if (!isRemote) {
+        SFX.playFish('splash');
+        showToast(`上架：${entry.name}`);
+        if (typeof broadcastMessage === 'function') {
+          broadcastMessage({
+            type: 'bbq_place',
+            senderId: clientId,
+            senderName: state.playerName || '旅人',
+            sessionId: bbqState.sessionId,
+            ownerId: bbqState.ownerId,
+            ownerName: bbqState.ownerName,
+            entry: {
+              id: entry.id,
+              speciesId: entry.speciesId,
+              name: entry.name,
+              rarity: entry.rarity,
+              lengthCm: entry.lengthCm,
+              weightKg: entry.weightKg
+            },
+            cookDur: bbqState.cookDur,
+            startedAt: bbqState.startedAt,
+            progress: Number(bbqState.progress.toFixed(4)),
+            side: bbqState.side,
+            flips: bbqState.flips,
+            ts: Date.now()
+          });
+        }
+      } else if (!(remoteMeta && remoteMeta.silent)) {
+        showToast(`${(remoteMeta && remoteMeta.senderName) || bbqState.ownerName} 上架：${entry.name}`);
+      }
+      saveBbqStateLocal();
+      return true;
+    }
+
+    function eatGrilledFish(isRemote = false, remoteMeta = null) {
+      if (!isRemote) {
+        if (!bbqState.active || bbqState.progress < 1.0 || !bbqState.entry) {
+          showToast('未熟');
+          return false;
+        }
+      } else {
+        if (!bbqState.active) return false;
+        if (remoteMeta && remoteMeta.sessionId && bbqState.sessionId && remoteMeta.sessionId !== bbqState.sessionId) {
+          return false;
+        }
+      }
+
+      const entry = bbqState.entry;
+      const eatenSessionId = bbqState.sessionId;
+      const eatenOwnerId = bbqState.ownerId;
+      const eatenTs = (remoteMeta && Number(remoteMeta.ts)) || Date.now();
+
+      // Remove from local basket if present (so the same fish cannot be infinitely re-grilled by its owner)
+      if (entry && (!isRemote || eatenOwnerId === clientId)) {
+        const bIdx = state.fishBasket.findIndex((f) => f.id === entry.id);
+        if (bIdx >= 0) {
+          state.fishBasket.splice(bIdx, 1);
+          saveFishBasket();
+          renderFishBasketUI();
+        }
+      }
+
+      clearBbqMeshOnly();
+      bbqState.lastEatenSessionId = eatenSessionId;
+      bbqState.lastEatenTs = eatenTs;
       bbqState.active = false;
+      bbqState.sessionId = '';
+      bbqState.ownerId = '';
+      bbqState.ownerName = '';
       bbqState.entry = null;
       bbqState.progress = 0;
+      bbqState.startedAt = 0;
+      bbqState.notifiedDone = false;
+      saveBbqStateLocal();
 
-      // Grant Luck buff
+      if (isRemote) {
+        const bp = getActiveBbq().group.position;
+        for (let i = 0; i < 6; i++) spawnBbqParticle(bp.x, bp.y + 1.05, bp.z, i % 2 === 0);
+        const eater = (remoteMeta && remoteMeta.senderName) || '旅人';
+        const fName = (remoteMeta && remoteMeta.entryName) || (entry && entry.name) || '烤鱼';
+        showToast(`${eater} 吃掉了 ${fName}`);
+        updateFishStatusUI('');
+        return true;
+      }
+
       const reward = getLuckRewardForEntry(entry);
       const nextBonus = Math.min(6, Math.max(state.luckBuff.bonus || 0, reward.bonus) + (state.luckBuff.charges > 0 ? 1 : 0));
       const nextCharges = Math.min(10, (state.luckBuff.charges || 0) + reward.charges);
@@ -7133,39 +7468,128 @@
       try { localStorage.setItem('trpg3d_luck_buff', JSON.stringify(state.luckBuff)); } catch (_) {}
       applyLuckBuffUI();
 
-      // Golden sparkle burst
-      for (let i = 0; i < 12; i++) spawnBbqParticle(state.pos.x, state.pos.y + 1.25, state.pos.z, true);
+      for (let i = 0; i < 10; i++) spawnBbqParticle(state.pos.x, state.pos.y + 1.25, state.pos.z, true);
       SFX.playFish('catch');
-      showToast(`😋 吃掉了香喷喷的烤【${entry.name}】！幸运 +${nextBonus}（剩余 ${nextCharges} 次投骰点数提升）`);
+      showToast(`概率提升 +${nextBonus} (${nextCharges}次)`);
       updateFishStatusUI('');
+
+      if (typeof broadcastMessage === 'function') {
+        broadcastMessage({
+          type: 'bbq_eat',
+          senderId: clientId,
+          senderName: state.playerName || '旅人',
+          sessionId: eatenSessionId,
+          entryName: entry ? entry.name : '烤鱼',
+          ts: eatenTs
+        });
+      }
       return true;
     }
 
     function isNearBbqGrill() {
       if (state.viewMode === 'pool' || state.viewMode === 'screen' || state.currentMap === 'mono') return false;
       const bp = getActiveBbq().group.position;
-      return Math.hypot(state.pos.x - bp.x, state.pos.z - bp.z) < 3.6;
+      return Math.hypot(state.pos.x - bp.x, state.pos.z - bp.z) < 3.4;
+    }
+
+    function flipGrilledFish(isRemote = false, remoteMeta = null) {
+      if (!bbqState.active || !bbqState.model) return false;
+      if (!isRemote) {
+        if (bbqState.progress >= 1.0) return false;
+        if (bbqState.flipCooldown > 0) return false;
+        bbqState.side = bbqState.side === 0 ? 1 : 0;
+        bbqState.flips += 1;
+        bbqState.flipCooldown = 0.5;
+      } else {
+        if (remoteMeta && remoteMeta.sessionId && bbqState.sessionId && remoteMeta.sessionId !== bbqState.sessionId) return false;
+        if (remoteMeta && typeof remoteMeta.progress === 'number') {
+          bbqState.progress = Math.max(bbqState.progress, Math.min(1, remoteMeta.progress));
+        }
+        bbqState.side = (remoteMeta && Number(remoteMeta.side) === 1) ? 1 : 0;
+        if (remoteMeta && Number(remoteMeta.flips) >= 0) bbqState.flips = Number(remoteMeta.flips);
+      }
+
+      bbqState.flipFromZ = bbqState.model.mesh.rotation.z;
+      bbqState.flipToZ = Math.PI * 0.5 + (bbqState.side === 1 ? Math.PI : 0);
+      bbqState.flipAnim = 0;
+
+      const bp = getActiveBbq().group.position;
+      for (let i = 0; i < 6; i++) spawnBbqParticle(bp.x, bp.y + 0.98, bp.z, i % 2 === 0);
+      SFX.playFish('splash');
+      if (!isRemote) {
+        showToast('翻面');
+        if (typeof broadcastMessage === 'function') {
+          broadcastMessage({
+            type: 'bbq_flip',
+            senderId: clientId,
+            senderName: state.playerName || '旅人',
+            sessionId: bbqState.sessionId,
+            side: bbqState.side,
+            flips: bbqState.flips,
+            startedAt: bbqState.startedAt,
+            progress: Number(bbqState.progress.toFixed(4)),
+            ts: Date.now()
+          });
+        }
+      } else {
+        showToast(`${(remoteMeta && remoteMeta.senderName) || '旅人'} 翻面`);
+      }
+      saveBbqStateLocal();
+      return true;
+    }
+
+    function applyBbqRemote(msg) {
+      if (!msg || !msg.type) return;
+      if (msg.type === 'bbq_place' && msg.entry) {
+        if (msg.sessionId && msg.sessionId === bbqState.lastEatenSessionId) return;
+        placeFishOnGrill(msg.entry, true, msg);
+      } else if (msg.type === 'bbq_flip') {
+        flipGrilledFish(true, msg);
+      } else if (msg.type === 'bbq_eat') {
+        eatGrilledFish(true, msg);
+      } else if (msg.type === 'bbq_sync') {
+        if (!msg.active || !msg.entry) {
+          if (bbqState.active && msg.sessionId && msg.sessionId === bbqState.sessionId) {
+            clearBbqMeshOnly();
+            bbqState.active = false;
+            bbqState.sessionId = '';
+            bbqState.entry = null;
+            bbqState.progress = 0;
+          }
+          return;
+        }
+        if (msg.sessionId && msg.sessionId === bbqState.lastEatenSessionId) return;
+        if (!bbqState.active || (msg.sessionId && bbqState.sessionId !== msg.sessionId)) {
+          placeFishOnGrill(msg.entry, true, { ...msg, silent: true });
+        } else {
+          if (Number(msg.startedAt) > 0) {
+            bbqState.startedAt = Number(msg.startedAt);
+            bbqState.cookDur = Number(msg.cookDur) > 0 ? Number(msg.cookDur) : bbqState.cookDur;
+            bbqState.progress = Math.max(0, Math.min(1, (Date.now() - bbqState.startedAt) / (bbqState.cookDur * 1000)));
+            saveBbqStateLocal();
+          } else if (typeof msg.progress === 'number') {
+            bbqState.progress = Math.max(bbqState.progress, Math.min(1, msg.progress));
+          }
+          if (typeof msg.side === 'number' && msg.side !== bbqState.side && bbqState.flipAnim >= 1) {
+            bbqState.side = msg.side;
+            bbqState.flipFromZ = bbqState.model ? bbqState.model.mesh.rotation.z : Math.PI * 0.5;
+            bbqState.flipToZ = Math.PI * 0.5 + (bbqState.side === 1 ? Math.PI : 0);
+            bbqState.flipAnim = 0;
+          }
+        }
+      }
     }
 
     function handleBbqAction() {
-      if (state.currentMap === 'mono') { showToast('黑白极简模式暂无室外烧烤架'); return; }
+      if (state.currentMap === 'mono') return;
       if (bbqState.active) {
-        if (bbqState.progress >= 1.0) {
-          eatGrilledFish();
-        } else {
-          showToast(`🔥【${bbqState.entry.name}】正在烤制中：${Math.round(bbqState.progress * 100)}%`);
-        }
+        if (bbqState.progress >= 1.0) eatGrilledFish(false);
+        else flipGrilledFish(false);
         return;
       }
-      if (heldFish && heldFish.entry) {
-        placeFishOnGrill(heldFish.entry);
-        return;
-      }
-      if (state.fishBasket.length > 0) {
-        placeFishOnGrill(state.fishBasket[0]);
-        return;
-      }
-      showToast('鱼篓是空的，先去海边钓一条鱼来烤吧！');
+      if (heldFish && heldFish.entry) { placeFishOnGrill(heldFish.entry, false); return; }
+      if (state.fishBasket.length > 0) { placeFishOnGrill(state.fishBasket[0], false); return; }
+      showToast('鱼篓为空');
     }
 
     function stepBbqGrill(dt, sec) {
@@ -7174,101 +7598,124 @@
       const bp = bbq.group.position;
       const pulse = 0.85 + Math.sin(sec * 7.2) * 0.15 + Math.cos(sec * 11.4) * 0.08;
       bbq.emberMat.emissiveIntensity = (bbqState.active ? 1.85 : 1.15) * pulse;
-      bbq.fireLight.intensity = (bbqState.active ? 2.45 : 1.35) * pulse;
+      bbq.fireLight.intensity = (bbqState.active ? 2.4 : 1.35) * pulse;
+      if (bbq.flames) {
+        bbq.flames.forEach((f) => {
+          const s = 0.78 + Math.sin(sec * 12 + f.phase) * 0.28;
+          f.mesh.scale.set(0.9 + Math.cos(sec * 9 + f.phase) * 0.12, bbqState.active ? s * 1.25 : s * 0.85, 0.9);
+        });
+      }
 
       bbqState.smokeTick -= dt;
       bbqState.sparkTick -= dt;
       if (bbqState.smokeTick <= 0) {
-        bbqState.smokeTick = bbqState.active ? 0.16 : 0.42;
-        spawnBbqParticle(bp.x, bp.y + 1.04, bp.z, false);
+        bbqState.smokeTick = bbqState.active ? 0.17 : 0.48;
+        spawnBbqParticle(bp.x, bp.y + 1.02, bp.z, false);
       }
       if (bbqState.active && bbqState.sparkTick <= 0) {
-        bbqState.sparkTick = 0.24;
-        spawnBbqParticle(bp.x, bp.y + 0.96, bp.z, true);
+        bbqState.sparkTick = 0.26;
+        spawnBbqParticle(bp.x, bp.y + 0.94, bp.z, true);
       }
 
-      // Progressive cooking visual transformation (raw -> golden sear -> crispy roasted brown)
       if (bbqState.active && bbqState.model) {
-        // As soon as the original Quaternius GLB model finishes async loading, clone & bind its real materials + exact resting offset!
-        if (bbqState.model.isGlb && !bbqState.boundGlb) {
-          bindGrillFishMaterials(bbqState.model);
-        }
-        if (bbqState.progress < 1.0) {
+        if (bbqState.model.mesh.parent !== bbq.fishSlot) bbq.fishSlot.add(bbqState.model.mesh);
+        if (bbqState.model.isGlb && !bbqState.boundGlb) bindGrillFishMaterials(bbqState.model);
+        if (bbqState.startedAt > 0 && bbqState.cookDur > 0) {
+          bbqState.progress = Math.max(0, Math.min(1.0, (Date.now() - bbqState.startedAt) / (bbqState.cookDur * 1000)));
+        } else if (bbqState.progress < 1.0) {
           bbqState.progress = Math.min(1.0, bbqState.progress + dt / bbqState.cookDur);
-          if (bbqState.progress >= 1.0) {
-            SFX.playFish('catch');
-            showToast(`🍖 烤好了！【${bbqState.entry.name}】已经外焦里嫩，靠近点「开吃」提升幸运！`);
-          }
         }
+        if (bbqState.progress >= 1.0 && !bbqState.notifiedDone) {
+          bbqState.notifiedDone = true;
+          SFX.playFish('catch');
+          showToast(`已熟：${bbqState.entry.name}`);
+        }
+        bbqState.syncTick -= dt;
+        if (bbqState.syncTick <= 0 && (bbqState.ownerId === clientId || isRoomKeeper()) && typeof broadcastMessage === 'function') {
+          bbqState.syncTick = 4.0;
+          broadcastMessage({ type: 'bbq_sync', senderId: clientId, ...getBbqSnapshot() });
+        }
+        if (bbqState.flipCooldown > 0) bbqState.flipCooldown = Math.max(0, bbqState.flipCooldown - dt);
         const p = bbqState.progress;
         const restY = Math.max(0.02, Number(bbqState.model.sideGroundOffset || 0.06) - 0.04);
-        // Slight appetizing sizzle vibration while cooking
-        bbqState.model.mesh.position.y = restY + (p < 1.0 ? Math.abs(Math.sin(sec * 18)) * 0.006 : 0);
+        let tossArcY = 0;
+        if (bbqState.flipAnim < 1) {
+          bbqState.flipAnim = Math.min(1, bbqState.flipAnim + dt / bbqState.flipDur);
+          const t = bbqState.flipAnim;
+          const ease = 1 - Math.pow(1 - t, 3);
+          bbqState.model.mesh.rotation.z = bbqState.flipFromZ + (bbqState.flipToZ - bbqState.flipFromZ) * ease;
+          tossArcY = Math.sin(t * Math.PI) * 0.34;
+        }
+        bbqState.model.mesh.position.y = restY + tossArcY + (p < 1.0 ? Math.abs(Math.sin(sec * 18)) * 0.005 : 0);
         bbqState.materials.forEach((rec) => {
           if (!rec.mat.color) return;
-          if (p <= 0.60) {
-            const t = p / 0.60;
-            rec.mat.color.copy(rec.origColor).lerp(bbqGoldColor, t * 0.68);
+          if (rec.isEye) {
+            if (p < 0.35) {
+              rec.mat.color.copy(rec.origColor);
+              if (typeof rec.mat.roughness === 'number') rec.mat.roughness = rec.origRoughness;
+            } else if (p <= 0.72) {
+              const et = (p - 0.35) / 0.37;
+              rec.mat.color.copy(rec.origColor).lerp(bbqEyeCookedColor, et * 0.90);
+              if (typeof rec.mat.roughness === 'number') rec.mat.roughness = rec.origRoughness + (0.78 - rec.origRoughness) * et;
+            } else {
+              const et = (p - 0.72) / 0.28;
+              const eyeMid = rec.origColor.clone().lerp(bbqEyeCookedColor, 0.90);
+              rec.mat.color.copy(eyeMid).lerp(bbqEyeCharColor, et * 0.65);
+              if (typeof rec.mat.roughness === 'number') rec.mat.roughness = 0.78 + et * 0.10;
+            }
+            return;
+          }
+          if (p <= 0.45) {
+            rec.mat.color.copy(rec.origColor).lerp(bbqGoldColor, (p / 0.45) * 0.80);
           } else {
-            const t = (p - 0.60) / 0.40;
-            const mid = rec.origColor.clone().lerp(bbqGoldColor, 0.68);
-            rec.mat.color.copy(mid).lerp(bbqRoastColor, t * 0.62);
+            const mid = rec.origColor.clone().lerp(bbqGoldColor, 0.80);
+            rec.mat.color.copy(mid).lerp(bbqRoastColor, ((p - 0.45) / 0.55) * 0.88);
           }
           if (rec.mat.emissive) {
-            rec.mat.emissive.copy(rec.origEmissive).lerp(bbqWarmEmissive, p * 0.72);
-            rec.mat.emissiveIntensity = p >= 1.0 ? (0.42 + Math.sin(sec * 4.5) * 0.12) : (0.28 * p);
+            rec.mat.emissive.copy(rec.origEmissive).lerp(bbqWarmEmissive, p * 0.82);
+            rec.mat.emissiveIntensity = p >= 1.0 ? (0.30 + Math.sin(sec * 4.5) * 0.08) : (0.20 * p);
           }
           if (typeof rec.mat.roughness === 'number') {
-            rec.mat.roughness = Math.max(0.28, rec.origRoughness * (1 - p * 0.25));
+            rec.mat.roughness = Math.max(0.22, rec.origRoughness * (1 - p * 0.35));
           }
         });
       }
 
-      // Update smoke & spark particles
       for (let i = bbqParticles.length - 1; i >= 0; i--) {
         const pt = bbqParticles[i];
         pt.age += dt;
         if (pt.age >= pt.life) {
-          scene.remove(pt.mesh);
-          pt.mesh.material.dispose();
-          bbqParticles.splice(i, 1);
-          continue;
+          scene.remove(pt.mesh); pt.mesh.material.dispose();
+          bbqParticles.splice(i, 1); continue;
         }
         const pr = pt.age / pt.life;
         pt.mesh.position.addScaledVector(pt.vel, dt);
         if (!pt.isSpark) {
-          pt.mesh.scale.setScalar(1 + pr * 1.45);
-          pt.mesh.material.opacity = (1 - pr) * 0.40;
+          pt.mesh.scale.setScalar(1 + pr * 1.4);
+          pt.mesh.material.opacity = (1 - pr) * 0.36;
         } else {
           pt.mesh.material.opacity = (1 - pr) * 0.95;
         }
       }
 
-      // Proximity button & status pill update
       const nearBbq = isNearBbqGrill();
       if (el.btnBbqAction) {
         el.btnBbqAction.classList.toggle('hidden', !nearBbq);
         if (nearBbq) {
           el.btnBbqAction.classList.remove('bbq-btn-active', 'bbq-btn-ready');
-          if (!bbqState.active) {
-            el.btnBbqAction.textContent = heldFish ? '烤手鱼' : '放鱼烤';
-          } else if (bbqState.progress < 1.0) {
-            el.btnBbqAction.textContent = `烤 ${Math.round(bbqState.progress * 100)}%`;
+          if (!bbqState.active) el.btnBbqAction.textContent = '烤';
+          else if (bbqState.progress < 1.0) {
+            el.btnBbqAction.textContent = '翻';
             el.btnBbqAction.classList.add('bbq-btn-active');
           } else {
-            el.btnBbqAction.textContent = '开吃!';
+            el.btnBbqAction.textContent = '吃';
             el.btnBbqAction.classList.add('bbq-btn-ready');
           }
         }
       }
       if (bbqState.active && fishState.phase === 'idle') {
-        if (bbqState.progress >= 1.0) {
-          updateFishStatusUI(`🍖 烤好了：【${bbqState.entry.name}】· 靠近烧烤架点「开吃」增加幸运`, true);
-        } else {
-          const pct = Math.round(bbqState.progress * 100);
-          const stage = pct < 35 ? '微热出香' : (pct < 78 ? '滋滋金黄' : '即将熟透');
-          updateFishStatusUI(`🔥 烤鱼中：【${bbqState.entry.name}】 ${pct}% · ${stage}`);
-        }
+        if (bbqState.progress >= 1.0) updateFishStatusUI(`${bbqState.entry.name} 已熟`, true);
+        else updateFishStatusUI(`${bbqState.entry.name} ${Math.round(bbqState.progress * 100)}%`);
       }
     }
 
@@ -8788,6 +9235,15 @@
         scheduleGraphicsRestore();
       }
     });
+    restoreBbqStateLocal();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && bbqState.active && bbqState.startedAt > 0 && bbqState.cookDur > 0) {
+        bbqState.progress = Math.max(0, Math.min(1.0, (Date.now() - bbqState.startedAt) / (bbqState.cookDur * 1000)));
+        if ((bbqState.ownerId === clientId || isRoomKeeper()) && typeof broadcastMessage === 'function') {
+          broadcastMessage({ type: 'bbq_sync', senderId: clientId, ...getBbqSnapshot() });
+        }
+      }
+    });
     window.addEventListener('pageshow', (e) => {
       if (e.persisted || !document.hidden) {
         scheduleGraphicsRestore();
@@ -8798,7 +9254,7 @@
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
       scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
       update3DLyrics, setAudioBeat, triggerCritVFX, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen,
-      toggleVillaLights, applyVillaLightsVisual, handleFishingAction, stowFishingAll, holdFishEntry, clearHeldFish, throwHeldFish, pickupNearestFish, clearWorldFish, spawnThrownFish, removeWorldFishById, getWorldFishSnapshot, placeFishOnGrill, eatGrilledFish, handleBbqAction, FISH_COUNT: FISH_SPECIES.length,
+      toggleVillaLights, applyVillaLightsVisual, handleFishingAction, stowFishingAll, holdFishEntry, clearHeldFish, throwHeldFish, pickupNearestFish, clearWorldFish, spawnThrownFish, removeWorldFishById, getWorldFishSnapshot, placeFishOnGrill, eatGrilledFish, flipGrilledFish, handleBbqAction, getBbqSnapshot, applyBbqRemote, restoreBbqStateLocal, FISH_COUNT: FISH_SPECIES.length,
       setDayPreset: (presetId) => {
         if (DAY_PRESETS[presetId] !== undefined) {
           state.dayCycle.phase = DAY_PRESETS[presetId];
@@ -8937,7 +9393,7 @@
         const parts = payload.dice.map((d) => (d.dropped ? `(${d.value})` : `${d.sign < 0 ? '-' : ''}${d.value}`));
         let txt = `[ ${parts.join(', ')} ]`;
         if (payload.modifier !== 0) txt += ` ${payload.modifier > 0 ? '+' : ''}${payload.modifier}`;
-        if (payload.luckBonus > 0) txt += ` (🍀+${payload.luckBonus}幸运)`;
+        if (payload.luckBonus > 0) txt += ` (+${payload.luckBonus})`;
         el.resultDetail.textContent = txt;
         el.resultTotal.textContent = payload.total;
         if (payload.crit === 'success') {
@@ -9076,7 +9532,7 @@
     const hasLuck = state.luckBuff && state.luckBuff.charges > 0 && state.luckBuff.bonus > 0;
     el.luckBuffPill.classList.toggle('hidden', !hasLuck);
     if (hasLuck) {
-      el.luckBuffPill.textContent = `🍀 幸运 +${state.luckBuff.bonus}（剩 ${state.luckBuff.charges} 次）`;
+      el.luckBuffPill.textContent = `概率提升 +${state.luckBuff.bonus} (${state.luckBuff.charges})`;
     }
   }
 
@@ -9175,9 +9631,23 @@
       moving: state.isMoving,
       crouching: state.crouching,
       sitting: state.sitting,
+      isHost: Boolean(state.isHost),
       heldFish: state.heldFishInfo || null,
       ts: Date.now()
     });
+  }
+
+  // Deterministic room keeper election: host if online, otherwise smallest active clientId
+  function isRoomKeeper() {
+    if (state.isHost) return true;
+    const now = Date.now();
+    let smallestId = clientId;
+    for (const [pid, p] of state.peers.entries()) {
+      if (!p || now - (p.lastSeen || 0) > 25000) continue;
+      if (p.isHost) return false;
+      if (pid < smallestId) smallestId = pid;
+    }
+    return smallestId === clientId;
   }
 
   function broadcastMessage(msg) {
@@ -9225,6 +9695,7 @@
           x: msg.x || 0, y: msg.y || 0, z: msg.z || 5, yaw: msg.yaw || 0,
           targetX: msg.x || 0, targetY: msg.y || 0, targetZ: msg.z || 5, targetYaw: msg.yaw || 0,
           moving: Boolean(msg.moving), crouching: Boolean(msg.crouching), sitting: Boolean(msg.sitting),
+          isHost: Boolean(msg.isHost),
           heldFishInfo: msg.heldFish || null, heldFishKey: '', heldFishModel: null,
           avatar, lastSeen: Date.now()
         };
@@ -9244,6 +9715,7 @@
         peer.targetYaw = msg.yaw ?? peer.targetYaw;
         peer.moving = Boolean(msg.moving);
         peer.sitting = Boolean(msg.sitting);
+        if ('isHost' in msg) peer.isHost = Boolean(msg.isHost);
         if ('heldFish' in msg) peer.heldFishInfo = msg.heldFish || null;
         peer.lastSeen = Date.now();
       }
@@ -9253,12 +9725,20 @@
         if (wfSnap.length) {
           broadcastMessage({ type: 'fish_world_sync', senderId: clientId, list: wfSnap, ts: Date.now() });
         }
-        if (state.isHost) {
+        if (World3D.getBbqSnapshot) {
+          const bbqSnap = World3D.getBbqSnapshot();
+          if (bbqSnap && bbqSnap.active) {
+            broadcastMessage({ type: 'bbq_sync', senderId: clientId, ...bbqSnap });
+          }
+        }
+        if (isRoomKeeper()) {
           broadcastMessage({ type: 'map', senderId: clientId, map: state.currentMap, ts: Date.now() });
           broadcastMessage({ type: 'day_cycle', senderId: clientId, phase: Number(state.dayCycle.phase.toFixed(4)), auto: state.dayCycle.auto, fast: state.dayCycle.fast, ts: Date.now() });
           broadcastMessage({ type: 'villa_light', senderId: clientId, on: state.villaLightsOn, ts: Date.now() });
-          broadcastBanState();
           broadcastMessage({ type: 'pool_state', senderId: clientId, balls: World3D.getPoolSnapshot(), ts: Date.now() });
+        }
+        if (state.isHost) {
+          broadcastBanState();
           broadcastMessage({ type: 'screen_perm', senderId: clientId, allow: state.allowGuestScreen, ts: Date.now() });
           if (state.music.url) broadcastMusicSync();
           if (state.roomPlaylist.length) broadcastMessage({ type: 'room_playlist_sync', senderId: clientId, list: state.roomPlaylist, ts: Date.now() });
@@ -9392,6 +9872,8 @@
       showToast(`🎣 ${who} 钓到了【${msg.entry.rarity}】${msg.entry.name} (${msg.entry.lengthCm}cm)！`);
     } else if (msg.type === 'fish_pickup' && msg.fishId) {
       if (typeof World3D.removeWorldFishById === 'function') World3D.removeWorldFishById(msg.fishId);
+    } else if (msg.type === 'bbq_place' || msg.type === 'bbq_flip' || msg.type === 'bbq_eat' || msg.type === 'bbq_sync') {
+      if (typeof World3D.applyBbqRemote === 'function') World3D.applyBbqRemote(msg);
     } else if (msg.type === 'fish_clear') {
       if (typeof World3D.clearWorldFish === 'function') World3D.clearWorldFish(true);
     } else if (msg.type === 'fish_world_sync' && Array.isArray(msg.list)) {
@@ -9739,9 +10221,9 @@
           <span class="fish-item-meta">${f.lengthCm} cm · ${f.weightKg} kg</span>
         </div>
         <div class="fish-item-actions">
-          <button type="button" class="mini-pill grill-pill" data-fish-grill="${escapeHtml(f.id)}">烤鱼</button>
-          <button type="button" class="mini-pill" data-fish-hold="${escapeHtml(f.id)}">手持</button>
-          <button type="button" class="mini-pill" data-fish-drop="${escapeHtml(f.id)}">丢弃</button>
+          <button type="button" class="mini-pill grill-pill" data-fish-grill="${escapeHtml(f.id)}">烤</button>
+          <button type="button" class="mini-pill" data-fish-hold="${escapeHtml(f.id)}">持</button>
+          <button type="button" class="mini-pill" data-fish-drop="${escapeHtml(f.id)}">丢</button>
         </div>
       </li>`;
     }).join('');
@@ -11486,4 +11968,35 @@
   applyRoomLockUI();
   applyLuckBuffUI();
   connectRoom(FIXED_ROOM_ID);
+
+  // --- Background Room Keep-Alive Heartbeat (Web Worker resists tab throttling) ---
+  (function startRoomKeepAlive() {
+    let beatCount = 0;
+    const onBeat = () => {
+      if (!state.roomId || state.localBlocked) return;
+      beatCount += 1;
+      // Nudge MQTT reconnect if socket slept in background
+      if (state.mqttClient && !state.mqttClient.connected && !state.mqttClient.reconnecting) {
+        try { state.mqttClient.reconnect(); } catch (_) {}
+      }
+      // Keep presence alive for other peers every ~5s
+      if (beatCount % 2 === 0 && state.mqttClient && state.mqttClient.connected) {
+        broadcastState('move');
+        if (isRoomKeeper() && World3D && typeof World3D.getBbqSnapshot === 'function') {
+          const snap = World3D.getBbqSnapshot();
+          if (snap && snap.active) {
+            broadcastMessage({ type: 'bbq_sync', senderId: clientId, ...snap });
+          }
+        }
+      }
+    };
+    try {
+      const blob = new Blob(['setInterval(function(){ postMessage(1); }, 2500);'], { type: 'application/javascript' });
+      const wk = new Worker(URL.createObjectURL(blob));
+      wk.onmessage = onBeat;
+    } catch (_) {
+      setInterval(onBeat, 2500);
+    }
+  })();
+
 })();
