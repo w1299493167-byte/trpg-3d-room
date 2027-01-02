@@ -117,6 +117,7 @@
     vy: 0,
     onGround: true,
     crouching: false,
+    sprinting: false,
     sitting: false,
     seatBeforePos: null,
     yaw: spawnAngle,
@@ -351,6 +352,7 @@
     btnGrabDie: document.getElementById('btn-grab-die'),
     btnJump: document.getElementById('btn-jump'),
     btnCrouch: document.getElementById('btn-crouch'),
+    btnSprint: document.getElementById('btn-sprint'),
     dicePopup: document.getElementById('dice-popup'),
     diceBanNotice: document.getElementById('dice-ban-notice'),
     btnCollapseDice: document.getElementById('btn-collapse-dice'),
@@ -498,9 +500,46 @@
       } else if (type === 'crit-fail') {
         synthClack(0.5);
       } else if (type === 'step') {
-        const onBeach = state.pos.z < -18.0;
-        const key = onBeach ? 'stepSand' : (Math.random() > 0.5 ? 'stepWood1' : 'stepWood2');
-        playBuffer(key, 0.2, 0.94 + Math.random() * 0.14);
+        const isOnWood = state.currentMap !== 'mono' && (
+          (Math.abs(state.pos.x) < 11.2 && Math.abs(state.pos.z) < 11.2) ||
+          (Math.abs(state.pos.x) < 8.6 && state.pos.z >= -18.4 && state.pos.z <= -11.2)
+        );
+        const onSandOrGrass = !isOnWood && state.currentMap !== 'mono';
+        const sprintMul = state.sprinting && !state.crouching ? 1.38 : (state.crouching ? 0.62 : 1.0);
+        const key = onSandOrGrass ? 'stepSand' : (Math.random() > 0.5 ? 'stepWood1' : 'stepWood2');
+        const hasBuf = Boolean(buffers && buffers[key]);
+        if (hasBuf) {
+          playBuffer(key, Math.min(0.45, 0.24 * sprintMul), (state.sprinting ? 1.08 : 0.95) + Math.random() * 0.14);
+        } else {
+          // Procedural Web Audio fallback so footsteps always play cleanly without external wav files
+          const c = getCtx();
+          if (c) {
+            const now = c.currentTime + 0.002;
+            const vol = Math.min(0.28, 0.14 * sprintMul);
+            if (onSandOrGrass) {
+              const dur = 0.095;
+              const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
+              const data = buf.getChannelData(0);
+              for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+              const src = c.createBufferSource(); src.buffer = buf;
+              const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(950 + Math.random() * 380, now); bp.Q.value = 1.4;
+              const g = c.createGain(); g.gain.setValueAtTime(vol * 1.15, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+              src.connect(bp); bp.connect(g); g.connect(c.destination);
+              src.start(now); src.stop(now + dur + 0.01);
+            } else {
+              const o = c.createOscillator();
+              const g = c.createGain();
+              o.type = 'triangle';
+              const baseF = (state.currentMap === 'mono' ? 155 : 118) + (Math.random() - 0.5) * 26;
+              o.frequency.setValueAtTime(baseF * (state.sprinting ? 1.15 : 1.0), now);
+              o.frequency.exponentialRampToValueAtTime(48, now + 0.065);
+              g.gain.setValueAtTime(vol, now);
+              g.gain.exponentialRampToValueAtTime(0.001, now + 0.072);
+              o.connect(g); g.connect(c.destination);
+              o.start(now); o.stop(now + 0.08);
+            }
+          }
+        }
       } else if (type === 'jump') {
         playBuffer('jump', 0.3, 1.15);
       }
@@ -516,86 +555,103 @@
       const amp = Math.max(0.12, Math.min(1.0, Number(intensity) || 0.7));
 
       if (kind === 'cue') {
-        // Classic leather cue tip impact + maple shaft resonance
+        // Heavy maple shaft punch + dense chalked leather tip click
+        const sub = c.createOscillator();
+        const sg = c.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(195 + amp * 55, now);
+        sub.frequency.exponentialRampToValueAtTime(58, now + 0.085);
+        sg.gain.setValueAtTime(0.46 * amp, now);
+        sg.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+        sub.connect(sg); sg.connect(c.destination);
+        sub.start(now); sub.stop(now + 0.10);
+
+        const body = c.createOscillator();
+        const bg = c.createGain();
+        body.type = 'triangle';
+        body.frequency.setValueAtTime(340 + amp * 120, now);
+        body.frequency.exponentialRampToValueAtTime(110, now + 0.055);
+        bg.gain.setValueAtTime(0.28 * amp, now);
+        bg.gain.exponentialRampToValueAtTime(0.001, now + 0.062);
+        body.connect(bg); bg.connect(c.destination);
+        body.start(now); body.stop(now + 0.068);
+
         if (noiseBuf) {
           const ns = c.createBufferSource();
           ns.buffer = noiseBuf;
           const bp = c.createBiquadFilter();
           bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(1450 + amp * 900, now);
-          bp.Q.value = 2.2;
+          bp.frequency.setValueAtTime(1150 + amp * 680, now);
+          bp.Q.value = 1.9;
           const ng = c.createGain();
-          ng.gain.setValueAtTime(0.45 * amp, now);
-          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+          ng.gain.setValueAtTime(0.40 * amp, now);
+          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.026);
           ns.connect(bp); bp.connect(ng); ng.connect(c.destination);
-          ns.start(now); ns.stop(now + 0.028);
+          ns.start(now); ns.stop(now + 0.032);
         }
-        const osc = c.createOscillator();
-        const og = c.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(420 + amp * 160, now);
-        osc.frequency.exponentialRampToValueAtTime(125, now + 0.055);
-        og.gain.setValueAtTime(0.32 * amp, now);
-        og.gain.exponentialRampToValueAtTime(0.001, now + 0.062);
-        osc.connect(og); og.connect(c.destination);
-        osc.start(now); osc.stop(now + 0.065);
       } else if (kind === 'ball') {
-        // Authentic phenolic resin billiard ball clack (high crisp harmonics + impulse)
+        // Amplified deep woody-cushion thump (based on the user's favorite rail sound)
         const nowMs = performance.now();
         if (nowMs - lastBallClackMs < 20) return;
         lastBallClackMs = nowMs;
-        const freqs = [2850, 4620, 6550];
-        const gains = [0.24, 0.16, 0.09];
-        const pitchJitter = 0.96 + Math.random() * 0.08;
-        freqs.forEach((f, idx) => {
-          const o = c.createOscillator();
-          const g = c.createGain();
-          o.type = 'sine';
-          o.frequency.setValueAtTime(f * pitchJitter, now);
-          g.gain.setValueAtTime(gains[idx] * amp, now);
-          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.026 - idx * 0.004);
-          o.connect(g); g.connect(c.destination);
-          o.start(now); o.stop(now + 0.03);
-        });
-        if (noiseBuf) {
-          const ns = c.createBufferSource();
-          ns.buffer = noiseBuf;
-          const hp = c.createBiquadFilter();
-          hp.type = 'highpass';
-          hp.frequency.setValueAtTime(2400, now);
-          const ng = c.createGain();
-          ng.gain.setValueAtTime(0.28 * amp, now);
-          ng.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
-          ns.connect(hp); hp.connect(ng); ng.connect(c.destination);
-          ns.start(now); ns.stop(now + 0.015);
-        }
+        const pj = 0.94 + Math.random() * 0.12;
+
+        const o = c.createOscillator();
+        const g = c.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime((124 + amp * 30) * pj, now);
+        o.frequency.exponentialRampToValueAtTime(38, now + 0.092);
+        g.gain.setValueAtTime(Math.min(0.85, 0.68 * amp), now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.108);
+        o.connect(g); g.connect(c.destination);
+        o.start(now); o.stop(now + 0.114);
+
+        const wood = c.createOscillator();
+        const wg = c.createGain();
+        wood.type = 'triangle';
+        wood.frequency.setValueAtTime((255 + amp * 42) * pj, now);
+        wood.frequency.exponentialRampToValueAtTime(86, now + 0.052);
+        wg.gain.setValueAtTime(Math.min(0.50, 0.28 * amp), now);
+        wg.gain.exponentialRampToValueAtTime(0.001, now + 0.060);
+        wood.connect(wg); wg.connect(c.destination);
+        wood.start(now); wood.stop(now + 0.065);
       } else if (kind === 'rail') {
-        // Rubber cushion muffled elastic thump
+        // Heavy vulcanized rubber cushion + solid wood cabinet thud
         const nowMs = performance.now();
         if (nowMs - lastRailThumpMs < 35) return;
         lastRailThumpMs = nowMs;
         const o = c.createOscillator();
         const g = c.createGain();
         o.type = 'sine';
-        o.frequency.setValueAtTime(145 + amp * 35, now);
-        o.frequency.exponentialRampToValueAtTime(48, now + 0.075);
-        g.gain.setValueAtTime(0.32 * amp, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+        o.frequency.setValueAtTime(118 + amp * 28, now);
+        o.frequency.exponentialRampToValueAtTime(38, now + 0.095);
+        g.gain.setValueAtTime(0.46 * amp, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
         o.connect(g); g.connect(c.destination);
-        o.start(now); o.stop(now + 0.09);
+        o.start(now); o.stop(now + 0.115);
+
+        const wood = c.createOscillator();
+        const wg = c.createGain();
+        wood.type = 'triangle';
+        wood.frequency.setValueAtTime(240 + amp * 40, now);
+        wood.frequency.exponentialRampToValueAtTime(85, now + 0.05);
+        wg.gain.setValueAtTime(0.18 * amp, now);
+        wg.gain.exponentialRampToValueAtTime(0.001, now + 0.058);
+        wood.connect(wg); wg.connect(c.destination);
+        wood.start(now); wood.stop(now + 0.062);
       } else if (kind === 'pocket') {
-        // Classic leather pocket drop double thud + rattle
-        [0, 0.085].forEach((delay, idx) => {
+        // Heavy slate drop + muffled leather net catch + subtle rail rattle
+        [0, 0.095, 0.19].forEach((delay, idx) => {
           const t = now + delay;
           const o = c.createOscillator();
           const g = c.createGain();
-          o.type = 'triangle';
-          o.frequency.setValueAtTime(idx === 0 ? 185 : 130, t);
-          o.frequency.exponentialRampToValueAtTime(52, t + 0.08);
-          g.gain.setValueAtTime(idx === 0 ? 0.30 : 0.20, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+          o.type = idx === 0 ? 'sine' : 'triangle';
+          o.frequency.setValueAtTime(idx === 0 ? 148 : (idx === 1 ? 98 : 76), t);
+          o.frequency.exponentialRampToValueAtTime(36, t + (idx === 0 ? 0.10 : 0.085));
+          g.gain.setValueAtTime(idx === 0 ? 0.44 : (idx === 1 ? 0.30 : 0.14), t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.115);
           o.connect(g); g.connect(c.destination);
-          o.start(t); o.stop(t + 0.1);
+          o.start(t); o.stop(t + 0.12);
         });
       } else if (kind === 'rack') {
         [0, 0.032, 0.068, 0.11].forEach((delay, i) => {
@@ -2452,8 +2508,10 @@
       topY: 0.86,
       halfW: 0.96,
       halfL: 1.92,
-      ballR: 0.048,
-      pocketR: 0.112
+      ballR: 0.043,
+      pocketR: 0.092,
+      pocketCornerR: 0.092,
+      pocketSideR: 0.100
     };
     const poolGroup = new THREE.Group();
     poolGroup.position.set(POOL.x, 0, POOL.z);
@@ -2668,17 +2726,18 @@
 
     // 4) 6 Enclosed Pockets + Brass Corner & Side Castings (seamlessly closing corners & sides)
     const POOL_POCKETS = [
-      { x: -POOL.halfW + 0.012, z: -POOL.halfL + 0.012, corner: true },
-      { x:  POOL.halfW - 0.012, z: -POOL.halfL + 0.012, corner: true },
-      { x: -POOL.halfW + 0.012, z:  POOL.halfL - 0.012, corner: true },
-      { x:  POOL.halfW - 0.012, z:  POOL.halfL - 0.012, corner: true },
-      { x: -POOL.halfW - 0.022, z: 0, corner: false },
-      { x:  POOL.halfW + 0.022, z: 0, corner: false }
+      { x: -POOL.halfW + 0.010, z: -POOL.halfL + 0.010, corner: true,  r: POOL.pocketCornerR },
+      { x:  POOL.halfW - 0.010, z: -POOL.halfL + 0.010, corner: true,  r: POOL.pocketCornerR },
+      { x: -POOL.halfW + 0.010, z:  POOL.halfL - 0.010, corner: true,  r: POOL.pocketCornerR },
+      { x:  POOL.halfW - 0.010, z:  POOL.halfL - 0.010, corner: true,  r: POOL.pocketCornerR },
+      { x: -POOL.halfW - 0.018, z: 0,                   corner: false, r: POOL.pocketSideR },
+      { x:  POOL.halfW + 0.018, z: 0,                   corner: false, r: POOL.pocketSideR }
     ];
     POOL_POCKETS.forEach((pk) => {
+      const pr = pk.r || POOL.pocketR;
       // Enclosed dark drop cup inside table
       const cup = new THREE.Mesh(
-        new THREE.CylinderGeometry(POOL.pocketR * 0.90, POOL.pocketR * 0.80, 0.14, 20),
+        new THREE.CylinderGeometry(pr * 0.92, pr * 0.82, 0.14, 22),
         poolPocketInnerMat
       );
       cup.position.set(pk.x, POOL.topY - 0.068, pk.z);
@@ -2691,7 +2750,7 @@
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2
       });
-      const mouth = new THREE.Mesh(new THREE.CircleGeometry(POOL.pocketR * 0.88, 20), mouthMat);
+      const mouth = new THREE.Mesh(new THREE.CircleGeometry(pr * 0.90, 22), mouthMat);
       mouth.rotation.x = -Math.PI / 2;
       mouth.position.set(pk.x, POOL.topY + 0.002, pk.z);
       poolGroup.add(mouth);
@@ -2867,6 +2926,23 @@
     let poolBallsMoving = false;
     let cueStrikeAnim = 0;   // >0 while cue shoots forward
     let cueSpinPending = { x: 0, y: 0, hit: false };
+    let lastPoolShooterId = '';
+    let poolAimSyncAt = 0;
+    let poolAimWasActive = false;
+    let lastPoolAimSent = { angle: 999, power: -1, sx: 999, sy: 999 };
+    let poolStateSyncAt = 0;
+    const remoteCueState = {
+      active: false,
+      angle: 0,
+      power: 0,
+      spinX: 0,
+      spinY: 0,
+      cx: 0,
+      cz: 0,
+      ts: 0,
+      senderId: ''
+    };
+    const remoteCueRender = { angle: 0, power: 0, spinX: 0, spinY: 0, initialized: false };
 
     const poolMatch = {
       mode: 'free', // 'free' | '8ball'
@@ -3188,9 +3264,17 @@
       showToast(poolMatch.mode === '8ball' ? '已开启标准双人 8 球对局（45秒出杆计时）' : '已切换为自由练习模式');
     }
 
-    function getPoolSnapshot() {
+    function getPoolSnapshot(includeVel = false) {
       return {
-        balls: poolBalls.map((b) => ({ n: b.num, x: Number(b.x.toFixed(3)), z: Number(b.z.toFixed(3)), p: b.potted ? 1 : 0 })),
+        balls: poolBalls.map((b) => {
+          const entry = { n: b.num, x: Number(b.x.toFixed(3)), z: Number(b.z.toFixed(3)), p: b.potted ? 1 : 0 };
+          if (includeVel && !b.potted) {
+            entry.vx = Number((b.vx || 0).toFixed(3));
+            entry.vz = Number((b.vz || 0).toFixed(3));
+            entry.sl = Number((b.slide || 0).toFixed(2));
+          }
+          return entry;
+        }),
         match: {
           mode: poolMatch.mode,
           turn: poolMatch.turn,
@@ -3202,15 +3286,32 @@
       };
     }
 
-    function applyPoolSnapshot(snap) {
+    function applyPoolSnapshot(snap, opts = null) {
       if (!snap) return;
+      const isLiveMoving = Boolean(opts && opts.moving);
       const arr = Array.isArray(snap) ? snap : snap.balls;
       if (Array.isArray(arr) && arr.length === 16) {
         arr.forEach((it) => {
           const b = poolBalls[it.n];
           if (!b) return;
-          b.x = Number(it.x) || 0; b.z = Number(it.z) || 0;
-          b.vx = 0; b.vz = 0; b.potted = Boolean(it.p);
+          const nx = Number(it.x) || 0;
+          const nz = Number(it.z) || 0;
+          const np = Boolean(it.p);
+          if (isLiveMoving && !np && !b.potted) {
+            const dist = Math.hypot(nx - b.x, nz - b.z);
+            const blend = dist > 0.22 ? 1.0 : 0.48;
+            b.x += (nx - b.x) * blend;
+            b.z += (nz - b.z) * blend;
+            if (typeof it.vx === 'number') b.vx = b.vx + (it.vx - b.vx) * 0.65;
+            if (typeof it.vz === 'number') b.vz = b.vz + (it.vz - b.vz) * 0.65;
+            if (typeof it.sl === 'number') b.slide = it.sl;
+          } else {
+            b.x = nx; b.z = nz;
+            b.vx = isLiveMoving && !np && typeof it.vx === 'number' ? it.vx : 0;
+            b.vz = isLiveMoving && !np && typeof it.vz === 'number' ? it.vz : 0;
+            if (!isLiveMoving) b.slide = 0;
+            b.potted = np;
+          }
         });
       }
       if (snap.match) {
@@ -3220,11 +3321,43 @@
         if (snap.match.scores) poolMatch.scores = snap.match.scores;
         if (snap.match.fouls) poolMatch.fouls = snap.match.fouls;
         poolMatch.isBreak = Boolean(snap.match.isBreak);
-        poolMatch.turnStartMs = Date.now();
+        if (!isLiveMoving) poolMatch.turnStartMs = Date.now();
       }
-      poolBallsMoving = false;
+      poolBallsMoving = isLiveMoving;
       syncPoolBallMeshes();
-      updatePoolMatchUI();
+      if (!isLiveMoving) updatePoolMatchUI();
+    }
+
+    function applyPoolRemoteAim(msg) {
+      if (!msg || !msg.senderId || msg.senderId === clientId) return;
+      if (!msg.active) {
+        if (!remoteCueState.senderId || remoteCueState.senderId === msg.senderId) {
+          remoteCueState.active = false;
+          remoteCueRender.initialized = false;
+        }
+        return;
+      }
+      remoteCueState.active = true;
+      remoteCueState.angle = Number(msg.angle) || 0;
+      remoteCueState.power = Math.max(0, Math.min(100, Number(msg.power) || 0));
+      remoteCueState.spinX = Math.max(-1, Math.min(1, Number(msg.sx) || 0));
+      remoteCueState.spinY = Math.max(-1, Math.min(1, Number(msg.sy) || 0));
+      remoteCueState.cx = Number(msg.cx) || 0;
+      remoteCueState.cz = Number(msg.cz) || 0;
+      remoteCueState.ts = Date.now();
+      remoteCueState.senderId = msg.senderId;
+      // Gently align cue ball if stationary and slightly drifted from shooter
+      if (!poolBallsMoving && !poolMatch.bihActive && typeof msg.cx === 'number' && typeof msg.cz === 'number') {
+        const cue = poolBalls[0];
+        if (cue && !cue.potted) {
+          const d = Math.hypot(cue.x - remoteCueState.cx, cue.z - remoteCueState.cz);
+          if (d > 0.008 && d < 0.25) {
+            cue.x = remoteCueState.cx;
+            cue.z = remoteCueState.cz;
+            syncPoolBallMeshes();
+          }
+        }
+      }
     }
 
     function declarePoolWinner(winnerId, reason) {
@@ -3350,7 +3483,7 @@
       updatePoolMatchUI();
     }
 
-    function shootPoolBall(angle, powerPct, broadcast = false, cuePos = null, spin = null) {
+    function shootPoolBall(angle, powerPct, broadcast = false, cuePos = null, spin = null, shooterId = '') {
       if (poolBallsMoving || poolMatch.bihActive || poolMatch.winner) return;
       const cue = poolBalls[0];
       if (cue.potted) {
@@ -3362,12 +3495,18 @@
       const sx = spin ? Number(spin.x) || 0 : poolSpinX;
       const sy = spin ? Number(spin.y) || 0 : poolSpinY;
 
-      const speed = 1.15 + (pwr / 100) * 7.65;
+      const speed = 0.72 + Math.pow(pwr / 100, 1.18) * 4.28;
       cue.vx = -Math.sin(angle) * speed;
       cue.vz = -Math.cos(angle) * speed;
+      cue.slide = 1.0;
       cueSpinPending = { x: sx, y: sy, hit: false };
       cueStrikeAnim = 1.0;
       poolBallsMoving = true;
+      lastPoolShooterId = broadcast ? clientId : (shooterId || '');
+      poolStateSyncAt = Date.now();
+      remoteCueState.active = false;
+      remoteCueRender.initialized = false;
+      poolAimWasActive = false;
 
       shotCtx = {
         wasBreak: poolMatch.isBreak,
@@ -3410,15 +3549,47 @@
 
     function updateAimVisualization() {
       const cue = poolBalls[0];
+      const nowAim = Date.now();
       const show = state.viewMode === 'pool' && !poolBallsMoving && !poolMatch.bihActive && !cue.potted && !poolMatch.winner;
-      cueGroup.visible = show || cueStrikeAnim > 0;
+
+      // Broadcast local cue stick movement so opponents & bystanders see it live
+      if (show) {
+        const changed = !poolAimWasActive
+          || Math.abs(poolAimAngle - lastPoolAimSent.angle) > 0.004
+          || Math.abs(poolPowerPct - lastPoolAimSent.power) >= 1
+          || Math.abs(poolSpinX - lastPoolAimSent.sx) > 0.02
+          || Math.abs(poolSpinY - lastPoolAimSent.sy) > 0.02;
+        if ((changed && nowAim - poolAimSyncAt >= 90) || (nowAim - poolAimSyncAt >= 900)) {
+          poolAimSyncAt = nowAim;
+          poolAimWasActive = true;
+          lastPoolAimSent = { angle: poolAimAngle, power: poolPowerPct, sx: poolSpinX, sy: poolSpinY };
+          broadcastMessage({
+            type: 'pool_aim',
+            senderId: clientId,
+            active: true,
+            angle: Number(poolAimAngle.toFixed(4)),
+            power: Math.round(poolPowerPct),
+            sx: Number(poolSpinX.toFixed(2)),
+            sy: Number(poolSpinY.toFixed(2)),
+            cx: Number(cue.x.toFixed(3)),
+            cz: Number(cue.z.toFixed(3)),
+            ts: nowAim
+          });
+        }
+      } else if (poolAimWasActive) {
+        poolAimWasActive = false;
+        broadcastMessage({ type: 'pool_aim', senderId: clientId, active: false, ts: nowAim });
+      }
+
+      const showRemoteCue = !show && !poolBallsMoving && !poolMatch.winner && !cue.potted && remoteCueState.active && (nowAim - remoteCueState.ts < 3200);
+      cueGroup.visible = show || cueStrikeAnim > 0 || showRemoteCue;
       aimVisualGroup.visible = show;
       bihHaloMesh.visible = state.viewMode === 'pool' && poolMatch.bihActive && !cue.potted;
       if (bihHaloMesh.visible) {
         bihHaloMesh.position.set(cue.x, POOL.topY + 0.006, cue.z);
       }
 
-      if (cueGroup.visible) {
+      if (show || cueStrikeAnim > 0) {
         cueGroup.position.set(cue.x, POOL.topY + POOL.ballR, cue.z);
         cueGroup.rotation.y = poolAimAngle;
         const pullback = cueStrikeAnim > 0
@@ -3427,6 +3598,30 @@
         cueInner.position.set(
           poolSpinX * POOL.ballR * 0.52,
           poolSpinY * POOL.ballR * 0.52,
+          POOL.ballR + 0.02 + pullback
+        );
+      } else if (showRemoteCue) {
+        if (!remoteCueRender.initialized) {
+          remoteCueRender.angle = remoteCueState.angle;
+          remoteCueRender.power = remoteCueState.power;
+          remoteCueRender.spinX = remoteCueState.spinX;
+          remoteCueRender.spinY = remoteCueState.spinY;
+          remoteCueRender.initialized = true;
+        } else {
+          let dAng = remoteCueState.angle - remoteCueRender.angle;
+          while (dAng > Math.PI) dAng -= Math.PI * 2;
+          while (dAng < -Math.PI) dAng += Math.PI * 2;
+          remoteCueRender.angle += dAng * 0.35;
+          remoteCueRender.power += (remoteCueState.power - remoteCueRender.power) * 0.35;
+          remoteCueRender.spinX += (remoteCueState.spinX - remoteCueRender.spinX) * 0.35;
+          remoteCueRender.spinY += (remoteCueState.spinY - remoteCueRender.spinY) * 0.35;
+        }
+        cueGroup.position.set(cue.x, POOL.topY + POOL.ballR, cue.z);
+        cueGroup.rotation.y = remoteCueRender.angle;
+        const pullback = (remoteCueRender.power / 100) * 0.44;
+        cueInner.position.set(
+          remoteCueRender.spinX * POOL.ballR * 0.52,
+          remoteCueRender.spinY * POOL.ballR * 0.52,
           POOL.ballR + 0.02 + pullback
         );
       }
@@ -3553,7 +3748,7 @@
       }
 
       if (poolBallsMoving) {
-        const substeps = 5;
+        const substeps = 8;
         const sdt = dt / substeps;
         let anyMoving = false;
         const limX = POOL.halfW - POOL.ballR;
@@ -3572,7 +3767,7 @@
             let pocketed = false;
             for (let k = 0; k < POOL_POCKETS.length; k++) {
               const pk = POOL_POCKETS[k];
-              if (Math.hypot(b.x - pk.x, b.z - pk.z) < POOL.pocketR) {
+              if (Math.hypot(b.x - pk.x, b.z - pk.z) < (pk.r || POOL.pocketR)) {
                 b.potted = true; b.vx = 0; b.vz = 0;
                 b.mesh.visible = false;
                 b.shadowDisc.visible = false;
@@ -3590,21 +3785,24 @@
             // Cushion bounce + Side English throw on cue ball
             let hitRail = false;
             let railSpeed = 0;
+            const railE = 0.81;
+            const railGrip = 0.96;
             if (b.x > limX) {
-              b.x = limX; railSpeed = Math.abs(b.vx); b.vx = -railSpeed * 0.84; hitRail = true;
-              if (b.num === 0 && Math.abs(cueSpinPending.x) > 0.05) { b.vz -= cueSpinPending.x * railSpeed * 0.28; cueSpinPending.x *= 0.45; }
+              b.x = limX; railSpeed = Math.abs(b.vx); b.vx = -railSpeed * railE; b.vz *= railGrip; hitRail = true;
+              if (b.num === 0 && Math.abs(cueSpinPending.x) > 0.05) { b.vz -= cueSpinPending.x * railSpeed * 0.30; cueSpinPending.x *= 0.42; }
             } else if (b.x < -limX) {
-              b.x = -limX; railSpeed = Math.abs(b.vx); b.vx = railSpeed * 0.84; hitRail = true;
-              if (b.num === 0 && Math.abs(cueSpinPending.x) > 0.05) { b.vz += cueSpinPending.x * railSpeed * 0.28; cueSpinPending.x *= 0.45; }
+              b.x = -limX; railSpeed = Math.abs(b.vx); b.vx = railSpeed * railE; b.vz *= railGrip; hitRail = true;
+              if (b.num === 0 && Math.abs(cueSpinPending.x) > 0.05) { b.vz += cueSpinPending.x * railSpeed * 0.30; cueSpinPending.x *= 0.42; }
             }
             if (b.z > limZ) {
-              b.z = limZ; railSpeed = Math.max(railSpeed, Math.abs(b.vz)); b.vz = -Math.abs(b.vz) * 0.84; hitRail = true;
-              if (b.num === 0 && Math.abs(cueSpinPending.x) > 0.05) { b.vx += cueSpinPending.x * railSpeed * 0.28; cueSpinPending.x *= 0.45; }
+              b.z = limZ; railSpeed = Math.max(railSpeed, Math.abs(b.vz)); b.vz = -Math.abs(b.vz) * railE; b.vx *= railGrip; hitRail = true;
+              if (b.num === 0 && Math.abs(cueSpinPending.x) > 0.05) { b.vx += cueSpinPending.x * railSpeed * 0.30; cueSpinPending.x *= 0.42; }
             } else if (b.z < -limZ) {
-              b.z = -limZ; railSpeed = Math.max(railSpeed, Math.abs(b.vz)); b.vz = Math.abs(b.vz) * 0.84; hitRail = true;
-              if (b.num === 0 && Math.abs(cueSpinPending.x) > 0.05) { b.vx -= cueSpinPending.x * railSpeed * 0.28; cueSpinPending.x *= 0.45; }
+              b.z = -limZ; railSpeed = Math.max(railSpeed, Math.abs(b.vz)); b.vz = Math.abs(b.vz) * railE; b.vx *= railGrip; hitRail = true;
+              if (b.num === 0 && Math.abs(cueSpinPending.x) > 0.05) { b.vx -= cueSpinPending.x * railSpeed * 0.30; cueSpinPending.x *= 0.42; }
             }
             if (hitRail) {
+              b.slide = Math.max(b.slide || 0, Math.min(0.55, railSpeed * 0.14));
               if (railSpeed > 0.3) SFX.playPool('rail', Math.min(1, railSpeed / 4.2));
               if (shotCtx) {
                 if (shotCtx.firstHit !== null) shotCtx.railHitCount++;
@@ -3615,8 +3813,16 @@
             // Cloth friction (smooth rolling deceleration)
             const spd = Math.hypot(b.vx, b.vz);
             if (spd > 0.001) {
-              const decel = (spd > 1.2 ? 0.56 : 0.72) * sdt;
-              const nextSpd = Math.max(0, spd - decel) * Math.pow(0.84, sdt);
+              let decel;
+              if ((b.slide || 0) > 0) {
+                // Phase 1: Kinetic sliding friction (ball bites cloth right after strike)
+                b.slide = Math.max(0, b.slide - sdt * 2.2);
+                decel = (1.18 * (0.45 + 0.55 * b.slide)) * sdt;
+              } else {
+                // Phase 2: Pure rolling friction (smooth long glide, gentle final settle)
+                decel = (spd > 0.40 ? 0.38 : 0.58) * sdt;
+              }
+              const nextSpd = Math.max(0, spd - decel) * Math.pow(0.96, sdt);
               if (nextSpd < 0.022) {
                 b.vx = 0; b.vz = 0;
               } else {
@@ -3649,10 +3855,19 @@
                 b.x += nx * overlap; b.z += nz * overlap;
                 const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
                 if (vn < 0) {
-                  const imp = -0.97 * vn;
+                  const imp = -0.94 * vn;
                   a.vx -= imp * nx; a.vz -= imp * nz;
                   b.vx += imp * nx; b.vz += imp * nz;
+                  // Cut-induced throw (phenolic ball-ball tangential friction)
+                  const tx = -nz; const tz = nx;
+                  const vt = (b.vx - a.vx) * tx + (b.vz - a.vz) * tz;
+                  const maxThrow = Math.abs(imp) * 0.045;
+                  const jThrow = Math.max(-maxThrow, Math.min(maxThrow, -vt * 0.12));
+                  a.vx -= jThrow * tx; a.vz -= jThrow * tz;
+                  b.vx += jThrow * tx; b.vz += jThrow * tz;
 
+                  a.slide = Math.max(a.slide || 0, Math.min(0.65, Math.abs(vn) * 0.14));
+                  b.slide = Math.max(b.slide || 0, Math.min(0.65, Math.abs(vn) * 0.14));
                   if (Math.abs(vn) > 0.14) SFX.playPool('ball', Math.min(1, Math.abs(vn) / 4.6));
 
                   // Track first cue ball hit + apply follow/draw spin
@@ -3673,9 +3888,66 @@
               }
             }
           }
+          // Pool ball <-> 3D Dice physical collision interaction (mass-weighted impulse + spin)
+          if (typeof tableDice !== 'undefined' && tableDice.length) {
+            const ballWorldY = POOL.topY + POOL.ballR;
+            for (let i = 0; i < poolBalls.length; i++) {
+              const b = poolBalls[i];
+              if (b.potted) continue;
+              const bx = POOL.x + b.x;
+              const bz = POOL.z + b.z;
+              for (let j = 0; j < tableDice.length; j++) {
+                const d = tableDice[j];
+                if (!d || d.mode === 'table_roll' || !d.mesh) continue;
+                const dp = d.mesh.position;
+                if (Math.abs(dp.y - ballWorldY) > (d.radius + POOL.ballR * 1.4)) continue;
+                const dx = dp.x - bx;
+                const dz = dp.z - bz;
+                const minDist = POOL.ballR + d.radius;
+                const distSq = dx * dx + dz * dz;
+                if (distSq < minDist * minDist && distSq > 1e-7) {
+                  const dist = Math.sqrt(distSq);
+                  const nx = dx / dist; const nz = dz / dist;
+                  const overlap = minDist - dist;
+                  // Heavier pool ball (m=1.0) vs lighter die (m=0.52)
+                  const invBall = 1.0, invDie = 1.92;
+                  const invSum = invBall + invDie;
+                  b.x -= nx * overlap * (invBall / invSum);
+                  b.z -= nz * overlap * (invBall / invSum);
+                  dp.x += nx * overlap * (invDie / invSum);
+                  dp.z += nz * overlap * (invDie / invSum);
+                  const rvx = d.vel.x - b.vx;
+                  const rvz = d.vel.z - b.vz;
+                  const vn = rvx * nx + rvz * nz;
+                  if (vn < 0) {
+                    const e = 0.78;
+                    const imp = -(1 + e) * vn / invSum;
+                    b.vx -= imp * invBall * nx;
+                    b.vz -= imp * invBall * nz;
+                    d.vel.x += imp * invDie * nx;
+                    d.vel.z += imp * invDie * nz;
+                    d.vel.y = Math.max(d.vel.y, Math.min(1.4, Math.abs(vn) * 0.24));
+                    d.angVel.x += (d.vel.z * 2.2);
+                    d.angVel.z -= (d.vel.x * 2.2);
+                    d.settled = false;
+                    d.settleTimer = 0;
+                    anyMoving = true;
+                    if (Math.abs(vn) > 0.16 && nowMs - (d.lastClackTime || 0) > 60) {
+                      d.lastClackTime = nowMs;
+                      SFX.playPool('ball', Math.min(0.95, Math.abs(vn) / 3.8));
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
-
         syncPoolBallMeshes();
+        const shouldBroadcastPool = lastPoolShooterId === clientId || (isRoomKeeper() && !state.peers.has(lastPoolShooterId));
+        if (anyMoving && shouldBroadcastPool && nowMs - poolStateSyncAt >= 160) {
+          poolStateSyncAt = nowMs;
+          broadcastMessage({ type: 'pool_state', senderId: clientId, moving: true, balls: getPoolSnapshot(true), ts: nowMs });
+        }
         if (!anyMoving) {
           poolBallsMoving = false;
           // Auto reset cue ball in free mode if scratched
@@ -3691,6 +3963,10 @@
             updatePoolMatchUI();
           } else {
             evaluate8BallShot();
+          }
+          if (shouldBroadcastPool) {
+            poolStateSyncAt = nowMs;
+            broadcastMessage({ type: 'pool_state', senderId: clientId, moving: false, balls: getPoolSnapshot(false), ts: nowMs });
           }
         }
       }
@@ -4975,6 +5251,33 @@
               d.mesh.quaternion.premultiply(tmpQ).normalize();
             }
 
+            // Pool table baize surface & cushion collision so dice interact physically on the pool table!
+            const relPX = p.x - POOL.x;
+            const relPZ = p.z - POOL.z;
+            if (Math.abs(relPX) <= POOL.halfW + 0.08 && Math.abs(relPZ) <= POOL.halfL + 0.08 &&
+                p.y - d.radius <= POOL.topY && p.y >= POOL.topY - 0.30 && d.vel.y <= 0.15) {
+              p.y = POOL.topY + d.radius;
+              if (Math.abs(d.vel.y) > 0.55 && nowMs - (d.lastClackTime || 0) > 90) {
+                d.lastClackTime = nowMs;
+                SFX.playPool('rail', Math.min(0.9, Math.abs(d.vel.y) / 4.2));
+              }
+              d.vel.y = Math.abs(d.vel.y) > 0.4 ? -d.vel.y * 0.38 : 0;
+              d.vel.x *= 0.88; d.vel.z *= 0.88;
+              d.angVel.x = (d.vel.z / d.radius) * 0.45 + d.angVel.x * 0.6;
+              d.angVel.z = (-d.vel.x / d.radius) * 0.45 + d.angVel.z * 0.6;
+              d.angVel.y *= 0.84;
+              // Wake pool balls if a moving die collides with any ball on the table
+              if (!poolBallsMoving && Math.hypot(d.vel.x, d.vel.z) > 0.18) {
+                for (let bi = 0; bi < poolBalls.length; bi++) {
+                  const pb = poolBalls[bi];
+                  if (pb.potted) continue;
+                  if (Math.hypot(p.x - (POOL.x + pb.x), p.z - (POOL.z + pb.z)) < POOL.ballR + d.radius + 0.03) {
+                    poolBallsMoving = true;
+                    break;
+                  }
+                }
+              }
+            }
             // Table top & rim collision
             const rTable = Math.hypot(p.x, p.z);
             if (rTable <= TABLE_RADIUS && p.y - d.radius <= TABLE_TOP_Y && p.y >= TABLE_TOP_Y - 0.35 && d.vel.y <= 0.15) {
@@ -5380,7 +5683,15 @@
       { id: 'betta',          glb: 'betta.glb',          pack: 'cute', glbLen: 0.56, fpScale: 0.95, name: '曜彩斗鱼',       rarity: '普通', weight: 11, minCm: 12,  maxCm: 20,   kgFactor: 0.009, scale: 0.46, body: 0x6366f1, belly: 0xc4b5fd, fin: 0xec4899, stripe: 0x312e81, shape: 'slim' },
       { id: 'goldfish',       glb: 'goldfish.glb',       pack: 'cute', glbLen: 0.54, fpScale: 0.95, name: '朱砂金鱼',       rarity: '普通', weight: 12, minCm: 14,  maxCm: 26,   kgFactor: 0.011, scale: 0.46, body: 0xf97316, belly: 0xffedd5, fin: 0xfb923c, stripe: 0xea580c, shape: 'classic' },
       { id: 'clownfish',      glb: 'clownfish.glb',      pack: 'cute', glbLen: 0.52, fpScale: 0.95, name: '热带小丑鱼',     rarity: '普通', weight: 14, minCm: 12,  maxCm: 22,   kgFactor: 0.010, scale: 0.44, body: 0xf97316, belly: 0xfed7aa, fin: 0x1e1e1e, stripe: 0xffffff, shape: 'clown' },
-      { id: 'tetra',          glb: 'tetra.glb',          pack: 'cute', glbLen: 0.46, fpScale: 0.98, name: '霓虹灯鱼',       rarity: '普通', weight: 14, minCm: 10,  maxCm: 18,   kgFactor: 0.007, scale: 0.40, body: 0x06b6d4, belly: 0xef4444, fin: 0x38bdf8, stripe: 0x0284c7, shape: 'slim' }
+      { id: 'tetra',          glb: 'tetra.glb',          pack: 'cute', glbLen: 0.46, fpScale: 0.98, name: '霓虹灯鱼',       rarity: '普通', weight: 14, minCm: 10,  maxCm: 18,   kgFactor: 0.007, scale: 0.40, body: 0x06b6d4, belly: 0xef4444, fin: 0x38bdf8, stripe: 0x0284c7, shape: 'slim' },
+      // --- 7 种写实形态精细程序化鱼 (Procedural Fine Anatomy) ---
+      { id: 'shark_fine',     procedural: true, procType: 'shark',  fpScale: 0.36, name: '深海白鲨王',     rarity: '传说', weight: 3,  minCm: 380, maxCm: 580,  kgFactor: 0.230, scale: 0.72, body: 0x475569, belly: 0xf8fafc, fin: 0x334155, stripe: 0x1e293b, shape: 'shark' },
+      { id: 'tuna_fine',      procedural: true, procType: 'tuna',   fpScale: 0.56, name: '极速蓝鳍金枪鱼', rarity: '稀有', weight: 8,  minCm: 95,  maxCm: 180,  kgFactor: 0.088, scale: 0.58, body: 0x1d4ed8, belly: 0xf8fafc, fin: 0xfacc15, stripe: 0x0b1936, shape: 'tuna' },
+      { id: 'salmon_fine',    procedural: true, procType: 'salmon', fpScale: 0.62, name: '挪威三文鱼',     rarity: '稀有', weight: 9,  minCm: 65,  maxCm: 120,  kgFactor: 0.052, scale: 0.54, body: 0x3b7388, belly: 0xf8fafc, fin: 0x64748b, stripe: 0xf472b6, shape: 'classic' },
+      { id: 'koi_fine',       procedural: true, procType: 'koi',    fpScale: 0.72, name: '丹顶红白锦鲤',   rarity: '稀有', weight: 8,  minCm: 48,  maxCm: 90,   kgFactor: 0.040, scale: 0.52, body: 0xdc2626, belly: 0xffffff, fin: 0xfdba74, stripe: 0x111827, shape: 'classic' },
+      { id: 'angel_fine',     procedural: true, procType: 'angel',  fpScale: 0.85, name: '银纹神仙鱼',     rarity: '稀有', weight: 8,  minCm: 18,  maxCm: 32,   kgFactor: 0.016, scale: 0.44, body: 0xe2e8f0, belly: 0xf8fafc, fin: 0x334155, stripe: 0x0f172a, shape: 'disc' },
+      { id: 'clown_fine',     procedural: true, procType: 'clown',  fpScale: 0.90, name: '珊瑚三带小丑鱼', rarity: '普通', weight: 12, minCm: 12,  maxCm: 24,   kgFactor: 0.011, scale: 0.42, body: 0xf97316, belly: 0xfdba74, fin: 0x0f172a, stripe: 0xffffff, shape: 'clown' },
+      { id: 'betta_fine',     procedural: true, procType: 'betta',  fpScale: 0.92, name: '皇冠红蓝斗鱼',   rarity: '普通', weight: 11, minCm: 12,  maxCm: 22,   kgFactor: 0.010, scale: 0.44, body: 0xdc2626, belly: 0x7f1d1d, fin: 0x1d4ed8, stripe: 0x1e3a8a, shape: 'slim' }
     ];
 
     function getSpecies(id) {
@@ -5615,7 +5926,305 @@
       };
     }
 
+
+    // --- 7 种写实形态程序化 3D 鱼模型生成器 (与现有 28 种 .glb 共存) ---
+    const PROC_FISH_SPECS = {
+      koi: {
+        len: 2.05, pattern: 'koi', scales: true, scaleColor: 'rgba(15,23,42,0.12)',
+        colors: { back: '#f8fafc', mid: '#fff7ed', side: '#fef2f2', belly: '#ffffff' },
+        finColor: 0xf8fafc, accentFin: 0xfdba74, rough: 0.32, metal: 0.16,
+        top: [[0, 0.09], [0.16, 0.15], [0.42, 0.34], [0.68, 0.36], [0.88, 0.23], [1, 0.04]],
+        bot: [[0, -0.08], [0.16, -0.14], [0.45, -0.30], [0.72, -0.30], [0.90, -0.16], [1, -0.03]],
+        hw:  [[0, 0.04], [0.20, 0.10], [0.48, 0.23], [0.74, 0.22], [0.92, 0.11], [1, 0.02]],
+        eye: { u: 0.85, y: 0.06, r: 0.052 },
+        tail: [[-0.02, 0.08], [-0.28, 0.34, -0.52, 0.42], [-0.40, 0.0, -0.52, -0.40], [-0.28, -0.32, -0.02, -0.08]],
+        dorsal: [[0.22, 0.16], [0.02, 0.46, -0.34, 0.42], [-0.30, 0.26, -0.40, 0.12]],
+        anal: [[-0.36, -0.14], [-0.52, -0.34], [-0.62, -0.28], [-0.48, -0.12]],
+        pect: { u: 0.69, y: -0.13, pts: [[0.04, 0.02], [-0.24, -0.18, -0.34, -0.28], [-0.14, -0.32, 0.06, -0.06]] },
+        barbels: true
+      },
+      tuna: {
+        len: 2.35, pattern: 'tuna', scales: true, scaleColor: 'rgba(255,255,255,0.12)',
+        colors: { back: '#0b1936', mid: '#1d4ed8', side: '#cbd5e1', belly: '#f8fafc' },
+        finColor: 0x1e3a5f, accentFin: 0xfacc15, rough: 0.26, metal: 0.32,
+        top: [[0, 0.04], [0.14, 0.12], [0.40, 0.40], [0.66, 0.42], [0.88, 0.22], [1, 0.01]],
+        bot: [[0, -0.04], [0.14, -0.11], [0.42, -0.38], [0.68, -0.36], [0.88, -0.18], [1, -0.01]],
+        hw:  [[0, 0.025], [0.18, 0.09], [0.48, 0.27], [0.74, 0.23], [0.92, 0.09], [1, 0.015]],
+        eye: { u: 0.85, y: 0.06, r: 0.056 },
+        tail: [[0.02, 0.04], [-0.18, 0.32, -0.36, 0.54], [-0.16, 0.0, -0.36, -0.52], [-0.18, -0.30, 0.02, -0.04]],
+        dorsal: [[0.14, 0.34], [0.02, 0.64, -0.22, 0.46], [-0.26, 0.30]],
+        dorsal2: [[-0.28, 0.26], [-0.36, 0.52], [-0.46, 0.20]],
+        anal: [[-0.30, -0.26], [-0.40, -0.52], [-0.48, -0.19]],
+        finlets: 5,
+        pect: { u: 0.68, y: -0.06, pts: [[0.04, 0.03], [-0.38, -0.06, -0.56, -0.14], [-0.30, -0.16, 0.04, -0.05]] }
+      },
+      salmon: {
+        len: 2.25, pattern: 'salmon', scales: true, scaleColor: 'rgba(255,255,255,0.22)',
+        colors: { back: '#1f3f52', mid: '#3b7388', side: '#e2e8f0', belly: '#f8fafc' },
+        finColor: 0x475569, accentFin: 0x64748b, rough: 0.28, metal: 0.26,
+        top: [[0, 0.08], [0.16, 0.14], [0.46, 0.28], [0.74, 0.27], [0.90, 0.16], [1, 0.02]],
+        bot: [[0, -0.08], [0.16, -0.13], [0.46, -0.27], [0.74, -0.25], [0.90, -0.14], [1, -0.02]],
+        hw:  [[0, 0.03], [0.20, 0.08], [0.50, 0.18], [0.76, 0.16], [0.92, 0.07], [1, 0.018]],
+        eye: { u: 0.87, y: 0.05, r: 0.044 },
+        tail: [[0.02, 0.07], [-0.26, 0.26, -0.44, 0.34], [-0.28, 0.0, -0.44, -0.34], [-0.26, -0.26, 0.02, -0.07]],
+        dorsal: [[0.08, 0.24], [-0.06, 0.50], [-0.22, 0.42], [-0.22, 0.22]],
+        adipose: [[-0.68, 0.14], [-0.76, 0.25], [-0.84, 0.12]],
+        anal: [[-0.44, -0.18], [-0.56, -0.36], [-0.66, -0.30], [-0.62, -0.16]],
+        pect: { u: 0.72, y: -0.14, pts: [[0.04, 0.02], [-0.22, -0.14, -0.30, -0.22], [-0.14, -0.24, 0.04, -0.04]] }
+      },
+      clown: {
+        len: 1.48, pattern: 'clown', scales: false,
+        colors: { back: '#ea580c', mid: '#f97316', side: '#fb923c', belly: '#fdba74' },
+        finColor: 0xf97316, accentFin: 0x0f172a, rough: 0.36, metal: 0.06,
+        top: [[0, 0.12], [0.20, 0.24], [0.50, 0.38], [0.78, 0.33], [0.94, 0.18], [1, 0.02]],
+        bot: [[0, -0.11], [0.20, -0.22], [0.50, -0.35], [0.78, -0.29], [0.94, -0.15], [1, -0.02]],
+        hw:  [[0, 0.035], [0.24, 0.10], [0.54, 0.18], [0.80, 0.15], [0.94, 0.07], [1, 0.02]],
+        eye: { u: 0.84, y: 0.08, r: 0.056 },
+        tail: [[0.02, 0.11], [-0.26, 0.28, -0.38, 0.16], [-0.42, 0.0, -0.38, -0.16], [-0.26, -0.28, 0.02, -0.11]],
+        dorsal: [[0.26, 0.28], [0.12, 0.56, -0.06, 0.44], [-0.24, 0.56, -0.42, 0.22]],
+        anal: [[-0.22, -0.26], [-0.36, -0.48], [-0.48, -0.34], [-0.46, -0.18]],
+        pect: { u: 0.66, y: -0.08, pts: [[0.02, 0.04], [-0.24, 0.02, -0.30, -0.14], [-0.14, -0.28, 0.02, -0.08]] }
+      },
+      angel: {
+        len: 1.42, pattern: 'angel', scales: true, scaleColor: 'rgba(15,23,42,0.12)',
+        colors: { back: '#94a3b8', mid: '#e2e8f0', side: '#f8fafc', belly: '#e2e8f0' },
+        finColor: 0xcbd5e1, accentFin: 0x334155, rough: 0.26, metal: 0.28,
+        top: [[0, 0.10], [0.22, 0.36], [0.50, 0.62], [0.76, 0.38], [0.92, 0.14], [1, 0.02]],
+        bot: [[0, -0.10], [0.22, -0.34], [0.50, -0.58], [0.76, -0.34], [0.92, -0.12], [1, -0.02]],
+        hw:  [[0, 0.02], [0.26, 0.06], [0.54, 0.095], [0.80, 0.07], [0.94, 0.03], [1, 0.01]],
+        eye: { u: 0.80, y: 0.10, r: 0.056 },
+        tail: [[0.02, 0.09], [-0.30, 0.44, -0.44, 0.48], [-0.28, 0.0, -0.44, -0.48], [-0.30, -0.42, 0.02, -0.09]],
+        dorsal: [[0.14, 0.46], [-0.14, 0.96, -0.46, 1.18], [-0.28, 0.68, -0.32, 0.24]],
+        anal: [[0.04, -0.46], [-0.22, -0.98, -0.52, -1.16], [-0.32, -0.66, -0.34, -0.24]],
+        pect: { u: 0.68, y: -0.12, pts: [[0.02, 0.02], [-0.22, -0.10, -0.28, -0.20], [-0.12, -0.22, 0.02, -0.04]] }
+      },
+      betta: {
+        len: 1.45, pattern: 'betta', scales: true, scaleColor: 'rgba(255,255,255,0.16)',
+        colors: { back: '#1e3a8a', mid: '#dc2626', side: '#ef4444', belly: '#7f1d1d' },
+        finColor: 0xdc2626, accentFin: 0x1d4ed8, rough: 0.28, metal: 0.28,
+        top: [[0, 0.10], [0.22, 0.16], [0.54, 0.24], [0.80, 0.22], [0.94, 0.12], [1, 0.02]],
+        bot: [[0, -0.09], [0.22, -0.15], [0.54, -0.23], [0.80, -0.19], [0.94, -0.10], [1, -0.02]],
+        hw:  [[0, 0.028], [0.25, 0.07], [0.56, 0.115], [0.82, 0.095], [0.94, 0.045], [1, 0.015]],
+        eye: { u: 0.85, y: 0.05, r: 0.046 },
+        tail: [[0.02, 0.09], [-0.30, 0.64, -0.68, 0.62], [-0.82, 0.0, -0.68, -0.60], [-0.30, -0.62, 0.02, -0.09]],
+        dorsal: [[0.14, 0.20], [-0.08, 0.66, -0.52, 0.62], [-0.46, 0.34, -0.52, 0.12]],
+        anal: [[0.10, -0.18], [-0.14, -0.68, -0.58, -0.64], [-0.52, -0.34, -0.56, -0.10]],
+        pect: { u: 0.70, y: -0.10, pts: [[0.02, 0.02], [-0.26, -0.14, -0.34, -0.26], [-0.14, -0.28, 0.02, -0.04]] }
+      },
+      shark: {
+        len: 2.75, pattern: 'shark', scales: false,
+        colors: { back: '#334155', mid: '#475569', side: '#94a3b8', belly: '#f8fafc' },
+        finColor: 0x475569, accentFin: 0x334155, rough: 0.44, metal: 0.08,
+        top: [[0, 0.06], [0.16, 0.14], [0.42, 0.36], [0.68, 0.38], [0.88, 0.24], [1, 0.02]],
+        bot: [[0, -0.06], [0.16, -0.11], [0.42, -0.26], [0.68, -0.28], [0.88, -0.18], [1, -0.04]],
+        hw:  [[0, 0.04], [0.18, 0.10], [0.46, 0.28], [0.72, 0.26], [0.90, 0.13], [1, 0.02]],
+        eye: { u: 0.87, y: 0.05, r: 0.040 },
+        tail: [[0.02, 0.05], [-0.24, 0.46, -0.44, 0.72], [-0.26, 0.02, -0.38, -0.46], [-0.20, -0.26, 0.02, -0.05]],
+        dorsal: [[0.18, 0.32], [0.02, 0.88, -0.18, 0.84], [-0.14, 0.56, -0.24, 0.26]],
+        dorsal2: [[-0.68, 0.14], [-0.76, 0.28], [-0.84, 0.12]],
+        anal: [[-0.66, -0.12], [-0.76, -0.26], [-0.84, -0.10]],
+        pect: { u: 0.65, y: -0.18, pts: [[0.10, 0.04], [-0.36, -0.34, -0.52, -0.52], [-0.18, -0.42, 0.06, -0.08]] }
+      }
+    };
+    const procFishTexCache = new Map();
+    function evalProcCurve(pts, u) {
+      if (u <= pts[0][0]) return pts[0][1];
+      if (u >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        if (u >= a[0] && u <= b[0]) {
+          const t = (u - a[0]) / Math.max(1e-6, b[0] - a[0]);
+          const s = t * t * (3 - 2 * t);
+          return a[1] + (b[1] - a[1]) * s;
+        }
+      }
+      return pts[0][1];
+    }
+    function makeProcFishTex(procType, spec) {
+      if (procFishTexCache.has(procType)) return procFishTexCache.get(procType);
+      const w = 512, h = 256;
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0.0, spec.colors.back); grad.addColorStop(0.45, spec.colors.mid);
+      grad.addColorStop(0.76, spec.colors.side); grad.addColorStop(1.0, spec.colors.belly);
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+      if (spec.pattern === 'koi') {
+        [[0.80,0.32,48,34,'#dc2626'],[0.58,0.28,62,40,'#ea580c'],[0.36,0.35,56,36,'#dc2626'],[0.18,0.42,34,24,'#dc2626'],[0.48,0.48,22,16,'#111827'],[0.67,0.44,18,14,'#111827']].forEach(([ux,vy,rx,ry,col]) => {
+          ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(ux*w, vy*h, rx, ry, 0.15, 0, Math.PI*2); ctx.fill();
+        });
+      } else if (spec.pattern === 'tuna') {
+        const sh = ctx.createLinearGradient(0, h*0.32, 0, h*0.62);
+        sh.addColorStop(0,'rgba(186,230,253,0)'); sh.addColorStop(0.5,'rgba(224,242,254,0.48)'); sh.addColorStop(1,'rgba(186,230,253,0)');
+        ctx.fillStyle = sh; ctx.fillRect(0, 0, w, h);
+      } else if (spec.pattern === 'salmon') {
+        const pk = ctx.createLinearGradient(0, h*0.38, 0, h*0.64);
+        pk.addColorStop(0,'rgba(244,114,182,0)'); pk.addColorStop(0.5,'rgba(244,114,182,0.42)'); pk.addColorStop(1,'rgba(244,114,182,0)');
+        ctx.fillStyle = pk; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(15,23,42,0.52)';
+        for (let k = 0; k < 56; k++) { ctx.beginPath(); ctx.arc((0.12+(k*0.073)%0.65)*w, (0.10+((k*0.19)%0.32))*h, 2.2+(k%3)*0.9, 0, Math.PI*2); ctx.fill(); }
+      } else if (spec.pattern === 'clown') {
+        [[0.76,36],[0.46,46],[0.16,26]].forEach(([ux,bw]) => {
+          ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.roundRect(ux*w-bw*0.62, -10, bw*1.24, h+20, 22); ctx.fill();
+          ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.roundRect(ux*w-bw*0.44, -10, bw*0.88, h+20, 18); ctx.fill();
+        });
+      } else if (spec.pattern === 'angel') {
+        [[0.81,20],[0.58,28],[0.34,24],[0.14,18]].forEach(([ux,bw]) => { ctx.fillStyle = 'rgba(15,23,42,0.78)'; ctx.fillRect(ux*w-bw*0.5, 0, bw, h); });
+      } else if (spec.pattern === 'betta') {
+        const ir = ctx.createLinearGradient(0, 0, w, 0);
+        ir.addColorStop(0,'#991b1b'); ir.addColorStop(0.55,'#dc2626'); ir.addColorStop(0.85,'#1e3a8a'); ir.addColorStop(1,'#0f172a');
+        ctx.fillStyle = ir; ctx.fillRect(0, 0, w, h);
+      } else if (spec.pattern === 'shark') {
+        const cs = ctx.createLinearGradient(0, h*0.48, 0, h*0.64);
+        cs.addColorStop(0,'#475569'); cs.addColorStop(0.55,'#94a3b8'); cs.addColorStop(1,'#f8fafc');
+        ctx.fillStyle = cs; ctx.fillRect(0, h*0.48, w, h*0.52);
+        ctx.strokeStyle = 'rgba(15,23,42,0.78)'; ctx.lineWidth = 4;
+        for (let g = 0; g < 5; g++) { const gx = (0.63+g*0.025)*w; ctx.beginPath(); ctx.moveTo(gx,h*0.40); ctx.quadraticCurveTo(gx-5,h*0.52,gx+1,h*0.64); ctx.stroke(); }
+        ctx.strokeStyle = 'rgba(15,23,42,0.85)'; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.moveTo(0.82*w,0.72*h); ctx.quadraticCurveTo(0.89*w,0.70*h,0.94*w,0.66*h); ctx.stroke();
+      }
+      if (spec.scales) {
+        ctx.strokeStyle = spec.scaleColor || 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.1;
+        const sx = 17, sy = 14;
+        for (let r = 0; r < h/sy+1; r++) {
+          const off = (r%2)*(sx*0.5);
+          for (let c = -1; c < w/sx+2; c++) { ctx.beginPath(); ctx.arc(c*sx+off, r*sy, sx*0.52, -Math.PI*0.36, Math.PI*0.36); ctx.stroke(); }
+        }
+      }
+      if (spec.pattern !== 'shark') {
+        ctx.strokeStyle = 'rgba(15,23,42,0.48)'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(w*0.70, h*0.52, 46, Math.PI*0.68, Math.PI*1.32); ctx.stroke();
+        ctx.strokeStyle = 'rgba(15,23,42,0.58)'; ctx.lineWidth = 3.0;
+        ctx.beginPath(); ctx.moveTo(0.92*w,0.55*h); ctx.lineTo(0.99*w,0.53*h); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      procFishTexCache.set(procType, tex);
+      return tex;
+    }
+    function makeProcFinGeo(pts, thick = 0.018) {
+      const sh = new THREE.Shape();
+      sh.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i];
+        if (p.length === 4) sh.quadraticCurveTo(p[0], p[1], p[2], p[3]);
+        else sh.lineTo(p[0], p[1]);
+      }
+      sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: true, bevelThickness: thick*0.35, bevelSize: thick*0.25, bevelSegments: 2, curveSegments: 14 });
+      g.translate(0, 0, -thick*0.5);
+      return g;
+    }
+    function makeProcLoftedBody(len, topPts, botPts, halfWPts, segU = 32, segV = 22) {
+      const pos = [], uvs = [], idx = [];
+      for (let i = 0; i <= segU; i++) {
+        const u = i / segU, x = (u - 0.5) * len;
+        const topY = evalProcCurve(topPts, u), botY = evalProcCurve(botPts, u);
+        const cy = (topY + botY) * 0.5, ry = Math.max(0.004, (topY - botY) * 0.5);
+        const ep = Math.sin(Math.pow(u, 0.9) * Math.PI);
+        const rz = Math.max(0.003, evalProcCurve(halfWPts, u) * (i === 0 || i === segU ? 0.08 : (0.18 + 0.82 * Math.pow(ep, 0.25))));
+        for (let j = 0; j <= segV; j++) {
+          const th = (j / segV) * Math.PI * 2;
+          pos.push(x, cy + Math.cos(th) * ry, Math.sin(th) * rz);
+          uvs.push(u, 0.5 + 0.5 * Math.cos(th));
+        }
+      }
+      const row = segV + 1;
+      for (let i = 0; i < segU; i++) for (let j = 0; j < segV; j++) {
+        const a = i*row+j, b = (i+1)*row+j, c = (i+1)*row+(j+1), d = i*row+(j+1);
+        idx.push(a, d, b, b, d, c);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      return geo;
+    }
+    function buildProceduralFineFish(sp, extraScale = 1) {
+      const spec = PROC_FISH_SPECS[sp.procType] || PROC_FISH_SPECS.koi;
+      const root = new THREE.Group();
+      const inner = new THREE.Group();
+      // Rotate so +X snout maps to +Z forward (matching all 28 Quaternius GLB fish)
+      inner.rotation.y = -Math.PI / 2;
+
+      const bodyMat = new THREE.MeshStandardMaterial({ map: makeProcFishTex(sp.procType, spec), color: 0xffffff, roughness: spec.rough, metalness: spec.metal });
+      const finMat = new THREE.MeshStandardMaterial({ color: spec.finColor, roughness: 0.42, metalness: 0.14, side: THREE.DoubleSide });
+      const accentMat = new THREE.MeshStandardMaterial({ color: spec.accentFin, roughness: 0.38, metalness: 0.14, side: THREE.DoubleSide });
+      const irisMat = new THREE.MeshStandardMaterial({ name: 'proc_eye_iris', color: 0xe2e8f0, roughness: 0.14, metalness: 0.05 });
+      const pupilMat = new THREE.MeshStandardMaterial({ name: 'proc_eye_pupil', color: 0x0f172a, roughness: 0.08, metalness: 0.18 });
+
+      const body = new THREE.Mesh(makeProcLoftedBody(spec.len, spec.top, spec.bot, spec.hw), bodyMat);
+      body.castShadow = true; body.receiveShadow = true;
+      inner.add(body);
+
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(-spec.len * 0.49, 0, 0);
+      const tail = new THREE.Mesh(makeProcFinGeo(spec.tail, 0.020), finMat);
+      tail.castShadow = true;
+      tailPivot.add(tail);
+      inner.add(tailPivot);
+
+      const dorsal = new THREE.Mesh(makeProcFinGeo(spec.dorsal, 0.018), (spec.pattern === 'koi' || spec.pattern === 'betta' || spec.pattern === 'angel') ? accentMat : finMat);
+      dorsal.castShadow = true; inner.add(dorsal);
+      if (spec.dorsal2) inner.add(new THREE.Mesh(makeProcFinGeo(spec.dorsal2, 0.015), spec.pattern === 'tuna' ? accentMat : finMat));
+      if (spec.adipose) inner.add(new THREE.Mesh(makeProcFinGeo(spec.adipose, 0.014), finMat));
+      if (spec.anal) inner.add(new THREE.Mesh(makeProcFinGeo(spec.anal, 0.016), (spec.pattern === 'tuna' || spec.pattern === 'betta') ? accentMat : finMat));
+      if (spec.finlets) {
+        for (let f = 0; f < spec.finlets; f++) {
+          const fx = -spec.len * (0.28 + f * 0.04);
+          const topFl = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.08, 4), accentMat);
+          topFl.position.set(fx, 0.16 - f * 0.022, 0); topFl.rotation.z = 0.35;
+          const botFl = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.08, 4), accentMat);
+          botFl.position.set(fx, -0.15 + f * 0.022, 0); botFl.rotation.z = Math.PI - 0.35;
+          inner.add(topFl, botFl);
+        }
+      }
+      const fins = [];
+      [-1, 1].forEach((side) => {
+        const pf = new THREE.Mesh(makeProcFinGeo(spec.pect.pts, 0.014), spec.pattern === 'koi' ? accentMat : finMat);
+        pf.position.set((spec.pect.u - 0.5) * spec.len, spec.pect.y, side * (evalProcCurve(spec.hw, spec.pect.u) * 0.85));
+        pf.rotation.y = side * -0.45; pf.rotation.x = side * 0.35; pf.castShadow = true;
+        inner.add(pf);
+        fins.push({ mesh: pf, baseZ: pf.rotation.z, side });
+      });
+      const ex = (spec.eye.u - 0.5) * spec.len, ez = evalProcCurve(spec.hw, spec.eye.u) * 0.78;
+      [-1, 1].forEach((side) => {
+        const iris = new THREE.Mesh(new THREE.SphereGeometry(spec.eye.r, 14, 10), irisMat);
+        iris.position.set(ex, spec.eye.y, side * ez); iris.scale.set(1, 1, 0.55);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(spec.eye.r * 0.58, 12, 8), pupilMat);
+        pupil.position.set(ex + spec.eye.r * 0.14, spec.eye.y, side * (ez + spec.eye.r * 0.38)); pupil.scale.set(1, 1, 0.45);
+        inner.add(iris, pupil);
+      });
+      if (spec.barbels) {
+        const bMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 });
+        [-1, 1].forEach((side) => {
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.003, 0.11, 5), bMat);
+          b.position.set(spec.len * 0.46, -0.05, side * 0.06); b.rotation.z = 0.85; b.rotation.y = side * 0.4;
+          inner.add(b);
+        });
+      }
+      const sc = sp.scale * extraScale;
+      inner.scale.setScalar(sc);
+      root.add(inner);
+      return {
+        speciesId: sp.id, sp, mesh: root, isGlb: false, glbInst: null, isProceduralFine: true,
+        radius: Math.max(0.20, Math.min(1.0, spec.len * 0.45 * sc)),
+        halfHeight: Math.max(0.14, Math.min(0.68, 0.32 * sc)),
+        sideGroundOffset: Math.max(0.14, Math.min(0.55, 0.22 * sc)),
+        lastAnimTime: null,
+        animate(t, mode) {
+          const freq = mode === 'flop' ? 18 : (mode === 'swim' ? 10.5 : 7.0);
+          const amp = mode === 'flop' ? 0.52 : (mode === 'swim' ? 0.32 : 0.22);
+          tailPivot.rotation.y = Math.sin(t * freq) * amp;
+          inner.rotation.y = -Math.PI / 2 + Math.sin(t * freq - 0.6) * (amp * 0.22);
+          fins.forEach((f) => { f.mesh.rotation.z = f.baseZ + Math.sin(t * freq * 0.7) * 0.12 * f.side; });
+        }
+      };
+    }
+
     function createFishModel(speciesId, extraScale = 1) {
+      const _spCheck = getSpecies(speciesId);
+      if (_spCheck && _spCheck.procedural) return buildProceduralFineFish(_spCheck, extraScale);
       const sp = getSpecies(speciesId);
       const root = new THREE.Group();
       const placeholder = new THREE.Group();
@@ -5775,17 +6384,21 @@
 
     // Dynamic Natural Water Fish Spawner (fish spawn naturally in ocean & forest pond, roam organically, and can inspect/approach fishing hooks)
     const naturalWaterFish = [];
-    const REEF_AND_SEA_POOL = ['clownfish', 'bluetang', 'yellowtang', 'butterflyfish', 'moorish_idol', 'parrotfish', 'lionfish', 'black_lionfish', 'koi', 'snapper', 'puffer', 'goldfish', 'mandarin', 'cowfish', 'grouper', 'betta', 'tetra', 'tuna'];
-    const POND_SPECIES_POOL = ['koi', 'goldfish', 'betta', 'tetra', 'clownfish', 'puffer'];
+    const REEF_AND_SEA_POOL = ['shark_fine', 'tuna_fine', 'salmon_fine', 'angel_fine', 'clown_fine', 'clownfish', 'bluetang', 'yellowtang', 'butterflyfish', 'moorish_idol', 'parrotfish', 'lionfish', 'black_lionfish', 'koi', 'snapper', 'puffer', 'goldfish', 'mandarin', 'cowfish', 'grouper', 'betta', 'tetra', 'tuna'];
+    const POND_SPECIES_POOL = ['koi', 'koi_fine', 'angel_fine', 'betta_fine', 'goldfish', 'betta', 'tetra', 'clownfish', 'puffer'];
 
-    function spawnNaturalWaterFish(mapType = 'seaside', nearPos = null) {
+    let waterFishSyncTick = 0;
+    let lastWaterFishSyncAt = 0;
+    function spawnNaturalWaterFish(mapType = 'seaside', nearPos = null, remoteSpec = null) {
       const isForest = mapType === 'forest';
       const pool = isForest ? POND_SPECIES_POOL : REEF_AND_SEA_POOL;
-      const speciesId = pool[Math.floor(Math.random() * pool.length)];
-      const scale = isForest ? (0.58 + Math.random() * 0.22) : (0.92 + Math.random() * 0.32);
+      const speciesId = (remoteSpec && remoteSpec.s) ? remoteSpec.s : pool[Math.floor(Math.random() * pool.length)];
+      const scale = (remoteSpec && Number(remoteSpec.sc) > 0) ? Number(remoteSpec.sc) : (isForest ? (0.58 + Math.random() * 0.22) : (0.92 + Math.random() * 0.32));
       const model = createFishModel(speciesId, scale);
       let x, y, z;
-      if (isForest) {
+      if (remoteSpec && typeof remoteSpec.x === 'number') {
+        x = remoteSpec.x; y = Number(remoteSpec.y) || (isForest ? -0.14 : -0.85); z = remoteSpec.z;
+      } else if (isForest) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 0.6 + Math.random() * 2.2;
         x = 11.5 + Math.cos(ang) * dist;
@@ -5803,25 +6416,79 @@
         y = -0.72 - Math.random() * 0.48;
       }
       model.mesh.position.set(x, y, z);
-      model.mesh.scale.setScalar(0.08);
+      model.mesh.scale.setScalar(remoteSpec ? 1.0 : 0.08);
       (isForest ? forestGroup : ambientSeaFishGroup).add(model.mesh);
-      const heading = Math.random() * Math.PI * 2;
+      const heading = (remoteSpec && typeof remoteSpec.h === 'number') ? remoteSpec.h : (Math.random() * Math.PI * 2);
       const rec = {
+        id: (remoteSpec && remoteSpec.id) ? String(remoteSpec.id) : ('wf_' + Math.random().toString(36).slice(2, 9)),
         mapType,
         speciesId,
+        scale,
         model,
         x, y, z,
-        targetX: x + Math.cos(heading) * 4,
-        targetZ: z + Math.sin(heading) * 4,
+        targetX: (remoteSpec && typeof remoteSpec.tx === 'number') ? remoteSpec.tx : (x + Math.cos(heading) * 4),
+        targetZ: (remoteSpec && typeof remoteSpec.tz === 'number') ? remoteSpec.tz : (z + Math.sin(heading) * 4),
+        syncX: x, syncY: y, syncZ: z, syncH: heading, syncActive: Boolean(remoteSpec),
         heading,
-        speed: isForest ? (0.55 + Math.random() * 0.35) : (0.85 + Math.random() * 0.65),
+        speed: (remoteSpec && Number(remoteSpec.sp) > 0) ? Number(remoteSpec.sp) : (isForest ? (0.55 + Math.random() * 0.35) : (0.85 + Math.random() * 0.65)),
         wanderTimer: 2 + Math.random() * 4,
-        age: 0,
-        maxAge: 28 + Math.random() * 24,
+        age: (remoteSpec && typeof remoteSpec.a === 'number') ? remoteSpec.a : 0,
+        maxAge: (remoteSpec && Number(remoteSpec.ma) > 0) ? Number(remoteSpec.ma) : (28 + Math.random() * 24),
         engaged: false
       };
       naturalWaterFish.push(rec);
       return rec;
+    }
+
+    function getNaturalFishSnapshot() {
+      return naturalWaterFish.map((nf) => ({
+        id: nf.id,
+        m: nf.mapType,
+        s: nf.speciesId,
+        sc: Number((nf.scale || 1).toFixed(2)),
+        x: Number(nf.x.toFixed(2)),
+        y: Number(nf.y.toFixed(2)),
+        z: Number(nf.z.toFixed(2)),
+        h: Number(nf.heading.toFixed(2)),
+        sp: Number(nf.speed.toFixed(2)),
+        tx: Number(nf.targetX.toFixed(2)),
+        tz: Number(nf.targetZ.toFixed(2)),
+        a: Number(nf.age.toFixed(1)),
+        ma: Number(nf.maxAge.toFixed(1))
+      }));
+    }
+
+    function applyNaturalFishSync(list) {
+      if (!Array.isArray(list)) return;
+      lastWaterFishSyncAt = Date.now();
+      const incomingIds = new Set();
+      const byId = new Map(naturalWaterFish.map((nf) => [nf.id, nf]));
+      for (const item of list) {
+        if (!item || !item.id || !item.s) continue;
+        incomingIds.add(item.id);
+        const existing = byId.get(item.id);
+        if (existing) {
+          existing.syncActive = true;
+          existing.syncX = Number(item.x) || existing.x;
+          existing.syncY = typeof item.y === 'number' ? item.y : existing.y;
+          existing.syncZ = Number(item.z) || existing.z;
+          existing.syncH = typeof item.h === 'number' ? item.h : existing.heading;
+          existing.targetX = typeof item.tx === 'number' ? item.tx : existing.targetX;
+          existing.targetZ = typeof item.tz === 'number' ? item.tz : existing.targetZ;
+          existing.speed = Number(item.sp) > 0 ? Number(item.sp) : existing.speed;
+          existing.age = typeof item.a === 'number' ? item.a : existing.age;
+          existing.maxAge = Number(item.ma) > 0 ? Number(item.ma) : existing.maxAge;
+        } else {
+          spawnNaturalWaterFish(item.m === 'forest' ? 'forest' : 'seaside', null, item);
+        }
+      }
+      for (let i = naturalWaterFish.length - 1; i >= 0; i--) {
+        const nf = naturalWaterFish[i];
+        if (!incomingIds.has(nf.id)) {
+          (nf.mapType === 'forest' ? forestGroup : ambientSeaFishGroup).remove(nf.model.mesh);
+          naturalWaterFish.splice(i, 1);
+        }
+      }
     }
 
     for (let i = 0; i < 14; i++) spawnNaturalWaterFish('seaside');
@@ -6332,7 +6999,7 @@
         broadcastMessage({ type: 'fish_catch', senderId: clientId, playerName: state.playerName, entry });
         showToast(`钓到了【${entry.rarity}】${entry.name} (${entry.lengthCm}cm · ${entry.weightKg}kg)！`);
         // Naturally spawn a replacement fish in water to replenish ecosystem
-        if (naturalWaterFish.length < 22) {
+        if (naturalWaterFish.length < 22 && (isRoomKeeper() || state.peers.size === 0)) {
           spawnNaturalWaterFish(state.currentMap === 'forest' ? 'forest' : 'seaside');
         }
         return;
@@ -6630,42 +7297,65 @@
         }
       }
 
-      // Animate naturally spawning meandering water fish (seaside ocean & forest pond)
+      // Animate naturally spawning meandering water fish (authoritative keeper syncs positions to all peers)
+      const keeperAuthority = (typeof isRoomKeeper !== 'function') || isRoomKeeper() || (state.peers && state.peers.size === 0) || (Date.now() - lastWaterFishSyncAt > 8000);
       for (let i = naturalWaterFish.length - 1; i >= 0; i--) {
         const nf = naturalWaterFish[i];
         const isForest = nf.mapType === 'forest';
         if ((isForest && state.currentMap !== 'forest') || (!isForest && state.currentMap !== 'seaside')) continue;
         nf.age += dt;
-        nf.wanderTimer -= dt;
-        if (nf.wanderTimer <= 0 || Math.hypot(nf.targetX - nf.x, nf.targetZ - nf.z) < 0.7) {
-          nf.wanderTimer = 2.5 + Math.random() * 4.5;
-          if (isForest) {
-            const ang = Math.random() * Math.PI * 2;
-            const rad = 0.5 + Math.random() * 2.5;
-            nf.targetX = 11.5 + Math.cos(ang) * rad;
-            nf.targetZ = -22 + Math.sin(ang) * rad;
-          } else {
-            nf.targetX = Math.max(-24, Math.min(24, nf.x + (Math.random() - 0.5) * 14));
-            nf.targetZ = Math.min(getShoreLineZ(nf.targetX) - 1.8, Math.max(-56, nf.z + (Math.random() - 0.5) * 14));
+        if (keeperAuthority) {
+          nf.wanderTimer -= dt;
+          if (nf.wanderTimer <= 0 || Math.hypot(nf.targetX - nf.x, nf.targetZ - nf.z) < 0.7) {
+            nf.wanderTimer = 2.5 + Math.random() * 4.5;
+            if (isForest) {
+              const ang = Math.random() * Math.PI * 2;
+              const rad = 0.5 + Math.random() * 2.5;
+              nf.targetX = 11.5 + Math.cos(ang) * rad;
+              nf.targetZ = -22 + Math.sin(ang) * rad;
+            } else {
+              nf.targetX = Math.max(-24, Math.min(24, nf.x + (Math.random() - 0.5) * 14));
+              nf.targetZ = Math.min(getShoreLineZ(nf.targetX) - 1.8, Math.max(-56, nf.z + (Math.random() - 0.5) * 14));
+            }
+          }
+          const desired = Math.atan2(nf.targetX - nf.x, nf.targetZ - nf.z);
+          let diff = desired - nf.heading;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          nf.heading += diff * Math.min(1, dt * 2.2);
+          nf.x += Math.sin(nf.heading) * nf.speed * dt;
+          nf.z += Math.cos(nf.heading) * nf.speed * dt;
+        } else {
+          // Guest: smooth dead-reckoning + gentle correction toward room keeper's authoritative coordinates
+          nf.x += Math.sin(nf.heading) * nf.speed * dt;
+          nf.z += Math.cos(nf.heading) * nf.speed * dt;
+          if (nf.syncActive) {
+            nf.x += (nf.syncX - nf.x) * Math.min(1, dt * 3.5);
+            nf.y += (nf.syncY - nf.y) * Math.min(1, dt * 3.5);
+            nf.z += (nf.syncZ - nf.z) * Math.min(1, dt * 3.5);
+            let hDiff = nf.syncH - nf.heading;
+            while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+            while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+            nf.heading += hDiff * Math.min(1, dt * 4.5);
           }
         }
-        const desired = Math.atan2(nf.targetX - nf.x, nf.targetZ - nf.z);
-        let diff = desired - nf.heading;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        nf.heading += diff * Math.min(1, dt * 2.2);
-        nf.x += Math.sin(nf.heading) * nf.speed * dt;
-        nf.z += Math.cos(nf.heading) * nf.speed * dt;
         const bobY = nf.y + Math.sin(sec * 1.4 + i) * 0.04;
         nf.model.mesh.position.set(nf.x, bobY, nf.z);
         nf.model.mesh.rotation.set(0, nf.heading, 0);
         const grow = nf.age < 0.9 ? (0.1 + 0.9 * (nf.age / 0.9)) : (nf.age > nf.maxAge - 1.0 ? Math.max(0.05, nf.maxAge - nf.age) : 1.0);
         nf.model.mesh.scale.setScalar(grow);
         nf.model.animate(sec + i * 0.51, 'swim');
-        if (nf.age >= nf.maxAge) {
+        if (keeperAuthority && nf.age >= nf.maxAge) {
           (isForest ? forestGroup : ambientSeaFishGroup).remove(nf.model.mesh);
           naturalWaterFish.splice(i, 1);
           spawnNaturalWaterFish(nf.mapType);
+        }
+      }
+      if (keeperAuthority && state.peers && state.peers.size > 0 && typeof broadcastMessage === 'function') {
+        waterFishSyncTick -= dt;
+        if (waterFishSyncTick <= 0) {
+          waterFishSyncTick = 2.0;
+          broadcastMessage({ type: 'water_fish_sync', senderId: clientId, list: getNaturalFishSnapshot(), ts: Date.now() });
         }
       }
 
@@ -7119,7 +7809,7 @@
       grp.add(fireLight);
 
       const fishSlot = new THREE.Object3D();
-      fishSlot.position.set(0, BBQ_GRATE_Y + 0.04, 0);
+      fishSlot.position.set(0, BBQ_GRATE_Y + 0.0085, 0);
       grp.add(fishSlot);
 
       return { group: grp, emberMat, fireLight, flames, fishSlot };
@@ -7211,13 +7901,32 @@
       });
       bbqState.materials = matList;
       bbqState.boundGlb = Boolean(model.isGlb);
+      seatGrillFishOnGrate();
+    }
+
+    const _bbqBox = new THREE.Box3();
+    const _bbqSlotWorld = new THREE.Vector3();
+    function seatGrillFishOnGrate() {
+      if (!bbqState.model || !bbqState.model.mesh) return;
+      const bbq = getActiveBbq();
+      if (!bbq || !bbq.fishSlot) return;
+      const mesh = bbqState.model.mesh;
+      if (mesh.parent !== bbq.fishSlot) bbq.fishSlot.add(mesh);
+      mesh.updateMatrixWorld(true);
+      bbq.fishSlot.getWorldPosition(_bbqSlotWorld);
+      _bbqBox.setFromObject(mesh);
+      if (isFinite(_bbqBox.min.y)) {
+        const deltaY = _bbqSlotWorld.y - _bbqBox.min.y;
+        mesh.position.y += deltaY;
+        bbqState.restLocalY = mesh.position.y;
+      }
     }
 
     const bbqGoldColor = new THREE.Color(0x8a4812);
     const bbqRoastColor = new THREE.Color(0x2d1205);
     const bbqWarmEmissive = new THREE.Color(0x220a02);
-    const bbqEyeCookedColor = new THREE.Color(0xc8c0b4);
-    const bbqEyeCharColor = new THREE.Color(0x7c6a55);
+    const bbqEyeCookedColor = new THREE.Color(0x8c5b2e);
+    const bbqEyeCharColor = new THREE.Color(0x4a2910);
 
     function getCookDurationForEntry(entry) {
       if (!entry) return 28;
@@ -7342,10 +8051,9 @@
       const sizeRatio = Math.max(0.85, Math.min(1.22, (Number(entry.lengthCm) || ((sp.minCm + sp.maxCm) * 0.5)) / ((sp.minCm + sp.maxCm) * 0.5)));
       const model = createFishModel(entry.speciesId, sizeRatio);
 
-      const sideOffset = Number(model.sideGroundOffset || 0.06);
       const initSide = remoteMeta && Number(remoteMeta.side) === 1 ? 1 : 0;
       const initZ = Math.PI * 0.5 + (initSide === 1 ? Math.PI : 0);
-      model.mesh.position.set(0, Math.max(0.02, sideOffset - 0.04), 0);
+      model.mesh.position.set(0, 0, 0);
       model.mesh.rotation.set(0, Math.PI * 0.5, initZ);
       getActiveBbq().fishSlot.add(model.mesh);
 
@@ -7637,7 +8345,6 @@
         }
         if (bbqState.flipCooldown > 0) bbqState.flipCooldown = Math.max(0, bbqState.flipCooldown - dt);
         const p = bbqState.progress;
-        const restY = Math.max(0.02, Number(bbqState.model.sideGroundOffset || 0.06) - 0.04);
         let tossArcY = 0;
         if (bbqState.flipAnim < 1) {
           bbqState.flipAnim = Math.min(1, bbqState.flipAnim + dt / bbqState.flipDur);
@@ -7645,8 +8352,11 @@
           const ease = 1 - Math.pow(1 - t, 3);
           bbqState.model.mesh.rotation.z = bbqState.flipFromZ + (bbqState.flipToZ - bbqState.flipFromZ) * ease;
           tossArcY = Math.sin(t * Math.PI) * 0.34;
+          if (bbqState.flipAnim >= 1) seatGrillFishOnGrate();
         }
-        bbqState.model.mesh.position.y = restY + tossArcY + (p < 1.0 ? Math.abs(Math.sin(sec * 18)) * 0.005 : 0);
+        if (typeof bbqState.restLocalY !== 'number') seatGrillFishOnGrate();
+        const restY = typeof bbqState.restLocalY === 'number' ? bbqState.restLocalY : 0;
+        bbqState.model.mesh.position.y = restY + tossArcY + (p < 1.0 ? Math.abs(Math.sin(sec * 18)) * 0.003 : 0);
         bbqState.materials.forEach((rec) => {
           if (!rec.mat.color) return;
           if (rec.isEye) {
@@ -7923,6 +8633,15 @@
     el.btnJump.addEventListener('pointerdown', (e) => { e.stopPropagation(); triggerJump(); });
     el.btnCrouch.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.btnCrouch.addEventListener('click', () => setCrouch(!state.crouching));
+    function setSprint(on) {
+      state.sprinting = Boolean(on);
+      if (state.sprinting && state.crouching) setCrouch(false);
+      if (el.btnSprint) el.btnSprint.classList.toggle('active', state.sprinting);
+    }
+    if (el.btnSprint) {
+      el.btnSprint.addEventListener('pointerdown', (e) => e.stopPropagation());
+      el.btnSprint.addEventListener('click', () => setSprint(!state.sprinting));
+    }
     el.btnSit.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.btnSit.addEventListener('click', (e) => { e.stopPropagation(); sitAtNearest(); });
     el.btnGrabDie.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -8141,7 +8860,8 @@
       const mag = Math.hypot(moveFwd, moveRight);
       if (mag > 0.05) {
         if (state.sitting) standUp();
-        const speed = state.inWater ? 3.5 : (state.crouching ? 2.4 : 4.6);
+        const activeSprint = (state.sprinting || keys.has('shift')) && !state.crouching && !state.inWater;
+        const speed = state.inWater ? 3.5 : (state.crouching ? 2.4 : (activeSprint ? 7.6 : 4.6));
         const nf = moveFwd / Math.max(1, mag);
         const nr = moveRight / Math.max(1, mag);
         const sinY = Math.sin(state.yaw); const cosY = Math.cos(state.yaw);
@@ -8151,11 +8871,12 @@
         const next = resolveHorizontalCollisions(state.pos.x + vx, state.pos.z + vz, state.pos.x, state.pos.z, state.pos.y);
         state.pos.x = next.x;
         state.pos.z = next.z;
-        state.walkPhase += dt * (state.inWater ? 8.5 : (state.crouching ? 7.5 : 11));
+        state.walkPhase += dt * (state.inWater ? 8.5 : (state.crouching ? 7.5 : (activeSprint ? 16.5 : 11)));
         state.isMoving = true;
 
         stepTimer += dt;
-        if (!state.inWater && state.onGround && stepTimer > (state.crouching ? 0.52 : 0.36)) {
+        const stepInterval = state.crouching ? 0.52 : (activeSprint ? 0.24 : 0.36);
+        if (!state.inWater && state.onGround && stepTimer > stepInterval) {
           stepTimer = 0;
           SFX.play('step');
         }
@@ -9254,7 +9975,7 @@
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
       scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
       update3DLyrics, setAudioBeat, triggerCritVFX, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen,
-      toggleVillaLights, applyVillaLightsVisual, handleFishingAction, stowFishingAll, holdFishEntry, clearHeldFish, throwHeldFish, pickupNearestFish, clearWorldFish, spawnThrownFish, removeWorldFishById, getWorldFishSnapshot, placeFishOnGrill, eatGrilledFish, flipGrilledFish, handleBbqAction, getBbqSnapshot, applyBbqRemote, restoreBbqStateLocal, FISH_COUNT: FISH_SPECIES.length,
+      toggleVillaLights, applyVillaLightsVisual, handleFishingAction, stowFishingAll, holdFishEntry, clearHeldFish, throwHeldFish, pickupNearestFish, clearWorldFish, spawnThrownFish, removeWorldFishById, getWorldFishSnapshot, getNaturalFishSnapshot, applyNaturalFishSync, placeFishOnGrill, eatGrilledFish, flipGrilledFish, handleBbqAction, getBbqSnapshot, applyBbqRemote, restoreBbqStateLocal, FISH_COUNT: FISH_SPECIES.length,
       setDayPreset: (presetId) => {
         if (DAY_PRESETS[presetId] !== undefined) {
           state.dayCycle.phase = DAY_PRESETS[presetId];
@@ -9262,7 +9983,7 @@
         }
       },
       syncDayCycleState: () => { updateDayNightCycle(0, performance.now() * 0.001); },
-      enterPoolMode, exitPoolMode, shootPoolBall, resetPoolRack, getPoolSnapshot, applyPoolSnapshot, applyPoolCuePlace: (cx, cz) => { poolBalls[0].x = cx; poolBalls[0].z = cz; poolBalls[0].potted = false; syncPoolBallMeshes(); }, applyPoolRemoteReset: (msg) => { if (msg.mode === '8ball' || msg.mode === 'free') poolMatch.mode = msg.mode; if (msg.scores) poolMatch.scores = msg.scores; if (msg.turn === 1 || msg.turn === 2) poolMatch.turn = msg.turn; resetPoolRack(false, true); }, onPoolPeerLeave: (peerName) => { if (state.viewMode === 'pool' && poolMatch.mode === '8ball' && !poolMatch.winner) { showToast(`⚠️ ${peerName} 已离开/掉线，可继续当前球局或重新开局`); } }
+      enterPoolMode, exitPoolMode, shootPoolBall, resetPoolRack, getPoolSnapshot, applyPoolSnapshot, applyPoolRemoteAim, applyPoolCuePlace: (cx, cz) => { poolBalls[0].x = cx; poolBalls[0].z = cz; poolBalls[0].potted = false; syncPoolBallMeshes(); }, applyPoolRemoteReset: (msg) => { if (msg.mode === '8ball' || msg.mode === 'free') poolMatch.mode = msg.mode; if (msg.scores) poolMatch.scores = msg.scores; if (msg.turn === 1 || msg.turn === 2) poolMatch.turn = msg.turn; resetPoolRack(false, true); }, onPoolPeerLeave: (peerName) => { if (state.viewMode === 'pool' && poolMatch.mode === '8ball' && !poolMatch.winner) { showToast(`⚠️ ${peerName} 已离开/掉线，可继续当前球局或重新开局`); } }
     };
   })();
 
@@ -9736,6 +10457,9 @@
           broadcastMessage({ type: 'day_cycle', senderId: clientId, phase: Number(state.dayCycle.phase.toFixed(4)), auto: state.dayCycle.auto, fast: state.dayCycle.fast, ts: Date.now() });
           broadcastMessage({ type: 'villa_light', senderId: clientId, on: state.villaLightsOn, ts: Date.now() });
           broadcastMessage({ type: 'pool_state', senderId: clientId, balls: World3D.getPoolSnapshot(), ts: Date.now() });
+          if (World3D.getNaturalFishSnapshot) {
+            broadcastMessage({ type: 'water_fish_sync', senderId: clientId, list: World3D.getNaturalFishSnapshot(), ts: Date.now() });
+          }
         }
         if (state.isHost) {
           broadcastBanState();
@@ -9835,14 +10559,17 @@
         Number(msg.power) || 60,
         false,
         { x: Number(msg.cx) || 0, z: Number(msg.cz) || 0 },
-        { x: Number(msg.sx) || 0, y: Number(msg.sy) || 0 }
+        { x: Number(msg.sx) || 0, y: Number(msg.sy) || 0 },
+        msg.senderId || ''
       );
     } else if (msg.type === 'pool_cue_place') {
       World3D.applyPoolCuePlace(Number(msg.cx) || 0, Number(msg.cz) || 0);
     } else if (msg.type === 'pool_reset') {
       World3D.applyPoolRemoteReset(msg);
     } else if (msg.type === 'pool_state') {
-      World3D.applyPoolSnapshot(msg.balls);
+      World3D.applyPoolSnapshot(msg.balls, { moving: Boolean(msg.moving) });
+    } else if (msg.type === 'pool_aim') {
+      World3D.applyPoolRemoteAim(msg);
     } else if (msg.type === 'pool_away') {
       const who = msg.playerName || '对手';
       showToast(msg.forfeit ? `🎱 ${who} 已认输离场` : `🎱 ${who} 暂离台球桌（保留60秒）`);
@@ -9876,6 +10603,10 @@
       if (typeof World3D.applyBbqRemote === 'function') World3D.applyBbqRemote(msg);
     } else if (msg.type === 'fish_clear') {
       if (typeof World3D.clearWorldFish === 'function') World3D.clearWorldFish(true);
+    } else if (msg.type === 'water_fish_sync' && Array.isArray(msg.list)) {
+      if (!isRoomKeeper() && typeof World3D.applyNaturalFishSync === 'function') {
+        World3D.applyNaturalFishSync(msg.list);
+      }
     } else if (msg.type === 'fish_world_sync' && Array.isArray(msg.list)) {
       msg.list.forEach((f) => {
         if (!f || !f.speciesId) return;
