@@ -415,6 +415,204 @@
     .pui-modal-card h3 { margin: 0 0 8px; font-size: 16px; color: #f4d28b; }
     .pui-modal-card p { margin: 0 0 14px; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
     .pui-modal-actions { display: flex; flex-direction: column; gap: 8px; }
+
+    /* --- Monochrome Cohesive Additions (Menu Close, Day-Night Host Box, Fishing & Basket) --- */
+    .top-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid rgba(17, 17, 17, 0.12);
+    }
+    .top-drawer-head strong {
+      font-size: 13px;
+      font-weight: 800;
+      color: #111111;
+      letter-spacing: 0.2px;
+    }
+    .top-drawer-close-btn {
+      padding: 4px 10px !important;
+      font-size: 12px !important;
+      line-height: 1.2 !important;
+    }
+    .host-day-box {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(17, 17, 17, 0.1);
+    }
+    .day-preset-group {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .day-preset-group .mini-pill {
+      width: 100%;
+      text-align: center;
+      justify-content: center;
+    }
+    .fish-status-pill {
+      position: fixed;
+      left: 50%;
+      top: calc(var(--pool-safe-top, 64px) + 8px);
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(17, 17, 17, 0.16);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+      color: #111111;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      pointer-events: none;
+      z-index: 26;
+      white-space: nowrap;
+      transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+    }
+    .fish-status-pill.bite {
+      background: #111111;
+      color: #ffffff;
+      border-color: #111111;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+      transform: translateX(-50%) scale(1.06);
+    }
+    .move-action-btn.fish-bite {
+      background: #111111 !important;
+      color: #ffffff !important;
+      border-color: #111111 !important;
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.72), 0 6px 16px rgba(0, 0, 0, 0.38) !important;
+      animation: fishBitePulse 0.45s ease-in-out infinite alternate;
+    }
+    @keyframes fishBitePulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.07); }
+    }
+    .fish-drawer {
+      position: fixed;
+      top: calc(var(--pool-safe-top, 64px) + 6px);
+      right: 12px;
+      width: 308px;
+      max-width: calc(100vw - 24px);
+      max-height: 68vh;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.93);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(17, 17, 17, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+      color: #111111;
+      pointer-events: auto;
+      z-index: 38;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+    }
+    .fish-drawer.hidden { display: none !important; }
+    .fish-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid rgba(17, 17, 17, 0.1);
+    }
+    .fish-drawer-head h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      color: #111111;
+    }
+    .fish-drawer-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .fish-stats-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #444444;
+      background: rgba(17, 17, 17, 0.05);
+      border-radius: 10px;
+      padding: 6px 10px;
+      margin-bottom: 8px;
+    }
+    .fish-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+    .fish-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: rgba(17, 17, 17, 0.04);
+      border: 1px solid rgba(17, 17, 17, 0.08);
+    }
+    .fish-item-info {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .fish-item-top {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #111111;
+    }
+    .fish-rarity-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(17, 17, 17, 0.22);
+      color: #333333;
+      background: #ffffff;
+    }
+    .fish-rarity-tag.legend {
+      background: #111111;
+      color: #ffffff;
+      border-color: #111111;
+    }
+    .fish-rarity-tag.epic {
+      background: #2e2e2e;
+      color: #ffffff;
+      border-color: #2e2e2e;
+    }
+    .fish-item-meta {
+      font-size: 11px;
+      color: #666666;
+    }
+    .fish-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .fish-empty {
+      text-align: center;
+      padding: 20px 10px;
+      font-size: 12px;
+      color: #666666;
+      line-height: 1.6;
+    }
   </style>
 </head>
 <body class="hand-split">
@@ -475,6 +673,11 @@
 
     <!-- Collapsible Top Drawer -->
     <section class="top-drawer hidden" id="top-drawer" aria-label="房间与房主设置">
+      <div class="top-drawer-head">
+        <strong>房间与场景设置</strong>
+        <button type="button" class="hud-btn top-drawer-close-btn" id="btn-close-top-drawer" aria-label="关闭菜单">关闭 ✕</button>
+      </div>
+
       <div class="drawer-row">
         <label for="player-name-input">我的昵称</label>
         <div class="name-input-group">
@@ -518,6 +721,14 @@
         </div>
       </div>
 
+      <div class="drawer-row">
+        <span>海滨钓鱼与室内灯光</span>
+        <div class="drawer-actions">
+          <button type="button" class="hud-btn" id="btn-drawer-fish-basket">鱼篓 (<span id="drawer-fish-count">0</span>)</button>
+          <button type="button" class="hud-btn" id="btn-drawer-light-toggle">室内灯：开</button>
+        </div>
+      </div>
+
       <!-- Host Secret Verification & 3-Map Switcher -->
       <div class="host-section">
         <div class="drawer-row" id="host-auth-row">
@@ -538,6 +749,21 @@
             <button type="button" class="mini-pill" data-map="forest">森林木屋</button>
             <button type="button" class="mini-pill" data-map="mono">黑白极简</button>
           </div>
+          <div class="host-day-box">
+            <div class="host-ban-head">
+              <span>昼夜循环（10分钟 · 房主）</span>
+              <div class="pill-group">
+                <button type="button" class="mini-pill active" id="btn-day-auto">自动：开</button>
+                <button type="button" class="mini-pill" id="btn-day-fast">20x</button>
+              </div>
+            </div>
+            <div class="day-preset-group" id="day-preset-group" role="group" aria-label="切换昼夜时段">
+              <button type="button" class="mini-pill" data-day-preset="dawn">清晨</button>
+              <button type="button" class="mini-pill active" data-day-preset="noon">正午</button>
+              <button type="button" class="mini-pill" data-day-preset="dusk">黄昏</button>
+              <button type="button" class="mini-pill" data-day-preset="night">深夜</button>
+            </div>
+          </div>
           <div class="host-ban-box">
             <div class="host-ban-head">
               <span>投骰与影音权限管理</span>
@@ -554,8 +780,8 @@
       </div>
 
       <div class="drawer-hint">
-        电脑：WASD 移动 · 空格跳 · C/Shift 蹲 · E 坐椅子 · F 拿/扔骰 · V 切视角 · H 隐藏UI<br />
-        手机：摇杆移动 · 「拿骰」可手持扔出并碰撞物理判定 · 菜单内可拖动调整各 UI 位置
+        电脑：WASD 移动 · 空格跳 · C/Shift 蹲 · E 坐椅/拾鱼 · F 拿/扔骰或鱼 · G 钓鱼 · L 开关灯 · V 切视角 · H 隐藏UI<br />
+        手机：摇杆移动 · 门右墙面可点开关灯 · 沙滩/码头可钓鱼，鱼可扔地碰撞或抛海放生
       </div>
     </section>
 
@@ -584,6 +810,24 @@
       <div class="roster-list" id="roster-chips"></div>
       <ul class="log-list" id="roll-log-list">
         <li class="log-empty">暂无投骰记录</li>
+      </ul>
+    </aside>
+
+    <!-- Monochrome Fishing Status Pill (only visible while actively fishing) -->
+    <div class="fish-status-pill hidden" id="fish-status-pill" aria-live="polite">已抛杆 · 静候鱼儿上钩</div>
+
+    <!-- Collapsible Monochrome Fish Basket Drawer -->
+    <aside class="fish-drawer hidden" id="fish-drawer" aria-label="海滨鱼篓">
+      <div class="fish-drawer-head">
+        <h2>海滨鱼篓</h2>
+        <div class="fish-drawer-head-actions">
+          <button type="button" class="btn-text" id="btn-clear-world-fish" title="清理掉落在地面上的鱼">清地面鱼</button>
+          <button type="button" class="hud-btn top-drawer-close-btn" id="btn-close-fish-drawer" aria-label="关闭鱼篓">关闭 ✕</button>
+        </div>
+      </div>
+      <div class="fish-stats-row" id="fish-stats-text">图鉴 0/11 · 暂无渔获记录</div>
+      <ul class="fish-list" id="fish-list">
+        <li class="fish-empty">鱼篓还是空的。<br />前往海边白沙滩或木质码头点击「钓鱼」抛杆吧！</li>
       </ul>
     </aside>
 
@@ -771,6 +1015,11 @@
     <div class="action-dock draggable-ui" id="action-dock" data-drag-label="动作键">
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-sit" aria-label="坐下">坐下</button>
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-pool" aria-label="打台球">打台球</button>
+      <button type="button" class="move-action-btn sit-btn hidden" id="btn-villa-light" aria-label="开关室内灯">关灯</button>
+      <button type="button" class="move-action-btn sit-btn hidden" id="btn-fish-pick" aria-label="拾起地上的鱼">拾鱼</button>
+      <button type="button" class="move-action-btn sit-btn hidden" id="btn-fish-action" aria-label="钓鱼操作">钓鱼</button>
+      <button type="button" class="move-action-btn sit-btn hidden" id="btn-fish-stow" aria-label="收起钓竿或鱼">收竿</button>
+      <button type="button" class="move-action-btn sit-btn hidden" id="btn-fish-basket" aria-label="打开鱼篓">鱼篓</button>
       <button type="button" class="move-action-btn hand-die-cycle-btn" id="btn-cycle-hand-die" title="切换手抛骰子种类 (D4-D100)">换骰</button>
       <button type="button" class="move-action-btn grab-btn" id="btn-grab-die" aria-label="拿骰子或扔出">拿D20</button>
       <button type="button" class="move-action-btn" id="btn-jump" aria-label="跳跃">跳</button>
@@ -998,6 +1247,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>
