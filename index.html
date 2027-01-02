@@ -416,6 +416,77 @@
     .pui-modal-card p { margin: 0 0 14px; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
     .pui-modal-actions { display: flex; flex-direction: column; gap: 8px; }
 
+    /* --- Outdoor BBQ Grill & Luck Buff Pill --- */
+    .luck-buff-pill {
+      position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 32;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 13px; border-radius: 999px;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.92), rgba(217, 119, 6, 0.92));
+      color: #fffbeb; font-size: 12.5px; font-weight: 700; letter-spacing: 0.2px;
+      border: 1px solid rgba(254, 243, 199, 0.65);
+      box-shadow: 0 8px 24px rgba(217, 119, 6, 0.42);
+      pointer-events: none;
+    }
+    .luck-buff-pill.hidden { display: none !important; }
+    .bbq-btn-active {
+      background: linear-gradient(135deg, #ea580c, #b45309) !important;
+      color: #fff7ed !important;
+      border-color: #fdba74 !important;
+      box-shadow: 0 0 16px rgba(234, 88, 12, 0.45);
+    }
+    .bbq-btn-ready {
+      background: linear-gradient(135deg, #16a34a, #15803d) !important;
+      color: #f0fdf4 !important;
+      border-color: #86efac !important;
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.5);
+    }
+    .mini-pill.grill-pill {
+      background: rgba(234, 88, 12, 0.14);
+      border-color: rgba(234, 88, 12, 0.38);
+      color: #c2410c;
+    }
+    .mini-pill.grill-pill:hover {
+      background: #ea580c; color: #fff7ed; border-color: #ea580c;
+    }
+
+    /* --- Single-Room Host Access Control & Kick Member Rows --- */
+    .host-member-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border-radius: 9px;
+      background: rgba(17, 17, 17, 0.05); border: 1px solid rgba(17, 17, 17, 0.08);
+    }
+    .host-member-name {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; color: #18181b;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .host-member-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .host-member-btns { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .kick-player-btn {
+      border: 1px solid rgba(220, 38, 38, 0.35);
+      background: rgba(220, 38, 38, 0.10);
+      color: #b91c1c; font-size: 11px; font-weight: 700;
+      padding: 4px 8px; border-radius: 7px; cursor: pointer;
+    }
+    .kick-player-btn:hover { background: #dc2626; color: #ffffff; border-color: #dc2626; }
+    .mini-pill.danger-active {
+      background: #dc2626 !important; color: #ffffff !important; border-color: #dc2626 !important;
+    }
+    .blocked-overlay {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(6, 10, 20, 0.88); backdrop-filter: blur(14px);
+      padding: 20px;
+    }
+    .blocked-overlay.hidden { display: none; }
+    .blocked-card {
+      width: min(360px, 92vw); padding: 24px 22px; border-radius: 18px;
+      background: rgba(255, 255, 255, 0.96); color: #111827; text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .blocked-card h2 { font-size: 18px; margin: 0 0 8px; color: #111827; }
+    .blocked-card p { font-size: 13px; line-height: 1.55; color: #4b5563; margin: 0 0 18px; }
+
     /* --- Monochrome Cohesive Additions (Menu Close, Day-Night Host Box, Fishing & Basket) --- */
     .top-drawer-head {
       display: flex;
@@ -654,7 +725,7 @@
         </button>
 
         <button type="button" class="hud-btn" id="btn-toggle-view" title="切换第一/第三人称 (V)">
-          <strong id="view-mode-label">第三人称</strong>
+          <strong id="view-mode-label">第一人称</strong>
         </button>
 
         <button type="button" class="hud-btn" id="btn-toggle-media">影音</button>
@@ -687,9 +758,8 @@
       </div>
 
       <div class="drawer-row">
-        <span>房间号：<strong id="room-code-display">------</strong></span>
+        <span>专属空间：<strong id="room-code-display">唯一主房间</strong></span>
         <div class="drawer-actions">
-          <button type="button" class="hud-btn" id="btn-switch-room">换房</button>
           <button type="button" class="hud-btn hud-btn-primary" id="btn-copy-invite">复制邀请链接</button>
         </div>
       </div>
@@ -741,7 +811,7 @@
 
         <div class="host-maps-box hidden" id="host-maps-box">
           <div class="host-badge-row">
-            <span>房主已激活 · 秘令 KP888</span>
+            <span>👑 专属房主权限已激活</span>
             <button type="button" class="btn-text" id="btn-lock-host">退出房主</button>
           </div>
           <div class="map-switch-group" role="group" aria-label="切换地图">
@@ -766,8 +836,9 @@
           </div>
           <div class="host-ban-box">
             <div class="host-ban-head">
-              <span>投骰与影音权限管理</span>
+              <span>成员、锁房与权限管理</span>
               <div class="pill-group">
+                <button type="button" class="mini-pill" id="btn-room-lock">禁止加入：关</button>
                 <button type="button" class="mini-pill" id="btn-host-allow-media">全员影音：关</button>
                 <button type="button" class="mini-pill" id="btn-ban-all-dice">全体禁骰：关</button>
               </div>
@@ -775,12 +846,16 @@
             <div class="host-ban-list" id="host-ban-list">
               <span class="ban-empty">暂无其他玩家在线</span>
             </div>
+            <div class="host-ban-head hidden" id="host-kicked-row" style="margin-top:6px;">
+              <span id="host-kicked-count" style="font-size:11px;color:#b91c1c;">已移出 0 人</span>
+              <button type="button" class="btn-text" id="btn-clear-kicked">解除踢出限制</button>
+            </div>
           </div>
         </div>
       </div>
 
       <div class="drawer-hint">
-        电脑：WASD 移动 · 空格跳 · C/Shift 蹲 · E 坐椅/拾鱼 · F 拿/扔骰或鱼 · G 钓鱼 · L 开关灯 · V 切视角 · H 隐藏UI<br />
+        电脑：WASD 移动 · 空格跳 · C/Shift 蹲 · E 坐椅/拾鱼 · B 烤鱼/开吃 · F 拿/扔骰或鱼 · G 钓鱼 · L 开关灯 · V 切视角 · H 隐藏UI<br />
         手机：摇杆移动 · 门右墙面可点开关灯 · 沙滩/码头可钓鱼，鱼可扔地碰撞或抛海放生
       </div>
     </section>
@@ -815,6 +890,7 @@
 
     <!-- Monochrome Fishing Status Pill (only visible while actively fishing) -->
     <div class="fish-status-pill hidden" id="fish-status-pill" aria-live="polite">已抛杆 · 静候鱼儿上钩</div>
+    <div class="luck-buff-pill hidden" id="luck-buff-pill" aria-live="polite">🍀 幸运 +1</div>
 
     <!-- Collapsible Monochrome Fish Basket Drawer -->
     <aside class="fish-drawer hidden" id="fish-drawer" aria-label="海滨鱼篓">
@@ -1020,6 +1096,7 @@
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-fish-action" aria-label="钓鱼操作">钓鱼</button>
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-fish-stow" aria-label="收起钓竿或鱼">收竿</button>
       <button type="button" class="move-action-btn sit-btn hidden" id="btn-fish-basket" aria-label="打开鱼篓">鱼篓</button>
+      <button type="button" class="move-action-btn sit-btn hidden" id="btn-bbq-action" aria-label="烧烤架操作">放鱼烤</button>
       <button type="button" class="move-action-btn hand-die-cycle-btn" id="btn-cycle-hand-die" title="切换手抛骰子种类 (D4-D100)">换骰</button>
       <button type="button" class="move-action-btn grab-btn" id="btn-grab-die" aria-label="拿骰子或扔出">拿D20</button>
       <button type="button" class="move-action-btn" id="btn-jump" aria-label="跳跃">跳</button>
@@ -1243,12 +1320,20 @@
     <button type="button" class="pui-btn pui-btn-gold" id="btn-pool-resume" style="padding:4px 10px;">回到球桌</button>
   </div>
 
+  <div class="blocked-overlay hidden" id="access-blocked-modal" role="alertdialog" aria-modal="true">
+    <div class="blocked-card">
+      <h2 id="blocked-title">无法进入房间</h2>
+      <p id="blocked-desc">房主已开启禁止加入模式，当前暂不允许新玩家进入。</p>
+      <button type="button" class="hud-btn hud-btn-primary" id="btn-blocked-retry">重新尝试进入</button>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/SkeletonUtils.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
-  <script src="app.js?v=29"></script>
+  <script src="app.js?v=33"></script>
 </body>
 </html>

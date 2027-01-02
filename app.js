@@ -13,6 +13,7 @@
 
   const SFX_BASE = 'https://cdn.jsdelivr.net/npm/jinglescript@1.9.0/samples/sfx/';
   const HOST_SECRET = 'KP888';
+  const FIXED_ROOM_ID = 'MAIN_SPACE';
 
   const DICE_STYLES = [
     { id: 'ivory', name: '象牙白' },
@@ -43,13 +44,17 @@
     currentMap: localStorage.getItem('trpg3d_map') || 'seaside', // 'seaside' | 'forest' | 'mono'
     diceStyle: localStorage.getItem('trpg3d_dice_style') || 'ivory',
     isHost: initialHostUnlocked,
+    roomLocked: initialHostUnlocked && localStorage.getItem('trpg3d_room_locked') === 'true',
+    kickedIds: new Set(),
+    localBlocked: false,
     banAllDice: false,
     bannedPlayers: new Set(),
     uiHidden: false,
     layoutEditMode: false,
     uiPositions: savedUiPos,
     handMode: localStorage.getItem('trpg3d_hand') || 'split',
-    viewMode: 'third',
+    viewMode: 'first',
+    lastWalkViewMode: 'first',
     soundEnabled: localStorage.getItem('trpg3d_sound') !== 'false',
     localVolume: Number(localStorage.getItem('trpg3d_volume') ?? 70),
     ncmWorkerUrl: localStorage.getItem('trpg3d_ncm_worker') || 'https://trpg-3d-ncm-proxy-1054353031014.asia-east1.run.app',
@@ -82,7 +87,7 @@
     sitting: false,
     seatBeforePos: null,
     yaw: spawnAngle,
-    pitch: -0.22,
+    pitch: -0.04,
     camDist: 5.5,
     walkPhase: 0,
     isMoving: false,
@@ -94,6 +99,7 @@
     dayCycle: { phase: 0.48, auto: true, fast: false },
     villaLightsOn: true,
     fishBasket: (() => { try { return JSON.parse(localStorage.getItem('trpg3d_fish_basket') || '[]'); } catch (_) { return []; } })(),
+    luckBuff: (() => { try { const v = JSON.parse(localStorage.getItem('trpg3d_luck_buff') || 'null'); return (v && v.charges > 0 && v.bonus > 0) ? v : { bonus: 0, charges: 0 }; } catch (_) { return { bonus: 0, charges: 0 }; } })(),
     holdingFish: false,
     fishingActive: false,
     // Network
@@ -210,6 +216,14 @@
     hostMapsBox: document.getElementById('host-maps-box'),
     btnLockHost: document.getElementById('btn-lock-host'),
     btnBanAllDice: document.getElementById('btn-ban-all-dice'),
+    btnRoomLock: document.getElementById('btn-room-lock'),
+    hostKickedRow: document.getElementById('host-kicked-row'),
+    hostKickedCount: document.getElementById('host-kicked-count'),
+    btnClearKicked: document.getElementById('btn-clear-kicked'),
+    accessBlockedModal: document.getElementById('access-blocked-modal'),
+    blockedTitle: document.getElementById('blocked-title'),
+    blockedDesc: document.getElementById('blocked-desc'),
+    btnBlockedRetry: document.getElementById('btn-blocked-retry'),
     hostBanList: document.getElementById('host-ban-list'),
     resultBanner: document.getElementById('result-banner'),
     resultWho: document.getElementById('result-who'),
@@ -293,6 +307,8 @@
     btnFishAction: document.getElementById('btn-fish-action'),
     btnFishStow: document.getElementById('btn-fish-stow'),
     btnFishBasket: document.getElementById('btn-fish-basket'),
+    btnBbqAction: document.getElementById('btn-bbq-action'),
+    luckBuffPill: document.getElementById('luck-buff-pill'),
     fishStatusPill: document.getElementById('fish-status-pill'),
     fishDrawer: document.getElementById('fish-drawer'),
     btnCloseFishDrawer: document.getElementById('btn-close-fish-drawer'),
@@ -692,7 +708,7 @@
 
   const World3D = (() => {
     const renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -734,15 +750,17 @@
       return tex;
     }
 
-    // --- Dynamic 10-Minute Day-Night Sky Dome (Pure ShaderMaterial: Zero 2D Canvas, Immune to Black-Screen!) ---
+    // --- Dynamic 10-Minute Day-Night Sky Dome (Ultra-HD Procedural Milky Way, Nebula & Atmospheric Airglow) ---
     const skyUniforms = {
-      uZenith:  { value: new THREE.Color(0x1b6ed0) },
-      uMid:     { value: new THREE.Color(0x5bb7f5) },
-      uHorizon: { value: new THREE.Color(0xd8f1ff) },
-      uNadir:   { value: new THREE.Color(0x205d80) },
-      uSunDir:  { value: new THREE.Vector3(0.35, 0.55, -0.75).normalize() },
-      uSunTint: { value: new THREE.Color(0xfff1c9) },
-      uSunGlow: { value: 0.32 }
+      uZenith:      { value: new THREE.Color(0x1b6ed0) },
+      uMid:         { value: new THREE.Color(0x5bb7f5) },
+      uHorizon:     { value: new THREE.Color(0xd8f1ff) },
+      uNadir:       { value: new THREE.Color(0x205d80) },
+      uSunDir:      { value: new THREE.Vector3(0.35, 0.55, -0.75).normalize() },
+      uSunTint:     { value: new THREE.Color(0xfff1c9) },
+      uSunGlow:     { value: 0.32 },
+      uNightFactor: { value: 0.0 },
+      uTime:        { value: 0.0 }
     };
     const skyDomeMat = new THREE.ShaderMaterial({
       uniforms: skyUniforms,
@@ -764,7 +782,44 @@
         uniform vec3 uSunDir;
         uniform vec3 uSunTint;
         uniform float uSunGlow;
+        uniform float uNightFactor;
+        uniform float uTime;
         varying vec3 vDir;
+
+        float hash31(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+        float noise3(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+          float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+          float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+          float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+          float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+          float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+          float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+          float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+          float nx00 = mix(n000, n100, f.x);
+          float nx10 = mix(n010, n110, f.x);
+          float nx01 = mix(n001, n101, f.x);
+          float nx11 = mix(n011, n111, f.x);
+          return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+        }
+        float fbm3(vec3 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * noise3(p);
+            p = p * 2.04 + vec3(13.7, -7.3, 5.1);
+            a *= 0.5;
+          }
+          return v;
+        }
+
         void main() {
           vec3 d = normalize(vDir);
           float h = d.y;
@@ -779,11 +834,62 @@
           }
           float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
           col += uSunTint * pow(sunDot, 10.0) * uSunGlow;
+
+          if (uNightFactor > 0.01 && h > -0.02) {
+            float horFade = smoothstep(0.0, 0.16, h);
+            // Rotate slowly with sidereal motion matching nightSkyGroup
+            float rot = -uTime * 0.0022;
+            float cr = cos(rot), sr = sin(rot);
+            vec3 sd = vec3(d.x * cr - d.z * sr, d.y, d.x * sr + d.z * cr);
+
+            // Sweeping diagonal galactic plane coordinates
+            vec3 galNormal = normalize(vec3(0.46, 0.52, -0.72));
+            vec3 galCoreDir = normalize(vec3(-0.22, 0.58, -0.78));
+            float galLat = dot(sd, galNormal);
+            float coreFocus = pow(max(dot(sd, galCoreDir), 0.0), 2.4);
+
+            // Multi-scale cosmic cloud structure & Great Rift dark dust lane
+            float nLarge = fbm3(sd * 3.6 + vec3(1.2, 0.4, -0.8));
+            float nDetail = fbm3(sd * 9.5 + vec3(nLarge * 1.4));
+            float bandWide = exp(-galLat * galLat * 14.5);
+            float bandTight = exp(-galLat * galLat * 46.0);
+            float dustRift = smoothstep(0.36, 0.68, fbm3(sd * 7.2 + vec3(4.1, -2.2, 1.8))) * exp(-galLat * galLat * 68.0);
+
+            vec3 mwOuter = vec3(0.11, 0.22, 0.46);   // Deep sapphire-indigo arm
+            vec3 mwMid   = vec3(0.32, 0.46, 0.78);   // Luminous azure-violet
+            vec3 mwRose  = vec3(0.46, 0.24, 0.48);   // Subtle nebula rose-violet wisps
+            vec3 mwCore  = vec3(0.95, 0.80, 0.58);   // Warm champagne-gold galactic core
+
+            vec3 mwColor = mix(mwOuter, mwMid, smoothstep(0.32, 0.72, nDetail));
+            mwColor = mix(mwColor, mwRose, smoothstep(0.56, 0.84, nLarge) * 0.42);
+            mwColor = mix(mwColor, mwCore, coreFocus * 0.62 * smoothstep(0.30, 0.78, nDetail));
+
+            float mwDensity = (bandWide * (0.35 + 0.65 * nLarge) + bandTight * (0.45 + 0.85 * nDetail)) * (1.0 - dustRift * 0.62);
+            col += mwColor * mwDensity * (0.30 + coreFocus * 0.28) * horFade * uNightFactor;
+
+            // Subtle coastal teal-indigo horizon airglow
+            float airglow = exp(-max(h, 0.0) * 9.5) * (0.5 + 0.5 * nLarge);
+            col += vec3(0.035, 0.085, 0.145) * airglow * uNightFactor;
+
+            // Ultra-fine Retina-crisp procedural background stardust (zero blur)
+            vec3 cell = floor(sd * 280.0);
+            float microHash = hash31(cell);
+            if (microHash > 0.9915) {
+              vec3 cellCenter = normalize(cell + 0.5);
+              float angDist = length(sd - cellCenter) * 280.0;
+              float microDot = smoothstep(0.42, 0.05, angDist);
+              float tw = 0.65 + 0.35 * sin(uTime * (1.4 + fract(microHash * 91.7) * 2.5) + microHash * 62.8);
+              float boost = (0.35 + 0.65 * bandWide) * microDot * tw * horFade * uNightFactor;
+              vec3 microTint = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.93, 0.80), fract(microHash * 37.3));
+              col += microTint * boost * 0.72;
+            }
+          }
+
           gl_FragColor = vec4(col, 1.0);
         }
       `
     });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(225, 24, 16), skyDomeMat);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(225, 48, 32), skyDomeMat);
     skyDome.renderOrder = -2;
     scene.add(skyDome);
 
@@ -806,164 +912,353 @@
     const nightSkyGroup = new THREE.Group();
     scene.add(nightSkyGroup);
 
-    // 3,200 Crisp Spectral-Colored HD Stars
-    const starCount = 3200;
+    // --- Ultra-HD Multi-Layer Shader Starfield (Per-Star Size, Blackbody Color & Scintillation) ---
+    const starPalette = [
+      new THREE.Color(0x9bbcff), // O/B blue-white
+      new THREE.Color(0xcfe4ff), // A icy blue-white
+      new THREE.Color(0xffffff), // F pure diamond white
+      new THREE.Color(0xfff6e0), // G warm ivory
+      new THREE.Color(0xffdfa6), // K soft champagne gold
+      new THREE.Color(0xffc9a8), // M pale peach-amber
+      new THREE.Color(0xdbeafe)  // sapphire tint
+    ];
+
+    // Layer 1: 6,200 Razor-Sharp Deep-Field Stars (Custom Airy-Disc Shader)
+    const starCount = 6200;
     const starPos = new Float32Array(starCount * 3);
     const starCol = new Float32Array(starCount * 3);
-    const starPalette = [
-      new THREE.Color(0xffffff), new THREE.Color(0xdbeafe), new THREE.Color(0xbfdbfe),
-      new THREE.Color(0xfef3c7), new THREE.Color(0xfde68a), new THREE.Color(0xe0e7ff)
-    ];
+    const starSize = new Float32Array(starCount);
+    const starPhase = new Float32Array(starCount);
+    const starSpeed = new Float32Array(starCount);
     for (let i = 0; i < starCount; i++) {
       const u = Math.random();
       const v = Math.random();
       const theta = u * Math.PI * 2;
-      const phi = Math.acos(Math.max(-0.08, 1 - v * 1.08));
-      const r = 196 + Math.random() * 14;
+      const phi = Math.acos(Math.max(-0.04, 1 - v * 1.04));
+      const r = 196 + Math.random() * 16;
       starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       starPos[i * 3 + 1] = r * Math.cos(phi);
       starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-      const bright = 0.55 + Math.pow(Math.random(), 2.2) * 0.45;
-      const sc = starPalette[i % starPalette.length];
+      const mag = Math.pow(Math.random(), 2.8);
+      const bright = 0.42 + mag * 0.58;
+      const sc = starPalette[Math.floor(Math.random() * starPalette.length)];
       starCol[i * 3] = sc.r * bright;
       starCol[i * 3 + 1] = sc.g * bright;
       starCol[i * 3 + 2] = sc.b * bright;
+      starSize[i] = 1.45 + mag * 3.4;
+      starPhase[i] = Math.random() * Math.PI * 2;
+      starSpeed[i] = 1.1 + Math.random() * 2.8;
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
-    const starMat = new THREE.PointsMaterial({
-      size: 2.35,
-      map: starGlowTex,
-      vertexColors: true,
+    starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSize, 1));
+    starGeo.setAttribute('aPhase', new THREE.BufferAttribute(starPhase, 1));
+    starGeo.setAttribute('aSpeed', new THREE.BufferAttribute(starSpeed, 1));
+    const starMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity:    { value: 0.0 },
+        uTime:       { value: 0.0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
+      },
       transparent: true,
-      opacity: 0,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      sizeAttenuation: true,
-      fog: false
+      fog: false,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        attribute float aSpeed;
+        attribute vec3 color;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying vec3 vCol;
+        varying float vTwinkle;
+        void main() {
+          vCol = color;
+          vTwinkle = 0.72 + 0.28 * sin(uTime * aSpeed + aPhase);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(aSize * uPixelRatio * (210.0 / max(-mv.z, 1.0)), 1.2, 14.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vCol;
+        varying float vTwinkle;
+        void main() {
+          vec2 p = gl_PointCoord - 0.5;
+          float r2 = dot(p, p);
+          if (r2 > 0.25) discard;
+          float core = exp(-r2 * 44.0);
+          float halo = exp(-r2 * 9.5) * 0.42;
+          float alpha = (core + halo) * vTwinkle * uOpacity;
+          vec3 col = mix(vCol, vec3(1.0), core * 0.65);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
     });
     const starPoints = new THREE.Points(starGeo, starMat);
     starPoints.renderOrder = -1;
     nightSkyGroup.add(starPoints);
 
-    // Hero Bright Twinkling Stars (240 larger diamond-crisp stars)
-    const heroCount = 240;
+    // Layer 2: 280 Diamond Hero Stars with Crisp 4-Point Optical Diffraction Spikes
+    const heroCount = 280;
     const heroPos = new Float32Array(heroCount * 3);
     const heroCol = new Float32Array(heroCount * 3);
+    const heroSize = new Float32Array(heroCount);
+    const heroPhase = new Float32Array(heroCount);
     for (let i = 0; i < heroCount; i++) {
       const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(0.08 + Math.random() * 0.92);
-      const r = 192;
+      const phi = Math.acos(0.08 + Math.random() * 0.90);
+      const r = 191;
       heroPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       heroPos[i * 3 + 1] = r * Math.cos(phi);
       heroPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
       const sc = starPalette[i % starPalette.length];
       heroCol[i * 3] = sc.r; heroCol[i * 3 + 1] = sc.g; heroCol[i * 3 + 2] = sc.b;
+      heroSize[i] = 5.4 + Math.pow(Math.random(), 1.8) * 5.6;
+      heroPhase[i] = Math.random() * Math.PI * 2;
     }
     const heroStarGeo = new THREE.BufferGeometry();
     heroStarGeo.setAttribute('position', new THREE.BufferAttribute(heroPos, 3));
     heroStarGeo.setAttribute('color', new THREE.BufferAttribute(heroCol, 3));
-    const heroStarMat = new THREE.PointsMaterial({
-      size: 4.6,
-      map: starGlowTex,
-      vertexColors: true,
+    heroStarGeo.setAttribute('aSize', new THREE.BufferAttribute(heroSize, 1));
+    heroStarGeo.setAttribute('aPhase', new THREE.BufferAttribute(heroPhase, 1));
+    const heroStarMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity:    { value: 0.0 },
+        uTime:       { value: 0.0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
+      },
       transparent: true,
-      opacity: 0,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      sizeAttenuation: true,
-      fog: false
+      fog: false,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        attribute vec3 color;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying vec3 vCol;
+        varying float vTwinkle;
+        void main() {
+          vCol = color;
+          vTwinkle = 0.78 + 0.22 * sin(uTime * 2.4 + aPhase);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(aSize * uPixelRatio * (210.0 / max(-mv.z, 1.0)), 4.0, 26.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vCol;
+        varying float vTwinkle;
+        void main() {
+          vec2 p = gl_PointCoord - 0.5;
+          float r2 = dot(p, p);
+          if (r2 > 0.25) discard;
+          // Slight 15-deg rotation for natural telescope diffraction spikes
+          vec2 q = vec2(p.x * 0.966 - p.y * 0.259, p.x * 0.259 + p.y * 0.966);
+          float core = exp(-r2 * 52.0);
+          float glow = exp(-r2 * 10.5) * 0.45;
+          float spikeH = exp(-abs(q.y) * 38.0) * exp(-abs(q.x) * 4.8) * 0.55;
+          float spikeV = exp(-abs(q.x) * 38.0) * exp(-abs(q.y) * 4.8) * 0.55;
+          float intensity = (core + glow + (spikeH + spikeV) * (0.75 + 0.25 * vTwinkle)) * vTwinkle;
+          vec3 col = mix(vCol, vec3(1.0), clamp(core * 0.85 + (spikeH + spikeV) * 0.35, 0.0, 1.0));
+          gl_FragColor = vec4(col, clamp(intensity, 0.0, 1.0) * uOpacity);
+        }
+      `
     });
     const heroStars = new THREE.Points(heroStarGeo, heroStarMat);
     heroStars.renderOrder = -1;
     nightSkyGroup.add(heroStars);
 
-    // Milky Way Diagonal Galactic Band (900 soft glowing dust stars)
-    const mwCount = 900;
+    // Layer 3: 2,200 Resolved Milky Way Star Clusters & Sparkling Nebula Dust aligned with Sky Dome Galactic Plane
+    const mwCount = 2200;
     const mwPos = new Float32Array(mwCount * 3);
     const mwCol = new Float32Array(mwCount * 3);
-    const mwPalette = [new THREE.Color(0x93c5fd), new THREE.Color(0xc4b5fd), new THREE.Color(0x7dd3fc), new THREE.Color(0xe0e7ff)];
+    const mwSize = new Float32Array(mwCount);
+    const mwPhase = new Float32Array(mwCount);
+    const mwPalette = [
+      new THREE.Color(0x93c5fd), new THREE.Color(0xc4b5fd),
+      new THREE.Color(0x7dd3fc), new THREE.Color(0xfde68a), new THREE.Color(0xe0e7ff)
+    ];
+    const galNormalVec = new THREE.Vector3(0.46, 0.52, -0.72).normalize();
+    const galU = new THREE.Vector3(0, 1, 0).cross(galNormalVec).normalize();
+    const galV = new THREE.Vector3().crossVectors(galNormalVec, galU).normalize();
     for (let i = 0; i < mwCount; i++) {
-      const t = (Math.random() - 0.5) * Math.PI * 1.15;
-      const spread = (Math.random() - 0.5 + (Math.random() - 0.5)) * 0.24;
-      const r = 202;
-      const gx = Math.sin(t) * r;
-      const gy = Math.cos(t) * r * 0.86 + spread * r * 0.45;
-      const gz = -Math.cos(t) * r * 0.50 + spread * r * 0.85;
-      const v3 = new THREE.Vector3(gx, gy, gz).normalize().multiplyScalar(r);
-      if (v3.y < 2) v3.y = Math.abs(v3.y) + 6;
+      const ang = Math.random() * Math.PI * 2;
+      const lat = (Math.random() - 0.5 + (Math.random() - 0.5)) * 0.26;
+      const r = 200 + Math.random() * 8;
+      const v3 = new THREE.Vector3()
+        .addScaledVector(galU, Math.cos(ang))
+        .addScaledVector(galV, Math.sin(ang))
+        .addScaledVector(galNormalVec, lat)
+        .normalize()
+        .multiplyScalar(r);
+      if (v3.y < 4) { v3.y = Math.abs(v3.y) + 5; v3.normalize().multiplyScalar(r); }
       mwPos[i * 3] = v3.x; mwPos[i * 3 + 1] = v3.y; mwPos[i * 3 + 2] = v3.z;
+      const isFineStar = Math.random() < 0.72;
       const mc = mwPalette[i % mwPalette.length];
-      const br = 0.25 + Math.random() * 0.42;
+      const br = isFineStar ? (0.45 + Math.random() * 0.55) : (0.14 + Math.random() * 0.20);
       mwCol[i * 3] = mc.r * br; mwCol[i * 3 + 1] = mc.g * br; mwCol[i * 3 + 2] = mc.b * br;
+      mwSize[i] = isFineStar ? (1.2 + Math.random() * 2.1) : (4.8 + Math.random() * 5.2);
+      mwPhase[i] = Math.random() * Math.PI * 2;
     }
     const mwGeo = new THREE.BufferGeometry();
     mwGeo.setAttribute('position', new THREE.BufferAttribute(mwPos, 3));
     mwGeo.setAttribute('color', new THREE.BufferAttribute(mwCol, 3));
-    const mwMat = new THREE.PointsMaterial({
-      size: 6.2,
-      map: starGlowTex,
-      vertexColors: true,
+    mwGeo.setAttribute('aSize', new THREE.BufferAttribute(mwSize, 1));
+    mwGeo.setAttribute('aPhase', new THREE.BufferAttribute(mwPhase, 1));
+    const mwMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity:    { value: 0.0 },
+        uTime:       { value: 0.0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }
+      },
       transparent: true,
-      opacity: 0,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      sizeAttenuation: true,
-      fog: false
+      fog: false,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        attribute vec3 color;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying vec3 vCol;
+        varying float vSoft;
+        void main() {
+          vCol = color;
+          vSoft = step(3.5, aSize);
+          float tw = 0.80 + 0.20 * sin(uTime * 1.6 + aPhase);
+          vCol *= tw;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = clamp(aSize * uPixelRatio * (210.0 / max(-mv.z, 1.0)), 1.2, 22.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vCol;
+        varying float vSoft;
+        void main() {
+          vec2 p = gl_PointCoord - 0.5;
+          float r2 = dot(p, p);
+          if (r2 > 0.25) discard;
+          float a = mix(exp(-r2 * 38.0), exp(-r2 * 7.5) * 0.42, vSoft);
+          gl_FragColor = vec4(vCol, a * uOpacity);
+        }
+      `
     });
     const milkyWay = new THREE.Points(mwGeo, mwMat);
     milkyWay.renderOrder = -1;
     nightSkyGroup.add(milkyWay);
 
-    // Shooting Stars (2 graceful night streaks)
+    // Shooting Stars (3 graceful gradient-tailed meteors with glowing heads)
     const shootingStars = [];
-    for (let i = 0; i < 2; i++) {
-      const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-12, 4, 0)]);
-      const sm = new THREE.LineBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0, depthWrite: false });
+    for (let i = 0; i < 3; i++) {
+      const mGroup = new THREE.Group();
+      const segs = 10;
+      const pts = [];
+      const cols = [];
+      for (let s = 0; s <= segs; s++) {
+        const f = s / segs;
+        pts.push(new THREE.Vector3(-f * 16, f * 5.6, 0));
+        const b = Math.pow(1 - f, 1.9);
+        cols.push(0.88 * b, 0.96 * b, 1.0 * b);
+      }
+      const sg = new THREE.BufferGeometry().setFromPoints(pts);
+      sg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      const sm = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
       const sl = new THREE.Line(sg, sm);
-      sl.visible = false;
-      scene.add(sl);
-      shootingStars.push({ line: sl, mat: sm, active: false, timer: 4 + i * 7, age: 0, dur: 0.75, start: new THREE.Vector3(), vel: new THREE.Vector3() });
+      const headMat = new THREE.SpriteMaterial({
+        map: starGlowTex, color: 0xf0f9ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
+      });
+      const headSp = new THREE.Sprite(headMat);
+      headSp.scale.set(3.4, 3.4, 1);
+      mGroup.add(sl, headSp);
+      mGroup.visible = false;
+      scene.add(mGroup);
+      shootingStars.push({ line: mGroup, mat: sm, headMat, active: false, timer: 3 + i * 5.5, age: 0, dur: 0.85, start: new THREE.Vector3(), vel: new THREE.Vector3() });
     }
 
-    // Detailed Cratered Moon + Silver Halo (CPU-backed DataTexture)
+    // Ultra-HD 1024x512 Detailed Cratered Moon + Dual-Layer Silver Corona (CPU-backed DataTexture)
     function createMoonTexture() {
       const c = document.createElement('canvas');
-      c.width = 256; c.height = 128;
+      c.width = 1024; c.height = 512;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#edf2fa';
-      ctx.fillRect(0, 0, 256, 128);
-      const maria = [[72,52,28,18],[120,44,34,20],[165,68,26,16],[95,78,22,14],[198,48,20,14]];
-      maria.forEach(([mx,my,rx,ry]) => {
-        const g = ctx.createRadialGradient(mx, my, 2, mx, my, rx);
-        g.addColorStop(0, 'rgba(130,144,168,0.45)');
+      const bg = ctx.createLinearGradient(0, 0, 0, 512);
+      bg.addColorStop(0, '#eef3fb');
+      bg.addColorStop(0.5, '#f6f8fc');
+      bg.addColorStop(1, '#e6edf7');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      // Subtle highland mottled regolith
+      for (let i = 0; i < 420; i++) {
+        const mx = (i * 197 + 43) % 1024;
+        const my = (i * 113 + 29) % 512;
+        const mr = 8 + (i % 7) * 5;
+        ctx.fillStyle = (i % 2 === 0) ? 'rgba(182,196,216,0.14)' : 'rgba(255,255,255,0.12)';
+        ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+      }
+      // Realistic Lunar Maria (dark basalt plains)
+      const maria = [
+        [288, 208, 128, 76, 0.25], [472, 176, 152, 86, -0.15], [664, 268, 118, 72, 0.30],
+        [378, 314, 96, 62, -0.22], [792, 196, 92, 58, 0.18], [552, 298, 84, 52, 0.12],
+        [210, 292, 74, 48, -0.30]
+      ];
+      maria.forEach(([mx, my, rx, ry, rot]) => {
+        const g = ctx.createRadialGradient(mx, my, 8, mx, my, rx);
+        g.addColorStop(0, 'rgba(104,119,145,0.52)');
+        g.addColorStop(0.62, 'rgba(126,142,168,0.30)');
         g.addColorStop(1, 'rgba(130,144,168,0)');
         ctx.fillStyle = g;
-        ctx.beginPath(); ctx.ellipse(mx, my, rx, ry, 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(mx, my, rx, ry, rot, 0, Math.PI * 2); ctx.fill();
       });
-      for (let i = 0; i < 36; i++) {
-        const cx = (i * 53 + 17) % 240 + 8;
-        const cy = (i * 29 + 15) % 98 + 15;
-        const cr = 2.5 + (i % 5) * 1.4;
-        ctx.fillStyle = 'rgba(148,163,184,0.34)';
-        ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.42)';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(cx - 0.6, cy - 0.6, cr, 0, Math.PI * 2); ctx.stroke();
+      // Bright Tycho-style ray crater ejecta
+      const tx = 588, ty = 372;
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      for (let r = 0; r < 14; r++) {
+        const a = (r / 14) * Math.PI * 2 + 0.15;
+        const len = 46 + (r % 3) * 32;
+        ctx.lineWidth = 1.6 + (r % 2);
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + Math.cos(a) * len, ty + Math.sin(a) * len); ctx.stroke();
       }
-      return canvasToDataTexture(c, { generateMipmaps: false, minFilter: THREE.LinearFilter });
+      // 96 Multi-scale craters with dark shadowed floors & sunlit upper-left rims
+      for (let i = 0; i < 96; i++) {
+        const cx = (i * 173 + 37) % 984 + 20;
+        const cy = (i * 97 + 41) % 432 + 40;
+        const cr = 3.2 + Math.pow((i * 19 % 100) / 100, 2.2) * 20;
+        ctx.fillStyle = 'rgba(116,132,158,0.36)';
+        ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(92,106,130,0.26)';
+        ctx.beginPath(); ctx.arc(cx + cr * 0.16, cy + cr * 0.14, cr * 0.72, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+        ctx.lineWidth = Math.max(1.0, cr * 0.12);
+        ctx.beginPath(); ctx.arc(cx - cr * 0.08, cy - cr * 0.08, cr, Math.PI * 0.85, Math.PI * 1.85); ctx.stroke();
+      }
+      return canvasToDataTexture(c, {
+        anisotropy: Math.min(4, renderer.capabilities.getMaxAnisotropy() || 1)
+      });
     }
     const moonGroup = new THREE.Group();
     const moonMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(5.6, 22, 18),
+      new THREE.SphereGeometry(5.8, 36, 28),
       new THREE.MeshBasicMaterial({ map: createMoonTexture(), color: 0xf8fbff, fog: false, depthWrite: false })
     );
-    const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: starGlowTex, color: 0xcbdfff, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
+    const moonInnerHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: starGlowTex, color: 0xe6f0ff, transparent: true, opacity: 0.52, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
     }));
-    moonHalo.scale.set(30, 30, 1);
-    moonGroup.add(moonMesh, moonHalo);
+    moonInnerHalo.scale.set(22, 22, 1);
+    const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: starGlowTex, color: 0x9ec5ff, transparent: true, opacity: 0.30, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
+    }));
+    moonHalo.scale.set(46, 46, 1);
+    moonGroup.add(moonMesh, moonInnerHalo, moonHalo);
     moonGroup.position.set(-70, 52, -150);
     moonGroup.visible = false;
     scene.add(moonGroup);
@@ -1018,20 +1313,49 @@
     scene.add(sunLight.target);
     const shadowFollowPos = new THREE.Vector3(0, 0, 0);
 
-    // Layered Warm Cozy Interior Lights (v26 Cozy Warm Preset: Chandelier + Billiard Table + Lounge Corner)
-    const interiorFill = new THREE.PointLight(0xffd599, 0.95, 28, 1.35);
+    // Layered Warm Cozy Interior Lights + Real Night Shadow Casters (Chandelier Spot + Billiard Table Spot)
+    const interiorShadowRes = Math.min(1024, renderer.capabilities.maxTextureSize || 1024);
+
+    // Soft bounce fill (kept gentle at night so chandelier SpotLight shadows stay crisp & dramatic)
+    const interiorFill = new THREE.PointLight(0xffd599, 0.55, 26, 1.35);
     interiorFill.position.set(0, 4.35, 0);
     scene.add(interiorFill);
 
-    const poolOverheadLight = new THREE.PointLight(0xffdfaa, 0, 12, 1.5);
+    // Primary shadow-casting Chandelier SpotLight (casts real night room, furniture & character shadows)
+    const interiorShadowLight = new THREE.SpotLight(0xffcf88, 0.45, 27, Math.PI * 0.46, 0.62, 1.25);
+    interiorShadowLight.position.set(0, 4.30, 0);
+    interiorShadowLight.target.position.set(0, 0, 0);
+    interiorShadowLight.castShadow = true;
+    interiorShadowLight.shadow.mapSize.set(interiorShadowRes, interiorShadowRes);
+    interiorShadowLight.shadow.camera.near = 0.55;
+    interiorShadowLight.shadow.camera.far = 21;
+    interiorShadowLight.shadow.bias = -0.00045;
+    interiorShadowLight.shadow.normalBias = 0.022;
+    scene.add(interiorShadowLight);
+    scene.add(interiorShadowLight.target);
+
+    // Dedicated shadow-casting Billiard Pendant SpotLight (casts crisp table, cushion, ball, cue & floor shadows)
+    const poolSpotLight = new THREE.SpotLight(0xffe4b5, 0.55, 11.5, Math.PI * 0.38, 0.50, 1.32);
+    poolSpotLight.position.set(7.4, 2.72, -1.6);
+    poolSpotLight.target.position.set(7.4, 0.86, -1.6);
+    poolSpotLight.castShadow = true;
+    poolSpotLight.shadow.mapSize.set(interiorShadowRes, interiorShadowRes);
+    poolSpotLight.shadow.camera.near = 0.35;
+    poolSpotLight.shadow.camera.far = 6.8;
+    poolSpotLight.shadow.bias = -0.00035;
+    poolSpotLight.shadow.normalBias = 0.012;
+    scene.add(poolSpotLight);
+    scene.add(poolSpotLight.target);
+
+    const poolOverheadLight = new THREE.PointLight(0xffdfaa, 0, 10, 1.55);
     poolOverheadLight.position.set(7.4, 2.38, -1.6);
     scene.add(poolOverheadLight);
 
-    const poolSideLight = new THREE.PointLight(0xffc478, 0, 10, 1.55);
+    const poolSideLight = new THREE.PointLight(0xffc478, 0, 9.5, 1.6);
     poolSideLight.position.set(5.4, 2.7, -0.2);
     scene.add(poolSideLight);
 
-    const loungeLampLight = new THREE.PointLight(0xffbe73, 0, 13, 1.45);
+    const loungeLampLight = new THREE.PointLight(0xffbe73, 0, 13, 1.48);
     loungeLampLight.position.set(-7.1, 2.05, 0.35);
     scene.add(loungeLampLight);
 
@@ -1598,7 +1922,7 @@
           const low = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.55, 0.32), wallMat);
           low.position.set(dir * (2.9 + sideW / 2), 0.275, 0); low.castShadow = true; low.receiveShadow = true;
           const top = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.72, 0.32), wallMat);
-          top.position.set(dir * (2.9 + sideW / 2), 5.44, 0); top.castShadow = true;
+          top.position.set(dir * (2.9 + sideW / 2), 5.44, 0); top.castShadow = true; top.receiveShadow = true;
           const glass = new THREE.Mesh(new THREE.PlaneGeometry(sideW - 0.5, 4.5), glassMat);
           glass.position.set(dir * (2.9 + sideW / 2), 2.85, 0);
           const sill = new THREE.Mesh(new THREE.BoxGeometry(sideW, 0.1, 0.42), bronzeMat);
@@ -1606,10 +1930,10 @@
           wg.add(low, top, glass, sill);
         });
         const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.85, 0.38), bronzeMat);
-        lintel.position.set(0, 5.38, 0); lintel.castShadow = true;
+        lintel.position.set(0, 5.38, 0); lintel.castShadow = true; lintel.receiveShadow = true;
         [-2.95, 2.95].forEach((jx) => {
           const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.0, 0.38), bronzeMat);
-          jamb.position.set(jx, 2.5, 0); jamb.castShadow = true;
+          jamb.position.set(jx, 2.5, 0); jamb.castShadow = true; jamb.receiveShadow = true;
           wg.add(jamb);
         });
         wg.add(lintel);
@@ -1617,7 +1941,7 @@
         const low = new THREE.Mesh(new THREE.BoxGeometry(width, 0.6, 0.32), wallMat);
         low.position.set(0, 0.3, 0); low.castShadow = true; low.receiveShadow = true;
         const header = new THREE.Mesh(new THREE.BoxGeometry(width, 0.75, 0.32), wallMat);
-        header.position.set(0, 5.42, 0); header.castShadow = true;
+        header.position.set(0, 5.42, 0); header.castShadow = true; header.receiveShadow = true;
         const sill = new THREE.Mesh(new THREE.BoxGeometry(width, 0.1, 0.42), bronzeMat);
         sill.position.set(0, 0.62, 0);
         const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - 1.0, 4.45), glassMat);
@@ -1625,7 +1949,7 @@
         wg.add(low, header, sill, glass);
         [-7.4, -2.5, 2.5, 7.4].forEach((mx) => {
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.5, 0.34), bronzeMat);
-          post.position.set(mx, 2.85, 0); post.castShadow = true;
+          post.position.set(mx, 2.85, 0); post.castShadow = true; post.receiveShadow = true;
           wg.add(post);
         });
       }
@@ -1640,7 +1964,7 @@
     // Corner Architectural Columns
     [[-11.1, -11.1], [11.1, -11.1], [-11.1, 11.1], [11.1, 11.1]].forEach(([cx, cz]) => {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 5.9, 0.65), bronzeMat);
-      col.position.set(cx, 2.95, cz); col.castShadow = true;
+      col.position.set(cx, 2.95, cz); col.castShadow = true; col.receiveShadow = true;
       scene.add(col);
     });
 
@@ -1683,7 +2007,7 @@
     const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(TABLE_RADIUS - 0.14, TABLE_RADIUS - 0.14, 0.03, 8), tableSurfaceMat);
     tableTop.position.y = TABLE_TOP_Y - 0.005; tableTop.receiveShadow = true;
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.3, TABLE_TOP_Y - 0.12, 8), walnutMat);
-    pedestal.position.y = (TABLE_TOP_Y - 0.12) / 2; pedestal.castShadow = true;
+    pedestal.position.y = (TABLE_TOP_Y - 0.12) / 2; pedestal.castShadow = true; pedestal.receiveShadow = true;
     const pedestalRing = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.42, 0.06, 8), brassMat);
     pedestalRing.position.y = 0.03;
     scene.add(tableBase, brassTrim, tableTop, pedestal, pedestalRing);
@@ -1695,7 +2019,7 @@
     function addDesignerChair(angle) {
       const ch = new THREE.Group();
       const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 14), whiteCushionMat);
-      seat.position.y = 0.48; seat.castShadow = true;
+      seat.position.y = 0.48; seat.castShadow = true; seat.receiveShadow = true;
       const seatRim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 14), walnutMat);
       seatRim.position.y = 0.43;
       [-0.45, 0, 0.45].forEach((rot, idx) => {
@@ -1730,13 +2054,13 @@
     // 3. Designer L-Shaped Linen Sofa + Travertine Coffee Table + Ceramic Tea Set
     const sofaGroup = new THREE.Group();
     const sBase1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.36, 0.95), whiteCushionMat);
-    sBase1.position.set(0, 0.24, 0); sBase1.castShadow = true;
+    sBase1.position.set(0, 0.24, 0); sBase1.castShadow = true; sBase1.receiveShadow = true;
     const sBase2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.36, 1.85), whiteCushionMat);
-    sBase2.position.set(1.12, 0.24, -1.35); sBase2.castShadow = true;
+    sBase2.position.set(1.12, 0.24, -1.35); sBase2.castShadow = true; sBase2.receiveShadow = true;
     const sBack1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.65, 0.22), whiteCushionMat);
-    sBack1.position.set(0, 0.65, 0.37); sBack1.castShadow = true;
+    sBack1.position.set(0, 0.65, 0.37); sBack1.castShadow = true; sBack1.receiveShadow = true;
     const sArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.54, 0.95), whiteCushionMat);
-    sArm.position.set(-1.5, 0.5, 0); sArm.castShadow = true;
+    sArm.position.set(-1.5, 0.5, 0); sArm.castShadow = true; sArm.receiveShadow = true;
     [[-1.0, 0.58, 0.16, 0x2f8f9d], [-0.45, 0.58, 0.16, 0xe0b86b], [1.1, 0.58, 0.16, 0x2f8f9d]].forEach(([px, py, pz, col]) => {
       const pil = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.14), new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 }));
       pil.position.set(px, py, pz); pil.rotation.x = -0.25; pil.castShadow = true;
@@ -1752,9 +2076,9 @@
     // Sculpted Coffee Table + Ceramic Teapot
     const coffeeTable = new THREE.Group();
     const ctTop = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.07, 20), new THREE.MeshStandardMaterial({ color: 0xeae3d7, roughness: 0.45 }));
-    ctTop.position.y = 0.42; ctTop.castShadow = true;
+    ctTop.position.y = 0.42; ctTop.castShadow = true; ctTop.receiveShadow = true;
     const ctBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 0.4, 16), walnutMat);
-    ctBase.position.y = 0.2; ctBase.castShadow = true;
+    ctBase.position.y = 0.2; ctBase.castShadow = true; ctBase.receiveShadow = true;
     const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), tealAccentMat);
     teapot.position.set(0.1, 0.55, 0); teapot.scale.set(1.1, 0.85, 1.1);
     const cup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.09, 10), whiteCushionMat);
@@ -1815,7 +2139,7 @@
     function addPlant(px, pz) {
       const pg = new THREE.Group();
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.26, 0.58, 12), new THREE.MeshStandardMaterial({ color: 0xeee8dc, roughness: 0.75 }));
-      pot.position.y = 0.29; pot.castShadow = true;
+      pot.position.y = 0.29; pot.castShadow = true; pot.receiveShadow = true;
       pg.add(pot);
       for (let i = 0; i < 6; i++) {
         const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), palmLeafMat);
@@ -1967,19 +2291,86 @@
       villaWarmPools.push({ mat, baseOp });
       return m;
     }
-    addWarmGlowPool(0, 0.025, 0, 11.5, 11.5, 0xffc675, 0.24);             // Center living room warm floor pool
-    addWarmGlowPool(0, TABLE_TOP_Y + 0.012, 0, 5.4, 5.4, 0xffd899, 0.20); // Gaming table felt warm glow
-    addWarmGlowPool(7.4, 0.865, -1.6, 2.3, 4.1, 0xffe0a3, 0.06);          // Pool table baize gentle glow
-    addWarmGlowPool(-7.3, 0.025, 0.4, 6.8, 6.8, 0xffb866, 0.24);          // Lounge sofa & floor lamp cozy pool
+    addWarmGlowPool(0, 0.025, 0, 11.5, 11.5, 0xffc675, 0.18);             // Center living room warm floor pool
+    addWarmGlowPool(0, TABLE_TOP_Y + 0.012, 0, 5.4, 5.4, 0xffd899, 0.18); // Gaming table felt warm glow
+    addWarmGlowPool(7.4, 0.865, -1.6, 2.3, 4.1, 0xffe0a3, 0.07);          // Pool table baize gentle glow
+    addWarmGlowPool(-7.3, 0.025, 0.4, 6.8, 6.8, 0xffb866, 0.19);          // Lounge sofa & floor lamp cozy pool
     addWarmGlowPool(0, 0.148, -13.1, 9.6, 6.2, 0xffbe6e, 0.22);           // Warm amber glow spilling onto terrace deck
+
+    // Soft Grounded Contact & Ambient-Occlusion Shadows (Night Room Furniture & Lit Pool Table Footprint)
+    function createSoftContactShadowTex(isRect = false) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      if (isRect) {
+        const g = ctx.createRadialGradient(64, 64, 18, 64, 64, 62);
+        g.addColorStop(0.0, 'rgba(4, 6, 12, 0.72)');
+        g.addColorStop(0.55, 'rgba(4, 6, 12, 0.46)');
+        g.addColorStop(0.82, 'rgba(4, 6, 12, 0.16)');
+        g.addColorStop(1.0, 'rgba(4, 6, 12, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+      } else {
+        const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+        g.addColorStop(0.0, 'rgba(4, 6, 12, 0.68)');
+        g.addColorStop(0.48, 'rgba(4, 6, 12, 0.36)');
+        g.addColorStop(0.80, 'rgba(4, 6, 12, 0.10)');
+        g.addColorStop(1.0, 'rgba(4, 6, 12, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 128);
+      }
+      return canvasToDataTexture(c, { generateMipmaps: false, minFilter: THREE.LinearFilter });
+    }
+    const softRoundShadowTex = createSoftContactShadowTex(false);
+    const softRectShadowTex = createSoftContactShadowTex(true);
+    const villaContactShadows = [];
+    function addContactShadow(x, y, z, w, l, baseOp, isRect = false, rotY = 0) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: isRect ? softRectShadowTex : softRoundShadowTex,
+        transparent: true,
+        opacity: baseOp,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = rotY;
+      m.position.set(x, y, z);
+      m.renderOrder = 1;
+      scene.add(m);
+      villaContactShadows.push({ mat, baseOp });
+      return m;
+    }
+    // Under-furniture soft AO shadows inside the villa
+    addContactShadow(0, 0.026, 0, 6.2, 6.2, 0.38, false);            // Central gaming table shadow footprint
+    addContactShadow(-7.6, 0.014, 1.8, 1.65, 3.85, 0.42, true);      // L-shaped sofa main body
+    addContactShadow(-6.35, 0.014, 0.65, 2.25, 1.45, 0.38, true);    // L-shaped sofa chaise
+    addContactShadow(-5.8, 0.015, 1.4, 2.15, 2.15, 0.36, false);     // Coffee table
+    addContactShadow(0, 0.014, 9.8, 4.1, 1.35, 0.42, true);          // Walnut credenza
+    addContactShadow(-7.8, 0.014, 9.7, 2.75, 1.15, 0.40, true);      // Left bookshelf
+    addContactShadow(7.8, 0.014, 9.7, 2.75, 1.15, 0.40, true);       // Right bookshelf
+    // Pool table deep overhead-lit floor shadow footprint (dramatically anchors the lit table at night)
+    addContactShadow(7.4, 0.013, -1.6, 3.15, 5.05, 0.56, true);
+    // Subtle AO discs under the 6 dining chairs
+    for (let i = 0; i < 6; i++) {
+      const ca = (i * Math.PI * 2) / 6 + 0.35;
+      addContactShadow(Math.cos(ca) * 3.75, 0.026, Math.sin(ca) * 3.75, 1.15, 1.15, 0.28, false);
+    }
 
     function applyVillaLightsVisual(nightFactor = 0) {
       const on = Boolean(state.villaLightsOn);
       const boost = 1 + nightFactor * 1.65;
-      interiorFill.intensity = on ? (0.68 + nightFactor * 2.15) : 0.0;
-      poolOverheadLight.intensity = on ? (0.24 + nightFactor * 0.88) : 0.0;
-      poolSideLight.intensity = on ? (0.14 + nightFactor * 0.48) : 0.0;
-      loungeLampLight.intensity = on ? (0.20 + nightFactor * 1.65) : 0.0;
+      // Primary shadow-casting chandelier & pool spotlights drive crisp night shadows; fills stay balanced
+      interiorShadowLight.intensity = on ? (0.42 + nightFactor * 2.75) : 0.0;
+      interiorShadowLight.castShadow = on;
+      interiorFill.intensity = on ? (0.34 + nightFactor * 0.70) : 0.0;
+      poolSpotLight.intensity = on ? (0.55 + nightFactor * 2.45) : 0.0;
+      poolSpotLight.castShadow = on;
+      poolOverheadLight.intensity = on ? (0.14 + nightFactor * 0.42) : 0.0;
+      poolSideLight.intensity = on ? (0.10 + nightFactor * 0.30) : 0.0;
+      loungeLampLight.intensity = on ? (0.18 + nightFactor * 1.18) : 0.0;
       villaLightEmissives.forEach((m) => {
         m.emissiveIntensity = on ? (0.85 * boost) : 0.0;
       });
@@ -1988,6 +2379,10 @@
       });
       villaWarmPools.forEach(({ mat, baseOp }) => {
         mat.opacity = on ? baseOp * Math.max(0, (nightFactor - 0.08) / 0.92) : 0;
+      });
+      villaContactShadows.forEach(({ mat, baseOp }) => {
+        const mult = on ? (0.62 + nightFactor * 0.56) : (0.52 + nightFactor * 0.16);
+        mat.opacity = Math.min(0.82, baseOp * mult);
       });
       swRocker.rotation.x = on ? -0.22 : 0.22;
       swLedMat.color.setHex(on ? 0xffc45e : 0x7dd3fc);
@@ -2054,6 +2449,21 @@
         ctx.fill();
       });
 
+      // Subtle inner-cushion overhang ambient shadow around all 4 table rails
+      const edgeW = 54;
+      const gL = ctx.createLinearGradient(0, 0, edgeW, 0);
+      gL.addColorStop(0, 'rgba(0,0,0,0.34)'); gL.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gL; ctx.fillRect(0, 0, edgeW, 2048);
+      const gR = ctx.createLinearGradient(1024, 0, 1024 - edgeW, 0);
+      gR.addColorStop(0, 'rgba(0,0,0,0.34)'); gR.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gR; ctx.fillRect(1024 - edgeW, 0, edgeW, 2048);
+      const gT = ctx.createLinearGradient(0, 0, 0, edgeW);
+      gT.addColorStop(0, 'rgba(0,0,0,0.34)'); gT.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gT; ctx.fillRect(0, 0, 1024, edgeW);
+      const gB = ctx.createLinearGradient(0, 2048, 0, 2048 - edgeW);
+      gB.addColorStop(0, 'rgba(0,0,0,0.34)'); gB.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gB; ctx.fillRect(0, 2048 - edgeW, 1024, edgeW);
+
       return canvasToDataTexture(c, {
         anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1)
       });
@@ -2107,7 +2517,7 @@
     // Lower solid beveled sub-plinth (completely closes underside)
     const subPlinth = new THREE.Mesh(new THREE.BoxGeometry(cabW - 0.10, 0.07, cabL - 0.10), poolCabinetMat);
     subPlinth.position.y = POOL.topY - 0.032 - cabH - 0.035;
-    subPlinth.castShadow = true;
+    subPlinth.castShadow = true; subPlinth.receiveShadow = true;
     poolGroup.add(subPlinth);
 
     // Brass decorative skirt trim around all 4 enclosed cabinet sides
@@ -2134,6 +2544,7 @@
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.068, legTopY, 12), poolCabinetMat);
       leg.position.set(lx, legTopY / 2, lz);
       leg.castShadow = true;
+      leg.receiveShadow = true;
       const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.082, 0.055, 12), poolBrassMat);
       foot.position.set(lx, 0.0275, lz);
       poolGroup.add(leg, foot);
@@ -2330,7 +2741,7 @@
     for (let i = 0; i < 16; i++) {
       const mesh = new THREE.Mesh(poolBallGeo, createPoolBallMat(i));
       mesh.castShadow = true;
-      mesh.receiveShadow = false;
+      mesh.receiveShadow = true;
       const shadowDisc = new THREE.Mesh(ballShadowGeo, ballShadowMat);
       shadowDisc.renderOrder = 2;
       poolGroup.add(mesh, shadowDisc);
@@ -3248,6 +3659,7 @@
       if (typeof stowFishingAll === 'function') stowFishingAll(true);
       if (el.fishDrawer) el.fishDrawer.classList.add('hidden');
       if (el.fishStatusPill) el.fishStatusPill.classList.add('hidden');
+      if (state.viewMode === 'first' || state.viewMode === 'third') state.lastWalkViewMode = state.viewMode;
       state.viewMode = 'pool';
       poolCamMode = 'cue'; // Always start centered strictly on the cue ball!
       poolMatch.awayPaused = false;
@@ -3303,9 +3715,9 @@
         );
         return;
       }
-      state.viewMode = 'third';
+      state.viewMode = state.lastWalkViewMode || 'first';
       poolMatch.bihActive = false;
-      el.viewModeLabel.textContent = '第三人称';
+      el.viewModeLabel.textContent = state.viewMode === 'third' ? '第三人称' : '第一人称';
       closeAllPoolPops();
       if (el.poolUi) el.poolUi.classList.add('hidden');
       if (el.poolModal) el.poolModal.classList.add('hidden');
@@ -3544,22 +3956,38 @@
       const skinMat = new THREE.MeshStandardMaterial({ color: 0xf0d5be, roughness: 0.65 });
 
       const legGeo = new THREE.BoxGeometry(0.18, 0.55, 0.18);
-      const legL = new THREE.Mesh(legGeo, darkMat); legL.position.set(-0.12, 0.275, 0); legL.castShadow = true;
-      const legR = new THREE.Mesh(legGeo, darkMat); legR.position.set(0.12, 0.275, 0); legR.castShadow = true;
+      const legL = new THREE.Mesh(legGeo, darkMat); legL.position.set(-0.12, 0.275, 0); legL.castShadow = true; legL.receiveShadow = true;
+      const legR = new THREE.Mesh(legGeo, darkMat); legR.position.set(0.12, 0.275, 0); legR.castShadow = true; legR.receiveShadow = true;
 
       const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.62, 0.28), bodyMat);
-      torso.position.y = 0.88; torso.castShadow = true;
+      torso.position.y = 0.88; torso.castShadow = true; torso.receiveShadow = true;
 
       const armGeo = new THREE.BoxGeometry(0.15, 0.52, 0.16);
-      const armL = new THREE.Mesh(armGeo, bodyMat); armL.position.set(-0.34, 0.88, 0); armL.castShadow = true;
-      const armR = new THREE.Mesh(armGeo, bodyMat); armR.position.set(0.34, 0.88, 0); armR.castShadow = true;
+      const armL = new THREE.Mesh(armGeo, bodyMat); armL.position.set(-0.34, 0.88, 0); armL.castShadow = true; armL.receiveShadow = true;
+      const armR = new THREE.Mesh(armGeo, bodyMat); armR.position.set(0.34, 0.88, 0); armR.castShadow = true; armR.receiveShadow = true;
 
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), skinMat);
-      head.position.y = 1.46; head.castShadow = true;
+      head.position.y = 1.46; head.castShadow = true; head.receiveShadow = true;
       const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.04), darkMat); eyeL.position.set(-0.1, 1.48, -0.21);
       const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.04), darkMat); eyeR.position.set(0.1, 1.48, -0.21);
 
       bodyGroup.add(legL, legR, torso, armL, armR, head, eyeL, eyeR);
+
+      // Soft grounded contact shadow underneath every character (scales/fades smoothly on jump, crouch & sit)
+      const avatarShadowMat = new THREE.MeshBasicMaterial({
+        map: softRoundShadowTex,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const avatarShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 1.16), avatarShadowMat);
+      avatarShadow.rotation.x = -Math.PI / 2;
+      avatarShadow.position.y = 0.019;
+      avatarShadow.renderOrder = 2;
+      root.add(avatarShadow);
 
       const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorHex), transparent: true, opacity: 0.68, side: THREE.DoubleSide });
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 24), ringMat);
@@ -3590,6 +4018,8 @@
             bodyGroup.rotation.x += (0 - bodyGroup.rotation.x) * 0.25;
             bodyGroup.scale.y += (1.0 - bodyGroup.scale.y) * 0.25;
             ring.visible = false;
+            avatarShadow.scale.set(0.84, 0.84, 1);
+            avatarShadowMat.opacity = 0.36;
             if (this.nameSprite) this.nameSprite.position.y = 2.05;
             legL.rotation.x = -Math.PI / 2.2;
             legR.rotation.x = -Math.PI / 2.2;
@@ -3609,6 +4039,10 @@
           bodyGroup.rotation.x += (targetLean - bodyGroup.rotation.x) * 0.25;
           bodyGroup.scale.y += ((crouching ? 0.84 : 1.0) - bodyGroup.scale.y) * 0.25;
           if (this.nameSprite) this.nameSprite.position.y = crouching ? 1.78 : 2.25;
+
+          const shScale = inAir ? 0.72 : (crouching ? 1.12 : 1.0 + (moving ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0));
+          avatarShadow.scale.set(shScale, shScale, 1);
+          avatarShadowMat.opacity = inAir ? 0.24 : (crouching ? 0.64 : 0.54);
 
           const swing = inAir ? 0.42 : (moving ? Math.sin(walkPhase) * (crouching ? 0.35 : 0.58) : 0);
           legL.rotation.x = swing;
@@ -4733,24 +5167,31 @@
 
       skyUniforms.uSunGlow.value = showSun ? (0.28 + twilightFactor * 0.55) : 0.0;
       skyUniforms.uSunTint.value.setHex(twilightFactor > 0.35 ? 0xff9d5c : 0xfff3cc);
+      skyUniforms.uNightFactor.value = nightFactor;
+      skyUniforms.uTime.value = sec;
 
-      const starVis = Math.max(0, Math.min(1, (nightFactor - 0.12) / 0.65));
-      starMat.opacity = starVis * (0.86 + Math.sin(sec * 1.9) * 0.10);
-      heroStarMat.opacity = starVis * (0.90 + Math.cos(sec * 2.7) * 0.10);
-      mwMat.opacity = starVis * 0.58;
+      const starVis = Math.max(0, Math.min(1, (nightFactor - 0.08) / 0.62));
+      starMat.uniforms.uOpacity.value = starVis;
+      starMat.uniforms.uTime.value = sec;
+      heroStarMat.uniforms.uOpacity.value = starVis;
+      heroStarMat.uniforms.uTime.value = sec;
+      mwMat.uniforms.uOpacity.value = starVis * 0.88;
+      mwMat.uniforms.uTime.value = sec;
       nightSkyGroup.rotation.y = sec * 0.0022;
       nightSkyGroup.visible = starVis > 0.01;
-      cloudMat.opacity = 0.28 + dayFactor * 0.52;
+      cloudMat.opacity = 0.22 + dayFactor * 0.58;
 
       shootingStars.forEach((ss) => {
-        if (starVis < 0.45) { ss.line.visible = false; ss.active = false; return; }
+        if (starVis < 0.40) { ss.line.visible = false; ss.active = false; return; }
         if (!ss.active) {
           ss.timer -= dt;
           if (ss.timer <= 0) {
-            ss.active = true; ss.age = 0; ss.timer = 7 + Math.random() * 12;
-            ss.start.set((Math.random() - 0.5) * 140, 75 + Math.random() * 45, -135 - Math.random() * 30);
-            ss.vel.set(42 + Math.random() * 25, -16 - Math.random() * 12, (Math.random() - 0.5) * 14);
+            ss.active = true; ss.age = 0; ss.timer = 5.5 + Math.random() * 10;
+            const side = Math.random() < 0.5 ? 1 : -1;
+            ss.start.set((Math.random() - 0.5) * 150, 78 + Math.random() * 52, -138 - Math.random() * 34);
+            ss.vel.set(side * (46 + Math.random() * 26), -18 - Math.random() * 12, (Math.random() - 0.5) * 16);
             ss.line.position.copy(ss.start);
+            ss.line.scale.x = side;
             ss.line.visible = true;
           }
         } else {
@@ -4759,7 +5200,9 @@
           if (pr >= 1) { ss.active = false; ss.line.visible = false; }
           else {
             ss.line.position.addScaledVector(ss.vel, dt);
-            ss.mat.opacity = Math.sin(pr * Math.PI) * starVis * 0.92;
+            const fade = Math.sin(pr * Math.PI) * starVis;
+            ss.mat.opacity = fade * 0.94;
+            if (ss.headMat) ss.headMat.opacity = fade * 0.98;
           }
         }
       });
@@ -4829,7 +5272,7 @@
       // Cozy Warm Night Balance: deeper cool ambient so warm interior lights pop cleanly
       hemiLight.color.copy(tmpDayHemiSky).lerp(tmpDuskHemiSky, twilightFactor * 0.65).lerp(tmpNightHemiSky, nightFactor);
       hemiLight.groundColor.copy(tmpDayHemiGnd).lerp(tmpNightHemiGnd, nightFactor);
-      hemiLight.intensity = 0.34 + dayFactor * 0.58 + twilightFactor * 0.08;
+      hemiLight.intensity = 0.24 + dayFactor * 0.68 + twilightFactor * 0.08;
       renderer.toneMappingExposure = 1.04 + nightFactor * (state.villaLightsOn ? 0.18 : 0.06);
 
       if (nightFactor > 0.05) {
@@ -5343,15 +5786,36 @@
 
     // --- 3D Fishing Rod, Line, Bobber & MC Bubble Trail ---
     const rodGroup = new THREE.Group();
-    const rodHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.34, 8), new THREE.MeshStandardMaterial({ color: 0x3b2616, roughness: 0.7 }));
-    rodHandle.position.y = 0.17;
-    const rodBlank = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.018, 1.85, 8), new THREE.MeshStandardMaterial({ color: 0x8b6239, roughness: 0.45 }));
-    rodBlank.position.y = 1.22;
-    const rodReel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 10), new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.6, roughness: 0.3 }));
-    rodReel.rotation.z = Math.PI / 2; rodReel.position.set(0, 0.36, -0.05);
+    const rodButt = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.029, 0.06, 12), new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.55, metalness: 0.25 }));
+    rodButt.position.y = 0.03;
+    const rodHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.36, 12), new THREE.MeshStandardMaterial({ color: 0x9c6b3e, roughness: 0.78 }));
+    rodHandle.position.y = 0.22;
+    const rodCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.055, 12), new THREE.MeshStandardMaterial({ color: 0xd4a44a, metalness: 0.78, roughness: 0.26 }));
+    rodCollar.position.y = 0.42;
+    const rodBlank = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.018, 1.72, 10), new THREE.MeshStandardMaterial({ color: 0x2d3748, metalness: 0.32, roughness: 0.38 }));
+    rodBlank.position.y = 1.29;
+    const rodTipGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0062, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0xff5a45, emissive: 0x66180d, emissiveIntensity: 0.45, roughness: 0.35 }));
+    rodTipGlow.position.y = 2.20;
+    const rodReelFoot = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.05, 0.06), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 }));
+    rodReelFoot.position.set(0, 0.41, -0.035);
+    const rodReel = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.052, 14), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.22 }));
+    rodReel.rotation.z = Math.PI / 2; rodReel.position.set(0, 0.41, -0.068);
+    const rodReelSpool = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.06, 12), new THREE.MeshStandardMaterial({ color: 0xd9a84e, metalness: 0.8, roughness: 0.22 }));
+    rodReelSpool.rotation.z = Math.PI / 2; rodReelSpool.position.set(0, 0.41, -0.068);
+    const rodReelCrank = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.012, 0.014), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.25 }));
+    rodReelCrank.position.set(0.042, 0.41, -0.068);
+    const guideRingMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+    [0.78, 1.18, 1.58, 1.94].forEach((gy, gi) => {
+      const r = 0.021 - gi * 0.0032;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0026, 6, 12), guideRingMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, gy, -(r + 0.012));
+      rodGroup.add(ring);
+    });
     const rodTipMarker = new THREE.Object3D();
-    rodTipMarker.position.set(0, 2.14, 0);
-    rodGroup.add(rodHandle, rodBlank, rodReel, rodTipMarker);
+    rodTipMarker.position.set(0, 2.28, 0);
+    rodGroup.add(rodButt, rodHandle, rodCollar, rodBlank, rodTipGlow, rodReelFoot, rodReel, rodReelSpool, rodReelCrank, rodTipMarker);
+    rodGroup.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
     rodGroup.visible = false;
     scene.add(rodGroup);
 
@@ -5408,7 +5872,14 @@
       hookFish: null,
       pendingEntry: null,
       willCommit: true,
-      teaseCount: 0
+      teaseCount: 0,
+      castTimer: 0,
+      castDur: 0.72,
+      castReleased: false,
+      castStartPos: new THREE.Vector3(),
+      castTargetPos: new THREE.Vector3(),
+      plungeTimer: 0,
+      yankTimer: 0
     };
 
     const escapingFish = [];
@@ -5703,28 +6174,29 @@
         return;
       }
       const waterY = state.currentMap === 'forest' ? 0.02 : -0.32;
+      const castDist = Math.hypot(landX - state.pos.x, landZ - state.pos.z);
       fishState.bobberPos.set(landX, waterY, landZ);
+      fishState.castTargetPos.set(landX, waterY, landZ);
+      rodGroup.updateMatrixWorld(true);
+      rodTipMarker.getWorldPosition(fishState.castStartPos);
       fishState.waterY = waterY;
       fishState.deepBonus = state.currentMap === 'seaside' && landZ < -31.0;
-      fishState.phase = 'cast';
+      fishState.phase = 'casting';
+      fishState.castTimer = 0;
+      fishState.castDur = Math.min(0.84, 0.58 + castDist * 0.02);
+      fishState.castReleased = false;
+      fishState.plungeTimer = 0;
       fishState.waitTimer = (fishState.deepBonus ? 2.2 : 2.8) + Math.random() * 2.8;
       fishState.approachTimer = 0;
       fishState.biteTimer = 0;
       fishState.pendingEntry = null;
       fishState.teaseCount = 0;
-      bobberGroup.position.copy(fishState.bobberPos);
+      bobberGroup.position.copy(fishState.castStartPos);
       bobberGroup.visible = true;
       fishingLine.visible = true;
-      bobberRipple.position.set(landX, waterY + 0.04, landZ);
-      bobberRipple.visible = true;
+      bobberRipple.visible = false;
       SFX.playFish('cast');
-      setTimeout(() => {
-        if (fishState.phase !== 'idle' && fishState.phase !== 'equipped') {
-          SFX.playFish('splash');
-          spawnWaterSplash(landX, waterY + 0.05, landZ, 7, false);
-        }
-      }, 140);
-      updateFishStatusUI(fishState.deepBonus ? '深水区已抛杆 · 水中鱼儿正在聚拢...' : '已抛杆 · 水中鱼儿概率游近中...');
+      updateFishStatusUI('抛竿入水中...');
     }
 
     function startHookApproach(bp) {
@@ -5785,6 +6257,9 @@
         castFishingLine();
         return;
       }
+      if (fishState.phase === 'casting') {
+        return;
+      }
       if (fishState.phase === 'biting') {
         const entry = fishState.pendingEntry || pickRandomFish(fishState.deepBonus);
         const startPos = fishState.bobberPos.clone();
@@ -5798,6 +6273,7 @@
         spawnWaterSplash(startPos.x, startPos.y + 0.06, startPos.z, (sp.id === 'shark' || sp.id === 'whale') ? 24 : 12, true);
 
         fishState.phase = 'equipped';
+        fishState.yankTimer = 0.34;
         bobberGroup.visible = false;
         fishingLine.visible = false;
         bobberRipple.visible = false;
@@ -5820,6 +6296,7 @@
       releaseHookFishToSwimAway();
       fishState.pendingEntry = null;
       fishState.phase = 'equipped';
+      fishState.yankTimer = 0.26;
       bobberGroup.visible = false;
       fishingLine.visible = false;
       bobberRipple.visible = false;
@@ -5835,24 +6312,146 @@
       const rightX = cosY, rightZ = -sinY;
       const eyeOffset = state.sitting ? 1.22 : (state.crouching ? 1.12 : 1.56);
 
-      if (rodGroup.visible) {
-        if (state.viewMode === 'first') {
-          rodGroup.position.set(state.pos.x + fwdX * 0.45 + rightX * 0.34, state.pos.y + eyeOffset - 0.35, state.pos.z + fwdZ * 0.45 + rightZ * 0.34);
+      if (fishState.yankTimer > 0) fishState.yankTimer = Math.max(0, fishState.yankTimer - dt);
+      if (fishState.plungeTimer > 0) fishState.plungeTimer = Math.max(0, fishState.plungeTimer - dt);
+
+      // Compute dynamic rod swing offset for casting / biting / yank reel-in
+      let castSwing = 0;
+      let castForwardPush = 0;
+      let castRoll = 0;
+      if (fishState.phase === 'casting') {
+        fishState.castTimer += dt;
+        const p = Math.min(1, fishState.castTimer / Math.max(0.25, fishState.castDur));
+        if (p < 0.26) {
+          // Stage 1: Wind-up backswing
+          const t = p / 0.26;
+          const s = Math.sin(t * Math.PI * 0.5);
+          castSwing = -0.68 * s;
+          castForwardPush = -0.11 * s;
+          castRoll = -0.14 * s;
+        } else if (p < 0.46) {
+          // Stage 2: Crisp forward whip snap
+          const t = (p - 0.26) / 0.20;
+          const s = t * t * (3 - 2 * t);
+          castSwing = -0.68 + (0.62 + 0.68) * s;
+          castForwardPush = -0.11 + 0.25 * s;
+          castRoll = -0.14 + 0.22 * s;
         } else {
-          rodGroup.position.set(state.pos.x + fwdX * 0.25 + rightX * 0.38, state.pos.y + (state.crouching ? 0.65 : 0.92), state.pos.z + fwdZ * 0.25 + rightZ * 0.38);
+          // Stage 3: Elastic tip rebound settling into cast posture
+          const t = (p - 0.46) / 0.54;
+          const damp = Math.exp(-4.6 * t);
+          castSwing = 0.62 * (1 - t * 0.72) + Math.sin(t * Math.PI * 2.5) * 0.11 * damp;
+          castForwardPush = 0.14 * (1 - t * 0.85);
+          castRoll = 0.08 * (1 - t);
         }
-        const castTilt = fishState.phase === 'biting' ? 0.62 + Math.sin(sec * 24) * 0.14 : (fishState.phase === 'cast' || fishState.phase === 'approaching' ? 0.72 : 0.42);
-        rodGroup.rotation.set(0, state.yaw, 0);
-        rodGroup.rotateX(-castTilt);
+      } else if (fishState.yankTimer > 0) {
+        const yt = fishState.yankTimer / 0.34;
+        castSwing = -0.46 * Math.sin(yt * Math.PI);
+        castForwardPush = -0.06 * Math.sin(yt * Math.PI);
       }
 
-      if (fishState.phase === 'cast' || fishState.phase === 'approaching' || fishState.phase === 'biting') {
+      if (rodGroup.visible) {
+        const walkBobX = state.isMoving ? Math.cos(state.walkPhase) * 0.018 : Math.sin(sec * 1.4) * 0.005;
+        const walkBobY = state.isMoving ? Math.abs(Math.sin(state.walkPhase)) * 0.022 : Math.sin(sec * 2.2) * 0.007;
+        const biteShake = fishState.phase === 'biting' ? Math.sin(sec * 26) * 0.12 : 0;
+        if (state.viewMode === 'first') {
+          // First-person camera-space viewmodel anchored to lower-right foreground
+          const fpPitch = Math.max(-0.55, Math.min(0.68, state.pitch * 0.74));
+          const cosP = Math.cos(fpPitch);
+          const sinP = Math.sin(fpPitch);
+          const cFwdX = -sinY * cosP, cFwdY = sinP, cFwdZ = -cosY * cosP;
+          const cUpX = sinY * sinP, cUpY = cosP, cUpZ = cosY * sinP;
+          const skyHideDrop = Math.max(0, state.pitch - 0.72) * 0.24;
+          const fDist = 0.44 + castForwardPush;
+          const rDist = 0.30 + walkBobX;
+          const uDist = -0.34 + walkBobY - skyHideDrop;
+          const ey = state.pos.y + eyeOffset;
+          rodGroup.position.set(
+            state.pos.x + cFwdX * fDist + rightX * rDist + cUpX * uDist,
+            ey + cFwdY * fDist + cUpY * uDist,
+            state.pos.z + cFwdZ * fDist + rightZ * rDist + cUpZ * uDist
+          );
+          const baseTilt = fishState.phase === 'biting'
+            ? 0.84 + biteShake
+            : ((fishState.phase === 'cast' || fishState.phase === 'approaching') ? 0.96 : 0.76);
+          rodGroup.rotation.order = 'YXZ';
+          rodGroup.rotation.set(fpPitch - baseTilt - castSwing, state.yaw + 0.16, 0.14 + castRoll);
+        } else {
+          rodGroup.position.set(
+            state.pos.x + fwdX * (0.26 + castForwardPush * 0.7) + rightX * 0.38,
+            state.pos.y + (state.crouching ? 0.65 : 0.92) + walkBobY,
+            state.pos.z + fwdZ * (0.26 + castForwardPush * 0.7) + rightZ * 0.38
+          );
+          const baseTilt = fishState.phase === 'biting'
+            ? 0.62 + biteShake
+            : ((fishState.phase === 'cast' || fishState.phase === 'approaching') ? 0.72 : 0.44);
+          rodGroup.rotation.order = 'YXZ';
+          rodGroup.rotation.set(-baseTilt - castSwing, state.yaw, castRoll);
+        }
+        rodGroup.updateMatrixWorld(true);
+      }
+
+      if (fishState.phase === 'casting') {
+        const p = Math.min(1, fishState.castTimer / Math.max(0.25, fishState.castDur));
+        const tipWorld = new THREE.Vector3();
+        rodTipMarker.getWorldPosition(tipWorld);
+        const lPos = fishingLineGeo.attributes.position;
+        if (p < 0.28) {
+          // Bobber dangles from rod tip during backswing wind-up
+          bobberGroup.position.set(tipWorld.x, tipWorld.y - 0.17, tipWorld.z);
+          bobberGroup.rotation.set(0, 0, Math.sin(sec * 12) * 0.15);
+          for (let i = 0; i < 14; i++) {
+            const t = i / 13;
+            lPos.setXYZ(i, tipWorld.x, tipWorld.y - 0.17 * t, tipWorld.z);
+          }
+          lPos.needsUpdate = true;
+        } else {
+          if (!fishState.castReleased) {
+            fishState.castReleased = true;
+            fishState.castStartPos.copy(tipWorld);
+          }
+          const flightT = Math.min(1, (p - 0.28) / 0.72);
+          const horizT = 1 - Math.pow(1 - flightT, 1.32);
+          const sp = fishState.castStartPos;
+          const tp = fishState.castTargetPos;
+          const horizDist = Math.hypot(tp.x - sp.x, tp.z - sp.z);
+          const arcH = Math.min(3.1, 1.1 + horizDist * 0.16);
+          const bx = sp.x + (tp.x - sp.x) * horizT;
+          const bz = sp.z + (tp.z - sp.z) * horizT;
+          const by = sp.y + (tp.y - sp.y) * flightT + Math.sin(flightT * Math.PI) * arcH;
+          bobberGroup.position.set(bx, by, bz);
+          bobberGroup.rotation.set(flightT * 5.2, 0, flightT * 3.1);
+          const lineSag = 0.22 * Math.sin(flightT * Math.PI);
+          for (let i = 0; i < 14; i++) {
+            const t = i / 13;
+            const lx = tipWorld.x + (bx - tipWorld.x) * t;
+            const ly = tipWorld.y + (by + 0.05 - tipWorld.y) * t + Math.sin(t * Math.PI) * lineSag;
+            const lz = tipWorld.z + (bz - tipWorld.z) * t;
+            lPos.setXYZ(i, lx, ly, lz);
+          }
+          lPos.needsUpdate = true;
+
+          if (flightT >= 1) {
+            // Splashdown!
+            fishState.bobberPos.copy(tp);
+            fishState.phase = 'cast';
+            fishState.plungeTimer = 0.58;
+            bobberGroup.rotation.set(0, 0, 0);
+            bobberRipple.position.set(tp.x, fishState.waterY + 0.04, tp.z);
+            bobberRipple.visible = true;
+            SFX.playFish('splash');
+            spawnWaterSplash(tp.x, fishState.waterY + 0.06, tp.z, 14, false);
+            updateFishStatusUI(fishState.deepBonus ? '深水区已抛杆 · 水中鱼儿正在聚拢...' : '已抛杆 · 水中鱼儿概率游近中...');
+          }
+        }
+      } else if (fishState.phase === 'cast' || fishState.phase === 'approaching' || fishState.phase === 'biting') {
         const bp = fishState.bobberPos;
         const distFromPlayer = Math.hypot(bp.x - state.pos.x, bp.z - state.pos.z);
         if (distFromPlayer > 22) {
           stowFishingAll(false);
         } else {
-          let bobY = fishState.waterY + Math.sin(sec * 3.1) * 0.045;
+          const plungeDip = fishState.plungeTimer > 0 ? -Math.sin((fishState.plungeTimer / 0.58) * Math.PI * 2.2) * (fishState.plungeTimer / 0.58) * 0.22 : 0;
+          let bobY = fishState.waterY + Math.sin(sec * 3.1) * 0.045 + plungeDip;
           if (fishState.phase === 'cast') {
             fishState.waitTimer -= dt;
             if (fishState.waitTimer <= 0) {
@@ -6240,7 +6839,7 @@
         const showFishBtn = nearWater || fishState.phase !== 'idle';
         if (el.btnFishAction) {
           el.btnFishAction.classList.toggle('hidden', !showFishBtn);
-          const lbl = fishState.phase === 'idle' ? '钓鱼' : (fishState.phase === 'equipped' ? '抛杆' : (fishState.phase === 'biting' ? '收杆!' : '收杆'));
+          const lbl = fishState.phase === 'idle' ? '钓鱼' : (fishState.phase === 'equipped' ? '抛杆' : (fishState.phase === 'casting' ? '抛竿中' : (fishState.phase === 'biting' ? '收杆!' : '收杆')));
           if (el.btnFishAction.textContent !== lbl) el.btnFishAction.textContent = lbl;
           el.btnFishAction.classList.toggle('fish-bite', fishState.phase === 'biting');
         }
@@ -6252,6 +6851,423 @@
         if (el.btnFishBasket) {
           const showBasketBtn = nearWater || fishState.phase !== 'idle' || Boolean(heldFish) || nearWorldFish;
           el.btnFishBasket.classList.toggle('hidden', !showBasketBtn);
+        }
+      }
+    }
+
+
+    // =========================================================================
+    // --- Outdoor Charcoal BBQ Grill (All 28 Fish Species, Giant Scaling, Progressive Cook Visuals & Eat -> Luck Buff) ---
+    // =========================================================================
+    const BBQ_POS_SEASIDE = new THREE.Vector3(-4.2, 0.0, -15.6);
+    const BBQ_POS_FOREST = new THREE.Vector3(6.6, 0.0, -17.8);
+    const bbqActivePos = new THREE.Vector3().copy(BBQ_POS_SEASIDE);
+    const BBQ_GRATE_Y = 0.96;
+
+    function buildBbqGrillMesh() {
+      const grp = new THREE.Group();
+      const ironMat = new THREE.MeshStandardMaterial({ color: 0x22262d, roughness: 0.56, metalness: 0.58 });
+      const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.42, metalness: 0.72 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.85 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a34, roughness: 0.78 });
+      const emberMat = new THREE.MeshStandardMaterial({ color: 0x451a03, emissive: 0xff4500, emissiveIntensity: 1.35, roughness: 0.85 });
+
+      // Contact shadow disc
+      const shMat = new THREE.MeshBasicMaterial({ map: softRoundShadowTex, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 2.3), shMat);
+      sh.rotation.x = -Math.PI / 2; sh.position.y = 0.015; sh.renderOrder = 1;
+      grp.add(sh);
+
+      // Barrel grill body
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.42, 0.88), ironMat);
+      body.position.set(0, 0.76, 0); body.castShadow = true; body.receiveShadow = true;
+      grp.add(body);
+
+      // Hinged open lid tilted back
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.14, 0.86), ironMat);
+      lid.position.set(0, 1.32, 0.48); lid.rotation.x = -1.28; lid.castShadow = true;
+      grp.add(lid);
+      const lidHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.56, 8), woodMat);
+      lidHandle.rotation.z = Math.PI / 2; lidHandle.position.set(0, 1.66, 0.55);
+      grp.add(lidHandle);
+
+      // 4 legs + lower shelf + wheels
+      [[-0.62, -0.34], [0.62, -0.34], [-0.62, 0.34], [0.62, 0.34]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.72, 8), darkSteelMat);
+        leg.position.set(lx, 0.36, lz); leg.castShadow = true;
+        grp.add(leg);
+      });
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.04, 0.68), darkSteelMat);
+      shelf.position.set(0, 0.24, 0); shelf.castShadow = true; shelf.receiveShadow = true;
+      grp.add(shelf);
+      [[-0.66, -0.36], [-0.66, 0.36]].forEach(([wx, wz]) => {
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.05, 12), ironMat);
+        wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.095, wz);
+        grp.add(wh);
+      });
+
+      // Side wooden prep table + plate + seasoning bottle
+      const sideTray = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.045, 0.78), woodMat);
+      sideTray.position.set(1.06, 0.90, 0); sideTray.castShadow = true; sideTray.receiveShadow = true;
+      grp.add(sideTray);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.025, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 }));
+      plate.position.set(1.06, 0.935, 0.10); grp.add(plate);
+      const spice = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.042, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 }));
+      spice.position.set(1.16, 0.99, -0.22); grp.add(spice);
+
+      // Glowing charcoal bed & scattered coals
+      const coalBed = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 0.76), emberMat);
+      coalBed.position.set(0, 0.85, 0);
+      grp.add(coalBed);
+      for (let i = 0; i < 16; i++) {
+        const coal = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065 + (i % 3) * 0.015, 0), emberMat);
+        coal.position.set((Math.random() - 0.5) * 1.18, 0.89, (Math.random() - 0.5) * 0.62);
+        coal.scale.set(1.1, 0.55, 0.9);
+        grp.add(coal);
+      }
+
+      // Chrome metal grill grate bars
+      for (let gx = -0.64; gx <= 0.65; gx += 0.12) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.82, 6), chromeMat);
+        bar.rotation.x = Math.PI / 2; bar.position.set(gx, BBQ_GRATE_Y, 0);
+        grp.add(bar);
+      }
+      for (const gz of [-0.36, 0, 0.36]) {
+        const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.38, 6), chromeMat);
+        cross.rotation.z = Math.PI / 2; cross.position.set(0, BBQ_GRATE_Y - 0.012, gz);
+        grp.add(cross);
+      }
+
+      // Flickering warm firelight
+      const fireLight = new THREE.PointLight(0xff7a2e, 1.6, 8.5, 1.6);
+      fireLight.position.set(0, 1.25, 0);
+      grp.add(fireLight);
+
+      // Anchor point for fish resting on the grate
+      const fishSlot = new THREE.Object3D();
+      fishSlot.position.set(0, BBQ_GRATE_Y + 0.08, 0);
+      grp.add(fishSlot);
+
+      return { group: grp, emberMat, fireLight, fishSlot };
+    }
+
+    const bbqSeaside = buildBbqGrillMesh();
+    bbqSeaside.group.position.copy(BBQ_POS_SEASIDE);
+    seasideGroup.add(bbqSeaside.group);
+
+    const bbqForest = buildBbqGrillMesh();
+    bbqForest.group.position.copy(BBQ_POS_FOREST);
+    bbqForest.group.rotation.y = -0.45;
+    forestGroup.add(bbqForest.group);
+
+    function getActiveBbq() {
+      if (state.currentMap === 'forest') return bbqForest;
+      return bbqSeaside;
+    }
+
+    const bbqParticles = [];
+    const bbqSmokeGeo = new THREE.SphereGeometry(0.085, 6, 6);
+    const bbqSparkGeo = new THREE.SphereGeometry(0.025, 5, 5);
+    function spawnBbqParticle(wx, wy, wz, isSpark = false) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: isSpark ? 0xffae33 : 0xe5e7eb,
+        transparent: true,
+        opacity: isSpark ? 0.95 : 0.42,
+        depthWrite: false
+      });
+      const m = new THREE.Mesh(isSpark ? bbqSparkGeo : bbqSmokeGeo, mat);
+      m.position.set(wx + (Math.random() - 0.5) * 0.95, wy, wz + (Math.random() - 0.5) * 0.52);
+      scene.add(m);
+      bbqParticles.push({
+        mesh: m, isSpark,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.25, isSpark ? (1.2 + Math.random() * 1.1) : (0.65 + Math.random() * 0.45), (Math.random() - 0.5) * 0.25),
+        age: 0, life: isSpark ? (0.45 + Math.random() * 0.35) : (1.1 + Math.random() * 0.8)
+      });
+    }
+
+    const bbqState = {
+      active: false,
+      entry: null,
+      model: null,
+      boundGlb: false,
+      materials: [], // { mat, origColor, origEmissive, origRoughness }
+      progress: 0,   // 0..1 cooked
+      cookDur: 10,
+      smokeTick: 0,
+      sparkTick: 0
+    };
+
+    function bindGrillFishMaterials(model) {
+      const matList = [];
+      const seenMats = new Map();
+      const cloneOne = (orig) => {
+        if (!orig) return orig;
+        const mName = (orig.name || '').toLowerCase();
+        // Keep eyes completely untouched & natural!
+        if (mName.includes('eye')) return orig;
+        if (seenMats.has(orig)) return seenMats.get(orig);
+        const cloned = orig.clone();
+        seenMats.set(orig, cloned);
+        matList.push({
+          mat: cloned,
+          origColor: cloned.color ? cloned.color.clone() : new THREE.Color(0xffffff),
+          origEmissive: cloned.emissive ? cloned.emissive.clone() : new THREE.Color(0x000000),
+          origRoughness: typeof cloned.roughness === 'number' ? cloned.roughness : 0.4
+        });
+        return cloned;
+      };
+      model.mesh.traverse((o) => {
+        if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
+        if (Array.isArray(o.material)) {
+          o.material = o.material.map(cloneOne);
+        } else {
+          o.material = cloneOne(o.material);
+        }
+      });
+      bbqState.materials = matList;
+      bbqState.boundGlb = Boolean(model.isGlb);
+    }
+
+    const bbqGoldColor = new THREE.Color(0xc97d2c);
+    const bbqRoastColor = new THREE.Color(0x6e3b17);
+    const bbqWarmEmissive = new THREE.Color(0x3a1806);
+
+    function getCookDurationForEntry(entry) {
+      if (!entry) return 10;
+      if (entry.rarity === '传说') return 15;
+      if (entry.rarity === '史诗') return 12.5;
+      if (entry.rarity === '稀有') return 10.5;
+      return 8.0;
+    }
+
+    function getLuckRewardForEntry(entry) {
+      if (!entry) return { bonus: 1, charges: 3 };
+      if (entry.rarity === '传说') return { bonus: 4, charges: 6 };
+      if (entry.rarity === '史诗') return { bonus: 3, charges: 5 };
+      if (entry.rarity === '稀有') return { bonus: 2, charges: 4 };
+      return { bonus: 1, charges: 3 };
+    }
+
+    function placeFishOnGrill(entry) {
+      if (!entry) return false;
+      if (state.currentMap === 'mono') {
+        showToast('请切换到海滨别墅或森林木屋使用室外烧烤架');
+        return false;
+      }
+      if (bbqState.active && bbqState.progress < 1.0) {
+        showToast(`烧烤架上正在烤【${bbqState.entry.name}】(${Math.round(bbqState.progress * 100)}%)`);
+        return false;
+      }
+      if (bbqState.active && bbqState.progress >= 1.0) {
+        eatGrilledFish();
+      }
+      // If holding this exact fish, release it from hand
+      if (heldFish && heldFish.entry && heldFish.entry.id === entry.id) {
+        clearHeldFish();
+      }
+      // Remove previous model if any
+      if (bbqState.model) {
+        getActiveBbq().fishSlot.remove(bbqState.model.mesh);
+        bbqSeaside.fishSlot.remove(bbqState.model.mesh);
+        bbqForest.fishSlot.remove(bbqState.model.mesh);
+        bbqState.model = null;
+      }
+      bbqState.materials = [];
+
+      const sp = getSpecies(entry.speciesId);
+      // Keep the EXACT original fish model, proportions & natural size directly on the grill (even huge sharks/whales!)
+      const sizeRatio = Math.max(0.85, Math.min(1.22, entry.lengthCm / ((sp.minCm + sp.maxCm) * 0.5)));
+      const model = createFishModel(entry.speciesId, sizeRatio);
+
+      // Lay the original fish model flat on its side across the metal grill grate
+      const sideOffset = Number(model.sideGroundOffset || 0.06);
+      model.mesh.position.set(0, Math.max(0.02, sideOffset - 0.04), 0);
+      model.mesh.rotation.set(0, Math.PI * 0.5, Math.PI * 0.5);
+      getActiveBbq().fishSlot.add(model.mesh);
+
+      bbqState.active = true;
+      bbqState.entry = entry;
+      bbqState.model = model;
+      bindGrillFishMaterials(model);
+      bbqState.progress = 0;
+      bbqState.cookDur = getCookDurationForEntry(entry);
+
+      // Visual burst & toast
+      const bp = getActiveBbq().group.position;
+      for (let i = 0; i < 6; i++) spawnBbqParticle(bp.x, bp.y + 1.02, bp.z, i % 2 === 0);
+      SFX.playFish('splash');
+      showToast(`🔥 已将【${entry.name}】放上室外烧烤架！（外观将随火候渐进变色）`);
+      return true;
+    }
+
+    function eatGrilledFish() {
+      if (!bbqState.active || bbqState.progress < 1.0 || !bbqState.entry) {
+        showToast('鱼还没烤熟，再等一下哦！');
+        return false;
+      }
+      const entry = bbqState.entry;
+      // Remove from fish basket if still inside
+      const bIdx = state.fishBasket.findIndex((f) => f.id === entry.id);
+      if (bIdx >= 0) {
+        state.fishBasket.splice(bIdx, 1);
+        saveFishBasket();
+        renderFishBasketUI();
+      }
+      // Clean up grill model
+      if (bbqState.model) {
+        bbqSeaside.fishSlot.remove(bbqState.model.mesh);
+        bbqForest.fishSlot.remove(bbqState.model.mesh);
+        bbqState.model = null;
+      }
+      bbqState.materials = [];
+      bbqState.boundGlb = false;
+      bbqState.active = false;
+      bbqState.entry = null;
+      bbqState.progress = 0;
+
+      // Grant Luck buff
+      const reward = getLuckRewardForEntry(entry);
+      const nextBonus = Math.min(6, Math.max(state.luckBuff.bonus || 0, reward.bonus) + (state.luckBuff.charges > 0 ? 1 : 0));
+      const nextCharges = Math.min(10, (state.luckBuff.charges || 0) + reward.charges);
+      state.luckBuff = { bonus: nextBonus, charges: nextCharges };
+      try { localStorage.setItem('trpg3d_luck_buff', JSON.stringify(state.luckBuff)); } catch (_) {}
+      applyLuckBuffUI();
+
+      // Golden sparkle burst
+      for (let i = 0; i < 12; i++) spawnBbqParticle(state.pos.x, state.pos.y + 1.25, state.pos.z, true);
+      SFX.playFish('catch');
+      showToast(`😋 吃掉了香喷喷的烤【${entry.name}】！幸运 +${nextBonus}（剩余 ${nextCharges} 次投骰点数提升）`);
+      updateFishStatusUI('');
+      return true;
+    }
+
+    function isNearBbqGrill() {
+      if (state.viewMode === 'pool' || state.viewMode === 'screen' || state.currentMap === 'mono') return false;
+      const bp = getActiveBbq().group.position;
+      return Math.hypot(state.pos.x - bp.x, state.pos.z - bp.z) < 3.6;
+    }
+
+    function handleBbqAction() {
+      if (state.currentMap === 'mono') { showToast('黑白极简模式暂无室外烧烤架'); return; }
+      if (bbqState.active) {
+        if (bbqState.progress >= 1.0) {
+          eatGrilledFish();
+        } else {
+          showToast(`🔥【${bbqState.entry.name}】正在烤制中：${Math.round(bbqState.progress * 100)}%`);
+        }
+        return;
+      }
+      if (heldFish && heldFish.entry) {
+        placeFishOnGrill(heldFish.entry);
+        return;
+      }
+      if (state.fishBasket.length > 0) {
+        placeFishOnGrill(state.fishBasket[0]);
+        return;
+      }
+      showToast('鱼篓是空的，先去海边钓一条鱼来烤吧！');
+    }
+
+    function stepBbqGrill(dt, sec) {
+      if (state.currentMap === 'mono') return;
+      const bbq = getActiveBbq();
+      const bp = bbq.group.position;
+      const pulse = 0.85 + Math.sin(sec * 7.2) * 0.15 + Math.cos(sec * 11.4) * 0.08;
+      bbq.emberMat.emissiveIntensity = (bbqState.active ? 1.85 : 1.15) * pulse;
+      bbq.fireLight.intensity = (bbqState.active ? 2.45 : 1.35) * pulse;
+
+      bbqState.smokeTick -= dt;
+      bbqState.sparkTick -= dt;
+      if (bbqState.smokeTick <= 0) {
+        bbqState.smokeTick = bbqState.active ? 0.16 : 0.42;
+        spawnBbqParticle(bp.x, bp.y + 1.04, bp.z, false);
+      }
+      if (bbqState.active && bbqState.sparkTick <= 0) {
+        bbqState.sparkTick = 0.24;
+        spawnBbqParticle(bp.x, bp.y + 0.96, bp.z, true);
+      }
+
+      // Progressive cooking visual transformation (raw -> golden sear -> crispy roasted brown)
+      if (bbqState.active && bbqState.model) {
+        // As soon as the original Quaternius GLB model finishes async loading, clone & bind its real materials + exact resting offset!
+        if (bbqState.model.isGlb && !bbqState.boundGlb) {
+          bindGrillFishMaterials(bbqState.model);
+        }
+        if (bbqState.progress < 1.0) {
+          bbqState.progress = Math.min(1.0, bbqState.progress + dt / bbqState.cookDur);
+          if (bbqState.progress >= 1.0) {
+            SFX.playFish('catch');
+            showToast(`🍖 烤好了！【${bbqState.entry.name}】已经外焦里嫩，靠近点「开吃」提升幸运！`);
+          }
+        }
+        const p = bbqState.progress;
+        const restY = Math.max(0.02, Number(bbqState.model.sideGroundOffset || 0.06) - 0.04);
+        // Slight appetizing sizzle vibration while cooking
+        bbqState.model.mesh.position.y = restY + (p < 1.0 ? Math.abs(Math.sin(sec * 18)) * 0.006 : 0);
+        bbqState.materials.forEach((rec) => {
+          if (!rec.mat.color) return;
+          if (p <= 0.60) {
+            const t = p / 0.60;
+            rec.mat.color.copy(rec.origColor).lerp(bbqGoldColor, t * 0.68);
+          } else {
+            const t = (p - 0.60) / 0.40;
+            const mid = rec.origColor.clone().lerp(bbqGoldColor, 0.68);
+            rec.mat.color.copy(mid).lerp(bbqRoastColor, t * 0.62);
+          }
+          if (rec.mat.emissive) {
+            rec.mat.emissive.copy(rec.origEmissive).lerp(bbqWarmEmissive, p * 0.72);
+            rec.mat.emissiveIntensity = p >= 1.0 ? (0.42 + Math.sin(sec * 4.5) * 0.12) : (0.28 * p);
+          }
+          if (typeof rec.mat.roughness === 'number') {
+            rec.mat.roughness = Math.max(0.28, rec.origRoughness * (1 - p * 0.25));
+          }
+        });
+      }
+
+      // Update smoke & spark particles
+      for (let i = bbqParticles.length - 1; i >= 0; i--) {
+        const pt = bbqParticles[i];
+        pt.age += dt;
+        if (pt.age >= pt.life) {
+          scene.remove(pt.mesh);
+          pt.mesh.material.dispose();
+          bbqParticles.splice(i, 1);
+          continue;
+        }
+        const pr = pt.age / pt.life;
+        pt.mesh.position.addScaledVector(pt.vel, dt);
+        if (!pt.isSpark) {
+          pt.mesh.scale.setScalar(1 + pr * 1.45);
+          pt.mesh.material.opacity = (1 - pr) * 0.40;
+        } else {
+          pt.mesh.material.opacity = (1 - pr) * 0.95;
+        }
+      }
+
+      // Proximity button & status pill update
+      const nearBbq = isNearBbqGrill();
+      if (el.btnBbqAction) {
+        el.btnBbqAction.classList.toggle('hidden', !nearBbq);
+        if (nearBbq) {
+          el.btnBbqAction.classList.remove('bbq-btn-active', 'bbq-btn-ready');
+          if (!bbqState.active) {
+            el.btnBbqAction.textContent = heldFish ? '烤手鱼' : '放鱼烤';
+          } else if (bbqState.progress < 1.0) {
+            el.btnBbqAction.textContent = `烤 ${Math.round(bbqState.progress * 100)}%`;
+            el.btnBbqAction.classList.add('bbq-btn-active');
+          } else {
+            el.btnBbqAction.textContent = '开吃!';
+            el.btnBbqAction.classList.add('bbq-btn-ready');
+          }
+        }
+      }
+      if (bbqState.active && fishState.phase === 'idle') {
+        if (bbqState.progress >= 1.0) {
+          updateFishStatusUI(`🍖 烤好了：【${bbqState.entry.name}】· 靠近烧烤架点「开吃」增加幸运`, true);
+        } else {
+          const pct = Math.round(bbqState.progress * 100);
+          const stage = pct < 35 ? '微热出香' : (pct < 78 ? '滋滋金黄' : '即将熟透');
+          updateFishStatusUI(`🔥 烤鱼中：【${bbqState.entry.name}】 ${pct}% · ${stage}`);
         }
       }
     }
@@ -6445,6 +7461,7 @@
       if (k === 'l') toggleVillaLights(true);
       if (k === 'g') { if (isNearFishingSpot() || fishState.phase !== 'idle') handleFishingAction(); }
       if (k === 'e') { if (!pickupNearestFish()) sitAtNearest(); }
+      if (k === 'b') { handleBbqAction(); }
       if (k === 'f') { if (heldFish) throwHeldFish(); else if (heldDie) throwHeldDie(); else grabDieForHand(); }
       if (k === 'h') toggleUiHidden();
       if (k === ' ') { e.preventDefault(); triggerJump(); }
@@ -6527,7 +7544,7 @@
         }
       } else {
         state.yaw -= dx * 0.0055;
-        state.pitch = Math.max(-1.1, Math.min(0.65, state.pitch - dy * 0.0045));
+        state.pitch = Math.max(-1.28, Math.min(1.48, state.pitch - dy * 0.0048));
       }
     });
 
@@ -6849,7 +7866,11 @@
         const cz = state.pos.z + cosY * horiz;
         const cy = Math.max(state.pos.y + 0.55, state.pos.y + 1.45 + vert);
         camera.position.set(cx, cy, cz);
-        camera.lookAt(state.pos.x, state.pos.y + (state.sitting ? 0.96 : (state.crouching ? 1.0 : 1.32)), state.pos.z);
+        const baseLookY = state.pos.y + (state.sitting ? 0.96 : (state.crouching ? 1.0 : 1.32));
+        const skyPitch = Math.max(0, state.pitch - 0.25);
+        const skyLookLift = skyPitch > 0 ? Math.tan(Math.min(1.22, skyPitch)) * 2.4 : 0;
+        const skyFwd = skyPitch > 0 ? Math.min(2.6, skyPitch * 2.4) : 0;
+        camera.lookAt(state.pos.x - sinY * skyFwd, baseLookY + skyLookLift, state.pos.z - cosY * skyFwd);
       }
 
       // Update Critical Success / Fail Flash Lights, Starburst, Twin Rings, Pillars & Sparkles
@@ -6957,6 +7978,7 @@
       stepDicePhysics(dt, now);
       stepPoolPhysics(dt);
       stepFishingAndFish(dt, sec);
+      stepBbqGrill(dt, sec);
       if (typeof stepSkyCloudLyrics === 'function') stepSkyCloudLyrics(dt, sec);
 
       renderer.render(scene, camera);
@@ -7776,7 +8798,7 @@
       applyMap, refreshGraphics, sittableSpots, localAvatar, createAvatar,
       scene, launchDiceOnTable, clearTableDice, grabDieForHand, throwHeldDie, clearHeldDie, spawnPhysicsDie,
       update3DLyrics, setAudioBeat, triggerCritVFX, setBigScreenText, setBigScreenImage, setBigScreenVideo, setBigScreenPlaylist, clearBigScreen,
-      toggleVillaLights, applyVillaLightsVisual, handleFishingAction, stowFishingAll, holdFishEntry, clearHeldFish, throwHeldFish, pickupNearestFish, clearWorldFish, spawnThrownFish, removeWorldFishById, getWorldFishSnapshot, FISH_COUNT: FISH_SPECIES.length,
+      toggleVillaLights, applyVillaLightsVisual, handleFishingAction, stowFishingAll, holdFishEntry, clearHeldFish, throwHeldFish, pickupNearestFish, clearWorldFish, spawnThrownFish, removeWorldFishById, getWorldFishSnapshot, placeFishOnGrill, eatGrilledFish, handleBbqAction, FISH_COUNT: FISH_SPECIES.length,
       setDayPreset: (presetId) => {
         if (DAY_PRESETS[presetId] !== undefined) {
           state.dayCycle.phase = DAY_PRESETS[presetId];
@@ -7915,6 +8937,7 @@
         const parts = payload.dice.map((d) => (d.dropped ? `(${d.value})` : `${d.sign < 0 ? '-' : ''}${d.value}`));
         let txt = `[ ${parts.join(', ')} ]`;
         if (payload.modifier !== 0) txt += ` ${payload.modifier > 0 ? '+' : ''}${payload.modifier}`;
+        if (payload.luckBonus > 0) txt += ` (🍀+${payload.luckBonus}幸运)`;
         el.resultDetail.textContent = txt;
         el.resultTotal.textContent = payload.total;
         if (payload.crit === 'success') {
@@ -7963,8 +8986,60 @@
     renderHostBanList();
   }
 
+  function applyRoomLockUI() {
+    if (el.btnRoomLock) {
+      el.btnRoomLock.textContent = state.roomLocked ? '禁止加入：开' : '禁止加入：关';
+      el.btnRoomLock.classList.toggle('danger-active', state.roomLocked);
+    }
+    if (el.hostKickedRow && el.hostKickedCount) {
+      const cnt = state.kickedIds.size;
+      el.hostKickedRow.classList.toggle('hidden', cnt === 0);
+      el.hostKickedCount.textContent = `已移出 ${cnt} 人（本场禁止重进）`;
+    }
+  }
+
+  function showBlockedOverlay(reason) {
+    if (state.isHost || state.localBlocked) return;
+    state.localBlocked = true;
+    if (state.mqttClient) { try { state.mqttClient.end(true); } catch (_) {} state.mqttClient = null; }
+    if (state.bc) { try { state.bc.close(); } catch (_) {} state.bc = null; }
+    for (const peer of state.peers.values()) { if (peer.avatar) World3D.scene.remove(peer.avatar.root); }
+    state.peers.clear();
+    updateRoster();
+    setConnStatus('offline', reason === 'kicked' ? '已被移出' : '禁止加入');
+    if (el.blockedTitle && el.blockedDesc && el.accessBlockedModal) {
+      if (reason === 'kicked') {
+        el.blockedTitle.textContent = '你已被房主移出房间';
+        el.blockedDesc.textContent = '房主已将你请出当前专属空间。如需重新进入，请联系房主解除限制。';
+      } else {
+        el.blockedTitle.textContent = '房间已禁止多人加入';
+        el.blockedDesc.textContent = '房主当前开启了「禁止加入」模式，暂不接受其他玩家进入。';
+      }
+      el.accessBlockedModal.classList.remove('hidden');
+    }
+  }
+
+  function kickPlayerById(targetId) {
+    if (!state.isHost || !targetId || targetId === clientId) return;
+    const peer = state.peers.get(targetId);
+    const peerName = peer ? peer.name : '该玩家';
+    state.kickedIds.add(targetId);
+    const kickMsg = { type: 'room_kick', senderId: clientId, targetId, reason: 'kicked', ts: Date.now() };
+    broadcastMessage(kickMsg);
+    setTimeout(() => broadcastMessage({ ...kickMsg, ts: Date.now() }), 260);
+    if (peer) {
+      if (peer.avatar) World3D.scene.remove(peer.avatar.root);
+      state.peers.delete(targetId);
+    }
+    state.bannedPlayers.delete(targetId);
+    updateRoster();
+    applyRoomLockUI();
+    showToast(`已将 ${peerName} 踢出房间`);
+  }
+
   function renderHostBanList() {
     if (!el.hostBanList) return;
+    applyRoomLockUI();
     if (state.peers.size === 0) {
       el.hostBanList.innerHTML = '<span class="ban-empty">暂无其他玩家在线</span>';
       return;
@@ -7973,7 +9048,13 @@
     for (const [id, peer] of state.peers.entries()) {
       const isBanned = state.bannedPlayers.has(id);
       items.push(
-        `<button type="button" class="ban-player-btn ${isBanned ? 'banned' : ''}" data-ban-id="${escapeHtml(id)}">${escapeHtml(peer.name)} · ${isBanned ? '已禁骰' : '可投骰'}</button>`
+        `<div class="host-member-row">` +
+          `<span class="host-member-name"><span class="host-member-dot" style="background:${escapeHtml(peer.color || '#4cd495')}"></span>${escapeHtml(peer.name)}</span>` +
+          `<span class="host-member-btns">` +
+            `<button type="button" class="ban-player-btn ${isBanned ? 'banned' : ''}" data-ban-id="${escapeHtml(id)}">${isBanned ? '已禁骰' : '禁骰'}</button>` +
+            `<button type="button" class="kick-player-btn" data-kick-id="${escapeHtml(id)}">踢出</button>` +
+          `</span>` +
+        `</div>`
       );
     }
     el.hostBanList.innerHTML = items.join('');
@@ -7990,6 +9071,15 @@
     });
   }
 
+  function applyLuckBuffUI() {
+    if (!el.luckBuffPill) return;
+    const hasLuck = state.luckBuff && state.luckBuff.charges > 0 && state.luckBuff.bonus > 0;
+    el.luckBuffPill.classList.toggle('hidden', !hasLuck);
+    if (hasLuck) {
+      el.luckBuffPill.textContent = `🍀 幸运 +${state.luckBuff.bonus}（剩 ${state.luckBuff.charges} 次）`;
+    }
+  }
+
   function triggerRoll(formulaStr) {
     if (isLocalDiceBanned()) {
       showToast(state.banAllDice ? '房主已开启全体禁骰' : '房主已禁止你投骰子');
@@ -7998,6 +9088,25 @@
     if (state.holdingDie) World3D.clearHeldDie();
     const res = executeFormula(formulaStr, state.mode);
     if (!res) { showToast('公式格式有误，如 1d20+5'); return; }
+    let luckApplied = 0;
+    if (state.luckBuff && state.luckBuff.charges > 0 && state.luckBuff.bonus > 0) {
+      luckApplied = state.luckBuff.bonus;
+      res.dice.forEach((d) => {
+        if (!d.dropped) d.value = Math.min(d.sides, d.value + luckApplied);
+      });
+      res.total = res.dice.reduce((acc, d) => acc + (d.dropped ? 0 : d.value * d.sign), 0) + res.modifier;
+      const active = res.dice.filter((d) => !d.dropped);
+      if (active.length === 1) {
+        if (active[0].sides === 20) {
+          if (active[0].value === 20) res.crit = 'success';
+          else if (active[0].value === 1) res.crit = 'fail';
+        }
+      }
+      state.luckBuff.charges -= 1;
+      if (state.luckBuff.charges <= 0) state.luckBuff = { bonus: 0, charges: 0 };
+      try { localStorage.setItem('trpg3d_luck_buff', JSON.stringify(state.luckBuff)); } catch (_) {}
+      applyLuckBuffUI();
+    }
     const payload = {
       type: 'roll',
       senderId: clientId,
@@ -8008,6 +9117,7 @@
       modifier: res.modifier,
       total: res.total,
       crit: res.crit,
+      luckBonus: luckApplied,
       secret: state.secret,
       diceStyle: state.diceStyle,
       ox: Number(state.pos.x.toFixed(2)),
@@ -8052,6 +9162,7 @@
   }
 
   function broadcastState(type = 'move') {
+    if (state.localBlocked) return;
     broadcastMessage({
       type,
       senderId: clientId,
@@ -8078,10 +9189,33 @@
   }
 
   function handleIncoming(msg) {
-    if (!msg || msg.senderId === clientId) return;
+    if (!msg || msg.senderId === clientId || state.localBlocked) return;
+    if (msg.type === 'room_kick') {
+      if (!state.isHost && msg.targetId === clientId) {
+        showBlockedOverlay(msg.reason || 'kicked');
+      }
+      return;
+    }
+    if (msg.type === 'room_lock') {
+      if (!state.isHost) {
+        state.roomLocked = Boolean(msg.locked);
+      }
+      return;
+    }
     if (msg.type === 'hello' || msg.type === 'move') {
       let peer = state.peers.get(msg.senderId);
       const isNew = !peer;
+      // Host enforces Kick Blacklist & Room Lock (forbid new joins)
+      if (state.isHost && (state.kickedIds.has(msg.senderId) || (state.roomLocked && isNew))) {
+        const reason = state.kickedIds.has(msg.senderId) ? 'kicked' : 'locked';
+        broadcastMessage({ type: 'room_kick', senderId: clientId, targetId: msg.senderId, reason, ts: Date.now() });
+        if (peer) {
+          if (peer.avatar) World3D.scene.remove(peer.avatar.root);
+          state.peers.delete(msg.senderId);
+          updateRoster();
+        }
+        return;
+      }
       if (!peer) {
         const avatar = World3D.createAvatar(msg.name || '旅人', msg.color || '#4cd495', true);
         avatar.root.position.set(msg.x || 0, msg.y || 0, msg.z || 5);
@@ -8283,12 +9417,15 @@
     }
   }
 
-  function connectRoom(roomId) {
-    state.roomId = roomId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16) || generateRoomCode();
-    el.roomDisplay.textContent = state.roomId;
+  function connectRoom() {
+    state.roomId = FIXED_ROOM_ID;
+    state.localBlocked = false;
+    if (el.roomDisplay) el.roomDisplay.textContent = '唯一主房间';
     const url = new URL(window.location.href);
-    url.searchParams.set('room', state.roomId);
-    window.history.replaceState({}, '', url);
+    if (url.searchParams.has('room')) {
+      url.searchParams.delete('room');
+      window.history.replaceState({}, '', url);
+    }
 
     for (const peer of state.peers.values()) { if (peer.avatar) World3D.scene.remove(peer.avatar.root); }
     state.peers.clear();
@@ -8331,13 +9468,14 @@
   function toggleViewMode() {
     if (state.viewMode === 'pool') { World3D.exitPoolMode(); return; }
     if (state.viewMode === 'screen') {
-      state.viewMode = 'third';
+      state.viewMode = state.lastWalkViewMode || 'first';
       if (el.btnViewScreen) {
         el.btnViewScreen.classList.remove('active');
         el.btnViewScreen.textContent = '看大屏';
       }
     } else {
       state.viewMode = state.viewMode === 'third' ? 'first' : 'third';
+      state.lastWalkViewMode = state.viewMode;
     }
     el.viewModeLabel.textContent = state.viewMode === 'third' ? '第三人称' : '第一人称';
     showToast(`已切换为${el.viewModeLabel.textContent}`);
@@ -8362,6 +9500,7 @@
     const mediaAllowed = canUseMedia();
     el.hostAuthRow.classList.toggle('hidden', state.isHost);
     el.hostMapsBox.classList.toggle('hidden', !state.isHost);
+    applyRoomLockUI();
     document.body.classList.toggle('is-host', state.isHost);
     if (el.btnToggleMedia) el.btnToggleMedia.classList.toggle('hidden', !mediaAllowed);
     if (!mediaAllowed && el.mediaDrawer && !el.mediaDrawer.classList.contains('hidden')) {
@@ -8600,6 +9739,7 @@
           <span class="fish-item-meta">${f.lengthCm} cm · ${f.weightKg} kg</span>
         </div>
         <div class="fish-item-actions">
+          <button type="button" class="mini-pill grill-pill" data-fish-grill="${escapeHtml(f.id)}">烤鱼</button>
           <button type="button" class="mini-pill" data-fish-hold="${escapeHtml(f.id)}">手持</button>
           <button type="button" class="mini-pill" data-fish-drop="${escapeHtml(f.id)}">丢弃</button>
         </div>
@@ -8628,6 +9768,15 @@
   if (el.btnClearWorldFish) el.btnClearWorldFish.addEventListener('click', () => World3D.clearWorldFish());
   if (el.fishList) {
     el.fishList.addEventListener('click', (e) => {
+      const grillBtn = e.target.closest('[data-fish-grill]');
+      if (grillBtn) {
+        const fid = grillBtn.getAttribute('data-fish-grill');
+        const found = state.fishBasket.find((f) => f.id === fid);
+        if (found) {
+          if (World3D.placeFishOnGrill(found)) toggleFishDrawer(false);
+        }
+        return;
+      }
       const holdBtn = e.target.closest('[data-fish-hold]');
       if (holdBtn) {
         const fid = holdBtn.getAttribute('data-fish-hold');
@@ -8656,6 +9805,10 @@
   if (el.btnVillaLight) {
     el.btnVillaLight.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.btnVillaLight.addEventListener('click', (e) => { e.stopPropagation(); World3D.toggleVillaLights(true); });
+  }
+  if (el.btnBbqAction) {
+    el.btnBbqAction.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.btnBbqAction.addEventListener('click', (e) => { e.stopPropagation(); World3D.handleBbqAction(); });
   }
   if (el.btnFishPick) {
     el.btnFishPick.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -8795,9 +9948,41 @@
     broadcastBanState();
     showToast(state.banAllDice ? '已开启全体禁骰（房主除外）' : '已取消全体禁骰');
   });
+  if (el.btnRoomLock) {
+    el.btnRoomLock.addEventListener('click', () => {
+      if (!state.isHost) { showToast('仅房主可操作'); return; }
+      state.roomLocked = !state.roomLocked;
+      localStorage.setItem('trpg3d_room_locked', String(state.roomLocked));
+      applyRoomLockUI();
+      broadcastMessage({ type: 'room_lock', senderId: clientId, locked: state.roomLocked, ts: Date.now() });
+      showToast(state.roomLocked ? '已开启禁止加入（新玩家无法进入）' : '已解除禁止加入，允许其他玩家进入');
+    });
+  }
+  if (el.btnClearKicked) {
+    el.btnClearKicked.addEventListener('click', () => {
+      if (!state.isHost) return;
+      state.kickedIds.clear();
+      applyRoomLockUI();
+      showToast('已清空本场踢出限制名单');
+    });
+  }
+  if (el.btnBlockedRetry) {
+    el.btnBlockedRetry.addEventListener('click', () => {
+      if (el.accessBlockedModal) el.accessBlockedModal.classList.add('hidden');
+      connectRoom();
+      showToast('正在重新尝试进入房间...');
+    });
+  }
+
   el.hostBanList.addEventListener('click', (e) => {
+    if (!state.isHost) return;
+    const kickBtn = e.target.closest('[data-kick-id]');
+    if (kickBtn) {
+      kickPlayerById(kickBtn.getAttribute('data-kick-id'));
+      return;
+    }
     const btn = e.target.closest('[data-ban-id]');
-    if (!btn || !state.isHost) return;
+    if (!btn) return;
     const targetId = btn.getAttribute('data-ban-id');
     if (state.bannedPlayers.has(targetId)) {
       state.bannedPlayers.delete(targetId);
@@ -8864,12 +10049,13 @@
   if (el.btnViewScreen) {
     el.btnViewScreen.addEventListener('click', () => {
       if (state.viewMode === 'screen') {
-        state.viewMode = 'third';
-        el.viewModeLabel.textContent = '第三人称';
+        state.viewMode = state.lastWalkViewMode || 'first';
+        el.viewModeLabel.textContent = state.viewMode === 'third' ? '第三人称' : '第一人称';
         el.btnViewScreen.textContent = '看大屏';
         el.btnViewScreen.classList.remove('active');
         showToast('已返回玩家视角');
       } else {
+        if (state.viewMode === 'first' || state.viewMode === 'third') state.lastWalkViewMode = state.viewMode;
         state.viewMode = 'screen';
         el.viewModeLabel.textContent = '大屏视角';
         el.btnViewScreen.textContent = '回视角';
@@ -8931,15 +10117,12 @@
     catch (_) { showToast(`房间号：${state.roomId}`); }
   });
 
-  el.btnSwitchRoom.addEventListener('click', () => {
-    el.roomCodeInput.value = state.roomId; el.roomModal.classList.remove('hidden'); el.roomCodeInput.focus();
-  });
-  el.btnRandomRoom.addEventListener('click', () => { el.roomCodeInput.value = generateRoomCode(); });
-  el.btnCancelRoom.addEventListener('click', () => el.roomModal.classList.add('hidden'));
-  el.btnConfirmRoom.addEventListener('click', () => {
-    const next = el.roomCodeInput.value.trim();
-    if (next) { el.roomModal.classList.add('hidden'); connectRoom(next); showToast(`已进入房间 ${state.roomId}`); }
-  });
+  if (el.btnSwitchRoom) {
+    el.btnSwitchRoom.addEventListener('click', () => { showToast('当前网站已设为唯一主房间'); });
+  }
+  if (el.btnCancelRoom && el.roomModal) {
+    el.btnCancelRoom.addEventListener('click', () => el.roomModal.classList.add('hidden'));
+  }
 
   let lastSent = { x: state.pos.x, y: 0, z: state.pos.z, yaw: state.yaw, moving: false, crouching: false, sitting: false, ts: 0 };
   setInterval(() => {
@@ -10300,6 +11483,7 @@
   applyHandModeUI();
   applyDiceStyleUI(state.diceStyle);
   applyCustomUiPositions();
-  const params = new URLSearchParams(window.location.search);
-  connectRoom(params.get('room') || generateRoomCode());
+  applyRoomLockUI();
+  applyLuckBuffUI();
+  connectRoom(FIXED_ROOM_ID);
 })();
